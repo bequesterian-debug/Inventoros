@@ -142,7 +142,12 @@ try {
         throw "The local GRAVEL health endpoint returned HTTP $($health.StatusCode)."
     }
 
-    Write-Host 'GRAVEL clean-install smoke test passed: install, safe re-install, local configuration, shortcuts and loopback startup.' -ForegroundColor Green
+    $installerPage = Invoke-WebRequest -Uri "$BaseUrl/install" -UseBasicParsing -TimeoutSec 10
+    if ($installerPage.StatusCode -ne 200) {
+        throw "The first-run installer page returned HTTP $($installerPage.StatusCode)."
+    }
+
+    Write-Host 'GRAVEL clean-install smoke test passed: install, safe re-install, local configuration, shortcuts, loopback startup and installer page.' -ForegroundColor Green
 }
 finally {
     $stopError = $null
