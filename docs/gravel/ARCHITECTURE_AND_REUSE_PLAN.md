@@ -71,13 +71,13 @@ Both errors are in Excel import preview: the import workflow creates a backup, b
 
 ## Inventoros findings from the fork
 
-- The fork and working branch exist: `bequesterian-debug/Inventoros`, `gravel/local-install-foundation`.
-- The working branch was created from `main`; no application code had been changed at the start of this assessment.
+- The fork and working branch exist: `bequesterian-debug/Inventoros`, `gravel/local-install-foundation`. The branch is four commits ahead of `main`; `main` remains untouched.
 - Stack metadata: Laravel 13, PHP `^8.4.1`, Vue 3, Inertia 3, Tailwind CSS, Vite, PHPUnit 13, Playwright.
-- `config/database.php` defaults to SQLite; `.env.example` also selects SQLite.
-- `config/currencies.php` has a supported-currency list but no KES entry; the default is USD.
-- `config/app.php` and `.env.example` still identify the app as Inventoros.
-- The installation wizard is implemented in `app/Http/Controllers/Install/InstallerController.php`; it checks PHP requirements and currently presents MySQL/PostgreSQL choices in the database step. The Windows local bundle must provide a preconfigured local SQLite path rather than requiring a database server.
+- `config/database.php` and `.env.example` select SQLite by default.
+- The GRAVEL branch adds KES (Kenyan Shilling) as a supported currency and makes it the default in `config/currencies.php`.
+- The GRAVEL branch sets the default application name to GRAVEL and the default timezone to Africa/Nairobi in `config/app.php` and `.env.example`.
+- A code review found that the installer database step overrode the SQLite default and accepted only MySQL/PostgreSQL. The GRAVEL branch now adds a file-backed SQLite option, hides server-only fields for SQLite, rejects the non-persistent `:memory:` path, and configures SQLite migrations with foreign-key enforcement. Focused tests were added in `tests/Feature/InstallerSqliteTest.php`.
+- The SQLite installer tests have not yet been executed in this container because its PHP runtime does not have `pdo_sqlite`; the repository's CI setup explicitly installs that extension and should be used for full verification.
 - Inventory routes include stock balances, stock reset, products, barcode/QR, stock adjustments, stock audits/counts, reservations, transfers, location and warehouse-level routes.
 - Sales routes include suppliers, customers, purchase orders, receiving, orders, payments, returns and fulfilment.
 - Reporting routes include valuation, stock movement, sales, low stock, receivables, dead stock, turnover, profit margin, ABC analysis and a custom report builder.
