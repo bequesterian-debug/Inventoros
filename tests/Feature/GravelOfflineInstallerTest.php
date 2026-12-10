@@ -112,5 +112,6 @@ final class GravelOfflineInstallerTest extends TestCase
         $this->assertStringContainsString('CACHE_STORE="file"', $environment);
         $this->assertStringContainsString('QUEUE_CONNECTION="sync"', $environment);
         $this->assertStringContainsString('INVENTOROS_INSTALLED="true"', $environment);
+        $this->assertStringContainsString('INVENTOROS_SETUP_TOKEN=""', $environment);
     }
 }
