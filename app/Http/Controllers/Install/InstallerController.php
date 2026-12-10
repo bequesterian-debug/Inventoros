@@ -186,7 +186,7 @@ class InstallerController extends Controller
             return $locked;
         }
 
-        $request->validate($this->databaseRules());
+        $request->validate($this->databaseRules((string) $request->input('driver', '')));
 
         try {
             $dsn = $this->buildDsn($request->driver, $request->host, (int) $request->port, $request->database);
@@ -210,34 +210,36 @@ class InstallerController extends Controller
     }
 
     /**
-     * Validation for the database step. The host and database name end up in
-     * a PDO DSN, where `;` and `=` would add or override DSN parameters.
+     * Validation for the database step. Network database names are inserted
+     * into a PDO DSN, so they must not contain DSN separators. SQLite instead
+     * accepts a local file path and explicitly rejects the non-persistent
+     * :memory: database.
      *
      * @return array<string, mixed>
      */
-    protected function databaseRules(): array
+    protected function databaseRules(?string $driver = null): array
     {
         $dsnSafe = 'regex:/\A[^;=\s\x00]+\z/u';
+
+        $databaseRules = ['required', 'string', 'max:4096'];
+        if ($driver === 'sqlite') {
+            $databaseRules[] = function (string $attribute, mixed $value, \Closure $fail): void {
+                if (is_string($value) && trim($value) === ':memory:') {
+                    $fail('The SQLite database must be a persistent file path.');
+                }
+                if (is_string($value) && str_contains($value, "\0")) {
+                    $fail('The SQLite database path contains an invalid null byte.');
+                }
+            };
+        } else {
+            $databaseRules[] = $dsnSafe;
+        }
 
         return [
             'driver' => 'required|string|in:sqlite,mysql,pgsql',
             'host' => ['required_if:driver,mysql,pgsql', 'nullable', 'string', 'max:255', $dsnSafe],
             'port' => 'required_if:driver,mysql,pgsql|nullable|integer|between:1,65535',
-            'database' => [
-                'required',
-                'string',
-                'max:4096',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    // A file-backed SQLite database is required: :memory: would
-                    // disappear between requests and make an installation unusable.
-                    if (is_string($value) && trim($value) === ':memory:') {
-                        $fail('The SQLite database must be a persistent file path.');
-                    }
-                    if (is_string($value) && str_contains($value, "\0")) {
-                        $fail('The database path contains an invalid null byte.');
-                    }
-                },
-            ],
+            'database' => $databaseRules,
             'username' => 'required_if:driver,mysql,pgsql|nullable|string|max:255',
             'password' => 'nullable|string',
         ];
@@ -300,7 +302,7 @@ class InstallerController extends Controller
             return $locked;
         }
 
-        $request->validate($this->databaseRules() + [
+        $request->validate($this->databaseRules((string) $request->input('driver', '')) + [
             'reset_database' => 'nullable|boolean',
         ]);
 
