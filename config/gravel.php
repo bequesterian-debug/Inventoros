@@ -32,5 +32,8 @@ return [
         'online_updates' => false,
         'work_orders' => false,
         'reservations' => false,
+        'email' => false,
+        'webhooks' => false,
+        'shipping' => false,
     ],
 ];
