@@ -13,6 +13,7 @@ use App\Domains\Sales\Enums\PaymentStatus;
 use App\Domains\Sales\Enums\PaymentType;
 use App\Domains\Sales\Models\Order;
 use App\Domains\Sales\Models\OrderPayment;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -34,6 +35,8 @@ use Illuminate\Validation\ValidationException;
  *  - a refund never exceeds what is currently paid, voiding a payment may
  *    not leave refunds standing against money that was never received, and
  *    voiding a refund may not leave the order paid more than its total;
+ *  - mobile-money references are required and deduplicated per organization,
+ *    with an explicit override retained for reviewed exceptional cases; and
  *  - rows are never edited or deleted, only voided, so the history is an
  *    audit trail.
  *
@@ -45,7 +48,7 @@ final class OrderPaymentService
     /**
      * Record a payment received against an order.
      *
-     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool}  $data
+     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool, allow_duplicate_reference?: bool}  $data
      *
      * @throws ValidationException
      */
@@ -196,6 +199,7 @@ final class OrderPaymentService
             'amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999999999.99'],
             'method' => ['required', Rule::in(PaymentMethod::values())],
             'reference' => ['required', 'string', 'max:255'],
+            'allow_duplicate_reference' => ['sometimes', 'boolean'],
             'paid_at' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ])->validate();
@@ -350,6 +354,54 @@ final class OrderPaymentService
             ]);
         }
 
+        $reference = trim((string) ($data['reference'] ?? ''));
+        $mobileMoneyReference = null;
+
+        if ($method === PaymentMethod::MOBILE_MONEY) {
+            if ($reference === '') {
+                throw ValidationException::withMessages([
+                    'reference' => 'Enter the mobile money transaction reference.',
+                ]);
+            }
+
+            $normalizedReference = mb_strtoupper($reference);
+
+            // Serialize mobile-money reference checks across different orders
+            // in this organization. The unique index remains the final guard.
+            DB::table('organizations')
+                ->where('id', $order->organization_id)
+                ->lockForUpdate()
+                ->first();
+
+            $duplicatePaymentIds = OrderPayment::withoutGlobalScopes()
+                ->where('organization_id', $order->organization_id)
+                ->where('method', PaymentMethod::MOBILE_MONEY->value)
+                ->whereRaw('UPPER(TRIM(reference)) = ?', [$normalizedReference])
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+
+            $allowDuplicateReference = filter_var(
+                $data['allow_duplicate_reference'] ?? false,
+                FILTER_VALIDATE_BOOLEAN,
+            );
+
+            if ($duplicatePaymentIds !== [] && ! $allowDuplicateReference) {
+                $matchingPayments = implode(', ', array_map(
+                    static fn ($id): string => '#'.$id,
+                    $duplicatePaymentIds,
+                ));
+
+                throw ValidationException::withMessages([
+                    'reference' => "This mobile money reference is already recorded on payment(s) {$matchingPayments}. Review those entries before continuing.",
+                ]);
+            }
+
+            if ($duplicatePaymentIds === []) {
+                $mobileMoneyReference = $normalizedReference;
+            }
+        }
+
         $payment = new OrderPayment([
             'organization_id' => $order->organization_id,
             'order_id' => $order->id,
@@ -357,11 +409,27 @@ final class OrderPaymentService
             'type' => $type,
             'amount' => $amount,
             'method' => $method,
-            'reference' => $data['reference'] ?? null,
+            'reference' => $reference !== '' ? $reference : null,
+            'mobile_money_reference' => $mobileMoneyReference,
             'paid_at' => $this->paidAt($data['paid_at'] ?? null),
             'notes' => $data['notes'] ?? null,
         ]);
-        $payment->save();
+        try {
+            $payment->save();
+        } catch (QueryException $exception) {
+            $databaseMessage = strtolower($exception->getMessage());
+
+            if ($mobileMoneyReference !== null && (
+                str_contains($databaseMessage, 'mobile_money_reference')
+                || str_contains($databaseMessage, 'order_payments_mobile_money_reference_unique')
+            )) {
+                throw ValidationException::withMessages([
+                    'reference' => 'This mobile money reference was recorded at the same time. Review the payment ledger before retrying.',
+                ]);
+            }
+
+            throw $exception;
+        }
 
         return $payment;
     }

@@ -1,0 +1,115 @@
+name: GRAVEL Windows package and deployment validation
+
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'bootstrap/**'
+      - 'config/**'
+      - 'database/**'
+      - 'lang/**'
+      - 'public/**'
+      - 'resources/**'
+      - 'routes/**'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'VERSION'
+      - 'deployment/windows/**'
+      - 'tests/**'
+      - '.env.example'
+      - '.github/workflows/gravel-windows.yml'
+  push:
+    branches: [main, 'gravel/**']
+    paths:
+      - 'app/**'
+      - 'bootstrap/**'
+      - 'config/**'
+      - 'database/**'
+      - 'lang/**'
+      - 'public/**'
+      - 'resources/**'
+      - 'routes/**'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'VERSION'
+      - 'deployment/windows/**'
+      - 'tests/**'
+      - 'docs/gravel/**'
+      - 'README.md'
+      - '.env.example'
+      - '.github/workflows/gravel-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-validation:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parse and validate GRAVEL deployment scripts
+        shell: pwsh
+        run: ./tests/PowerShell/Validate-GRAVELDeployment.ps1
+
+  windows-package:
+    needs: powershell-validation
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, curl, fileinfo
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Install production PHP dependencies
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend assets
+        run: npm run build
+
+      - name: Build the GRAVEL Windows package
+        shell: pwsh
+        run: |
+          $phpDirectory = Split-Path (Get-Command php).Source -Parent
+          $outputDirectory = Join-Path $env:RUNNER_TEMP 'gravel-artifacts'
+          ./deployment/windows/Package-GRAVEL.ps1 -PhpRuntimeDirectory $phpDirectory -OutputDirectory $outputDirectory
+
+      - name: Smoke-test clean installation and local server
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'gravel-artifacts') -Filter '*.zip' | Select-Object -First 1
+          if ($null -eq $archive) { throw 'The GRAVEL package ZIP was not created.' }
+          $smokeRoot = Join-Path $env:RUNNER_TEMP 'GRAVEL-Smoke'
+          ./tests/PowerShell/Test-GRAVELPackage.ps1 -PackageArchive $archive.FullName -SmokeRoot $smokeRoot
+
+      - name: Upload GRAVEL Windows package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gravel-windows-package
+          path: ${{ runner.temp }}/gravel-artifacts/*
+          if-no-files-found: error
+          retention-days: 14

@@ -13,13 +13,15 @@ const props = defineProps({
     audit: Object,
     locations: Array,
     auditTypes: Object,
+    singleLocationMode: { type: Boolean, default: false },
+    defaultLocationId: { type: Number, default: null },
 });
 
 const form = useForm({
     name: props.audit.name || '',
     description: props.audit.description || '',
     audit_type: props.audit.audit_type || 'cycle',
-    warehouse_location_id: props.audit.warehouse_location_id || '',
+    warehouse_location_id: props.singleLocationMode ? String(props.defaultLocationId ?? props.audit.warehouse_location_id ?? '') : (props.audit.warehouse_location_id || ''),
     notes: props.audit.notes || '',
     require_variance_approval: Boolean(props.audit.require_variance_approval),
 });
@@ -109,7 +111,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         </div>
 
                         <!-- Location -->
-                        <div>
+                        <div v-if="!singleLocationMode">
                             <label for="warehouse_location_id" :class="fieldLabel">{{ t('stockAudits.fields.location') }}</label>
                             <select
                                 id="warehouse_location_id"

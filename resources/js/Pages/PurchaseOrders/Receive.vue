@@ -20,6 +20,8 @@ const props = defineProps({
     purchaseOrder: Object,
     pluginComponents: Object,
     receivingLocations: { type: Array, default: () => [] },
+    singleLocationMode: { type: Boolean, default: false },
+    defaultReceivingLocationId: { type: Number, default: null },
     exchangeRate: { type: Object, default: null },
 });
 
@@ -36,7 +38,7 @@ const form = useForm({
         product_name: item.product_name,
         sku: item.sku,
         receiving_location: item.receiving_location,
-        receiving_location_id: null,
+        receiving_location_id: props.singleLocationMode ? props.defaultReceivingLocationId : null,
         quantity_ordered: item.quantity_ordered,
         quantity_received: item.quantity_received,
         remaining: item.quantity_ordered - item.quantity_received,
@@ -55,10 +57,9 @@ const receivingLocationsFor = (item) => {
         : props.receivingLocations.filter(location => Number(location.warehouse_id) === Number(warehouseId));
 };
 
-const receivingLocationLabel = (location) => [
-    location.warehouse_name,
-    [location.code, location.name].filter(Boolean).join(' / '),
-].filter(Boolean).join(' / ');
+const receivingLocationLabel = (location) => props.singleLocationMode
+    ? [location.code, location.name].filter(Boolean).join(' / ')
+    : [location.warehouse_name, [location.code, location.name].filter(Boolean).join(' / ')].filter(Boolean).join(' / ');
 
 const totalItemsToReceive = computed(() => {
     return form.items.reduce((sum, item) => sum + Math.max(0, Number(item.quantity_to_receive) || 0), 0);
@@ -210,7 +211,7 @@ const thClassCenter = 'px-4 py-2.5 text-center text-xs font-medium tracking-tigh
                     </div>
                 </div>
                 <div class="receiving-items p-5">
-                    <p class="mb-3 text-xs text-text-secondary">{{ t('receivingDestination.hint') }}</p>
+                    <p v-if="!singleLocationMode" class="mb-3 text-xs text-text-secondary">{{ t('receivingDestination.hint') }}</p>
                     <TableViewport :label="t('purchaseOrders.receive.itemsToReceive')" class="w-full overflow-x-auto rounded-lg border border-border-subtle">
                         <table role="table" :aria-label="t('purchaseOrders.receive.itemsToReceive')" class="receiving-table w-full text-sm">
                             <thead role="rowgroup">
@@ -221,7 +222,7 @@ const thClassCenter = 'px-4 py-2.5 text-center text-xs font-medium tracking-tigh
                                     <th role="columnheader" scope="col" :class="thClassCenter">{{ t('purchaseOrders.receive.alreadyReceived') }}</th>
                                     <th role="columnheader" scope="col" :class="thClassCenter">{{ t('purchaseOrders.receive.remaining') }}</th>
                                     <th role="columnheader" scope="col" :class="thClassCenter">{{ t('purchaseOrders.receive.receiveNow') }}</th>
-                                    <th role="columnheader" scope="col" :class="thClass">{{ t('receivingDestination.label') }}</th>
+                                    <th v-if="!singleLocationMode" role="columnheader" scope="col" :class="thClass">{{ t('receivingDestination.label') }}</th>
                                     <th role="columnheader" scope="col" :class="thClassCenter">{{ t('common.actions') }}</th>
                                 </tr>
                             </thead>
@@ -234,7 +235,7 @@ const thClassCenter = 'px-4 py-2.5 text-center text-xs font-medium tracking-tigh
                                 >
                                     <td role="cell" :id="fieldId('product', item)" class="receiving-product cell-wrap min-w-[12rem] px-4 py-3 text-sm text-text-primary">
                                         {{ item.product_name }}
-                                        <span v-if="item.receiving_location" class="block text-xs text-text-secondary">{{ t('variantReplenishment.receiveAt', { location: item.receiving_location.name, warehouse: item.receiving_location.warehouse?.name }) }}</span>
+                                        <span v-if="item.receiving_location && !singleLocationMode" class="block text-xs text-text-secondary">{{ t('variantReplenishment.receiveAt', { location: item.receiving_location.name, warehouse: item.receiving_location.warehouse?.name }) }}</span>
                                         <span v-if="item.variant_title" class="block text-xs text-text-secondary">{{ t('orders.create.variant') }}: {{ item.variant_title }}</span>
                                     </td>
                                     <td role="cell" class="receiving-sku whitespace-nowrap px-4 py-3 text-sm text-text-tertiary">
@@ -286,7 +287,7 @@ const thClassCenter = 'px-4 py-2.5 text-center text-xs font-medium tracking-tigh
                                             {{ t('purchaseOrders.receive.complete') }}
                                         </Badge>
                                     </td>
-                                    <td role="cell" class="receiving-destination min-w-[15rem] px-4 py-3">
+                                    <td v-if="!singleLocationMode" role="cell" class="receiving-destination min-w-[15rem] px-4 py-3">
                                         <template v-if="item.remaining > 0">
                                             <label :for="fieldId('location', item)" class="receiving-label">{{ t('receivingDestination.label') }}</label>
                                             <select

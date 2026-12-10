@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string $amount
  * @property PaymentMethod $method
  * @property string|null $reference
+ * @property string|null $mobile_money_reference
  * @property Carbon $paid_at
  * @property string|null $notes
  * @property Carbon|null $voided_at
@@ -49,6 +50,7 @@ class OrderPayment extends Model
         'amount',
         'method',
         'reference',
+        'mobile_money_reference',
         'paid_at',
         'notes',
         'voided_at',

@@ -75,8 +75,28 @@ final class WarehouseAccessService
      *
      * @return array<int, int>|null
      */
+    private function singleLocationId(int $organizationId): ?int
+    {
+        $locationId = ProductLocation::withoutGlobalScopes()
+            ->where('organization_id', $organizationId)
+            ->where('code', 'MAIN')
+            ->where('is_active', true)
+            ->value('id');
+
+        return $locationId !== null ? (int) $locationId : null;
+    }
+
     public function accessibleWarehouseIds(User $user): ?array
     {
+        if (config('gravel.single_location')) {
+            $locationId = $this->singleLocationId((int) $user->organization_id);
+            $warehouseId = $locationId === null
+                ? null
+                : ProductLocation::withoutGlobalScopes()->whereKey($locationId)->value('warehouse_id');
+
+            return $warehouseId !== null ? [(int) $warehouseId] : [];
+        }
+
         if ($user->isAdmin() || $user->hasPermission(Permission::ACCESS_ALL_WAREHOUSES)) {
             return null;
         }
@@ -194,6 +214,16 @@ final class WarehouseAccessService
      */
     public function canAccessLocation(User $user, ProductLocation|int|null $location): bool
     {
+        if (config('gravel.single_location')) {
+            if ($location === null) {
+                return false;
+            }
+
+            $locationId = $location instanceof ProductLocation ? (int) $location->id : (int) $location;
+
+            return $locationId === $this->singleLocationId((int) $user->organization_id);
+        }
+
         $ids = $this->accessibleWarehouseIds($user);
 
         if ($ids === null) {
@@ -306,6 +336,12 @@ final class WarehouseAccessService
      */
     public function scopeLocations($query, User $user, string $warehouseColumn = 'warehouse_id')
     {
+        if (config('gravel.single_location')) {
+            $query->where('id', $this->singleLocationId((int) $user->organization_id) ?? 0);
+
+            return $query;
+        }
+
         $ids = $this->accessibleWarehouseIds($user);
 
         if ($ids !== null) {
@@ -326,6 +362,12 @@ final class WarehouseAccessService
      */
     public function scopeByLocation($query, User $user, string $locationColumn)
     {
+        if (config('gravel.single_location')) {
+            $query->where($locationColumn, $this->singleLocationId((int) $user->organization_id) ?? 0);
+
+            return $query;
+        }
+
         $ids = $this->accessibleWarehouseIds($user);
 
         if ($ids !== null) {
@@ -347,6 +389,18 @@ final class WarehouseAccessService
      */
     public function scopeByAnyLocation($query, User $user, array $locationColumns)
     {
+        if (config('gravel.single_location')) {
+            $locationId = $this->singleLocationId((int) $user->organization_id) ?? 0;
+            $query->where(function ($nested) use ($locationColumns, $locationId): void {
+                foreach ($locationColumns as $index => $column) {
+                    $method = $index === 0 ? 'where' : 'orWhere';
+                    $nested->{$method}($column, $locationId);
+                }
+            });
+
+            return $query;
+        }
+
         $ids = $this->accessibleWarehouseIds($user);
 
         if ($ids !== null) {

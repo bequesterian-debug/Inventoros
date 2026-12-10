@@ -2677,7 +2677,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros가 이미 설치되어 있습니다.",
+      "alreadyInstalled": "GRAVEL가 이미 설치되어 있습니다.",
       "connectionSuccessful": "데이터베이스에 연결했습니다.",
       "connectionFailed": "데이터베이스 연결 실패. 호스트, 포트, 데이터베이스 이름, 사용자 및 비밀번호를 확인하세요.",
       "databaseInstalled": "데이터베이스를 설치했습니다.",
@@ -2688,10 +2688,10 @@
       "unlocked": "설치 프로그램의 잠금이 해제되었습니다."
     },
     "welcome": {
-      "title": "Inventoros에 오신 것을 환영합니다",
+      "title": "GRAVEL에 오신 것을 환영합니다",
       "subtitle": "모두를 위한 재고 관리",
       "wizard": "설치 마법사",
-      "description": "Inventoros를 선택해 주셔서 감사합니다! 이 설치 마법사가 설정 과정을 안내해 드립니다.",
+      "description": "GRAVEL를 선택해 주셔서 감사합니다! 이 설치 마법사가 설정 과정을 안내해 드립니다.",
       "includes": "설치 과정에 포함된 항목",
       "step1": "시스템 요구사항 확인",
       "step1Desc": "서버가 모든 요구사항을 충족하는지 확인",
@@ -2700,7 +2700,7 @@
       "step3": "관리자 계정 생성",
       "step3Desc": "조직 및 관리자 사용자 생성",
       "step4": "설치 완료",
-      "step4Desc": "설치를 마무리하고 Inventoros 사용 시작",
+      "step4Desc": "설치를 마무리하고 GRAVEL 사용 시작",
       "beforeBegin": "시작하기 전에",
       "beforeBeginDesc": "PHP 8.4.1 이상, MySQL/PostgreSQL 및 필수 PHP 확장이 설치되어 있는지 확인하세요.",
       "startInstallation": "설치 시작",
@@ -2708,7 +2708,7 @@
       "unlockTitle": "설치 프로그램 잠금 해제",
       "unlockDesc": "계속하려면 설정 토큰을 입력하세요. 서버에 접근할 수 있는 사람만 설치를 완료할 수 있도록 합니다.",
       "tokenEnv": "설치 스크립트 또는 Docker로 설치한 경우: .env 파일의 INVENTOROS_SETUP_TOKEN입니다.",
-      "tokenFile": "그 밖의 경우(cPanel 또는 수동 설치): 서버의 Inventoros 폴더에 있는 storage/app/private/setup-token 파일에 있습니다.",
+      "tokenFile": "그 밖의 경우(cPanel 또는 수동 설치): 서버의 GRAVEL 폴더에 있는 storage/app/private/setup-token 파일에 있습니다.",
       "tokenLabel": "설정 토큰",
       "unlock": "잠금 해제",
       "unlocking": "잠금 해제 중...",
@@ -2721,7 +2721,7 @@
       "title": "시스템 요구사항",
       "subtitle": "서버 구성 확인 중",
       "allMet": "모든 요구사항을 충족합니다!",
-      "allMetDesc": "서버가 Inventoros를 실행하기 위한 모든 요구사항을 충족합니다.",
+      "allMetDesc": "서버가 GRAVEL를 실행하기 위한 모든 요구사항을 충족합니다.",
       "notMet": "일부 요구사항이 충족되지 않았습니다",
       "notMetDesc": "계속하기 전에 아래 문제를 해결해 주세요.",
       "current": "현재",
@@ -2747,7 +2747,7 @@
       "testing": "연결 테스트 중...",
       "dbExistsHint": "계속하기 전에 데이터베이스가 존재하는지 확인하세요. 설치 프로그램이 필요한 테이블을 생성합니다.",
       "resetTitle": "이 데이터베이스에 완료되지 않은 설치의 테이블이 있습니다",
-      "resetWarning": "재설정하면 Inventoros에 속하지 않는 테이블을 포함하여 이 데이터베이스의 모든 테이블이 삭제된 후 다시 설치됩니다. 이 데이터베이스를 Inventoros 전용으로 사용하는 경우에만 계속하세요.",
+      "resetWarning": "재설정하면 GRAVEL에 속하지 않는 테이블을 포함하여 이 데이터베이스의 모든 테이블이 삭제된 후 다시 설치됩니다. 이 데이터베이스를 GRAVEL 전용으로 사용하는 경우에만 계속하세요.",
       "resetConfirm": "이 데이터베이스의 모든 테이블이 삭제된다는 것을 이해합니다",
       "resetAndInstall": "데이터베이스 재설정 후 설치",
       "installDatabase": "데이터베이스 설치",
@@ -2767,7 +2767,7 @@
       "passwordHint": "최소 8자",
       "confirmPassword": "비밀번호 확인",
       "confirmPasswordHint": "비밀번호를 확인하세요",
-      "accessNote": "이 관리자 계정은 Inventoros 설치에 대한 전체 접근 권한을 갖습니다.",
+      "accessNote": "이 관리자 계정은 GRAVEL 설치에 대한 전체 접근 권한을 갖습니다.",
       "completeInstallation": "설치 완료",
       "creatingAccount": "계정 생성 중...",
       "orgNamePlaceholder": "예시 주식회사",
@@ -2776,7 +2776,7 @@
     },
     "complete": {
       "title": "설치 완료!",
-      "description": "Inventoros가 성공적으로 설치 및 구성되었습니다.",
+      "description": "GRAVEL가 성공적으로 설치 및 구성되었습니다.",
       "whatsNext": "다음 단계",
       "step1": "관리자 계정으로 로그인",
       "step2": "제품 카테고리 및 위치 설정",
@@ -2787,7 +2787,7 @@
       "community": "커뮤니티 토론",
       "issues": "문제 보고",
       "goToLogin": "로그인으로 이동",
-      "thankYou": "Inventoros를 선택해 주셔서 감사합니다!"
+      "thankYou": "GRAVEL를 선택해 주셔서 감사합니다!"
     }
   },
   "errors": {

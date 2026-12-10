@@ -93,6 +93,10 @@ class HandleInertiaRequests extends Middleware
             // each entry so ZIP-installed plugins get UI without an npm build.
             'pluginAssets' => fn () => $user ? app(PluginService::class)->runtimeAssets() : [],
             'locale' => app()->getLocale(),
+            'gravel' => [
+                'localMode' => (bool) config('gravel.local_mode', false),
+                'singleLocation' => (bool) config('gravel.single_location', false),
+            ],
             // The organization's regional settings, so the frontend formats
             // money in its currency and date-only values in its date format.
             'regional' => fn () => self::regional($user?->organization),

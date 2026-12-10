@@ -14,6 +14,7 @@ use App\Domains\Purchasing\Models\PurchaseOrder;
 use App\Domains\Purchasing\Models\PurchaseOrderItem;
 use App\Domains\Purchasing\Models\Supplier;
 use App\Domains\Purchasing\Services\PurchaseOrderExchangeRates;
+use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Services\WarehouseAccessService;
 use App\Models\Scopes\OrganizationScope;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -251,6 +252,23 @@ final class PurchaseOrderService
     {
         if ((int) $actor->organization_id !== (int) $purchaseOrder->organization_id) {
             throw new AuthorizationException('You do not have access to this purchase order.');
+        }
+
+        if (config('gravel.single_location')) {
+            $defaultLocation = ProductLocation::forOrganization((int) $purchaseOrder->organization_id)
+                ->active()
+                ->where('code', 'MAIN')
+                ->firstOrFail();
+
+            foreach ($items as $index => $itemData) {
+                $requestedLocationId = $itemData['receiving_location_id'] ?? null;
+                if ($requestedLocationId !== null && (int) $requestedLocationId !== (int) $defaultLocation->id) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.receiving_location_id" => __('Purchase receipts in this installation use the default stock location.'),
+                    ]);
+                }
+                $items[$index]['receiving_location_id'] = (int) $defaultLocation->id;
+            }
         }
 
         // Direct PHP callers share the same destination shape checks as the

@@ -12,6 +12,7 @@ enum PaymentMethod: string
     case CASH = 'cash';
     case CARD = 'card';
     case BANK_TRANSFER = 'bank_transfer';
+    case MOBILE_MONEY = 'mobile_money';
     case CHEQUE = 'cheque';
     case OTHER = 'other';
 
@@ -29,6 +30,7 @@ enum PaymentMethod: string
             self::CASH => 'Cash',
             self::CARD => 'Card',
             self::BANK_TRANSFER => 'Bank transfer',
+            self::MOBILE_MONEY => 'Mobile money',
             self::CHEQUE => 'Cheque',
             self::OTHER => 'Other',
         };

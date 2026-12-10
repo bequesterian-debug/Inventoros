@@ -19,6 +19,8 @@ class OrganizationSwitchController extends Controller
 {
     public function __invoke(Request $request, ActiveOrganization $organizations): RedirectResponse
     {
+        abort_if(config('gravel.local_mode'), 404);
+
         $validated = $request->validate([
             'organization_id' => ['required', 'integer', 'min:1'],
             'destination' => ['sometimes', Rule::in(['organization.members.index', 'settings.organization.index'])],

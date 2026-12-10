@@ -205,7 +205,7 @@ class OrderPaymentSurfacesTest extends TestCase
             );
 
         $this->actingAs($this->admin)->get(route('orders.show', $order))
-            ->assertInertia(fn ($page) => $page->where('canRecordPayments', true)->has('paymentMethods', 5));
+            ->assertInertia(fn ($page) => $page->where('canRecordPayments', true)->has('paymentMethods', 6));
     }
 
     public function test_index_shows_payment_status_and_filters_by_it_for_viewers_only(): void
@@ -393,6 +393,50 @@ class OrderPaymentSurfacesTest extends TestCase
 
         $this->assertSame('45.50', (string) $order->fresh()->amount_paid);
         $this->assertSame('MCP-1', OrderPayment::firstOrFail()->reference);
+    }
+
+    public function test_mcp_mobile_money_duplicate_reference_requires_explicit_confirmation(): void
+    {
+        $firstOrder = $this->order();
+        $secondOrder = $this->order();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $firstOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+            ])
+            ->assertHasErrors();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $firstOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'MPESA-REF-01',
+            ])
+            ->assertOk();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $secondOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'mpesa-ref-01',
+            ])
+            ->assertHasErrors();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $secondOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'mpesa-ref-01',
+                'allow_duplicate_reference' => true,
+            ])
+            ->assertOk();
+
+        $this->assertSame(2, OrderPayment::count());
     }
 
     public function test_mcp_record_payment_rejects_overpayment_unless_allowed(): void

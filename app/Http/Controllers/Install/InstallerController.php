@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Install;
 
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
+use App\Domains\Stock\Services\SingleLocationSetupService;
 use App\Domains\Platform\Models\SystemSetting;
 use App\Http\Controllers\Controller;
 use App\Support\AppVersion;
@@ -152,12 +153,11 @@ class InstallerController extends Controller
             return redirect()->route('install.index');
         }
 
-        // Adding PostgreSQL support alongside MySQL (issue #50). The welcome
-        // page advertises both, the docker-compose ships a `postgres` profile,
-        // but the wizard previously hardcoded MySQL everywhere.
-        $driver = env('DB_CONNECTION', 'mysql');
-        if (!in_array($driver, ['mysql', 'pgsql'], true)) {
-            $driver = 'mysql';
+        // Keep SQLite as the default for local/offline installations while
+        // retaining the existing MySQL and PostgreSQL setup paths.
+        $driver = env('DB_CONNECTION', 'sqlite');
+        if (! in_array($driver, ['sqlite', 'mysql', 'pgsql'], true)) {
+            $driver = 'sqlite';
         }
 
         return Inertia::render('Install/Database', [
@@ -165,7 +165,7 @@ class InstallerController extends Controller
                 'driver' => $driver,
                 'host' => env('DB_HOST', 'localhost'),
                 'port' => env('DB_PORT', $driver === 'pgsql' ? '5432' : '3306'),
-                'database' => env('DB_DATABASE', ''),
+                'database' => env('DB_DATABASE', database_path('database.sqlite')),
                 'username' => env('DB_USERNAME', ''),
             ],
         ]);
@@ -187,16 +187,14 @@ class InstallerController extends Controller
             return $locked;
         }
 
-        $request->validate($this->databaseRules());
+        $request->validate($this->databaseRules((string) $request->input('driver', '')));
 
         try {
             $dsn = $this->buildDsn($request->driver, $request->host, (int) $request->port, $request->database);
 
-            $connection = @new \PDO(
-                $dsn,
-                $request->username,
-                $request->password
-            );
+            $connection = $request->driver === 'sqlite'
+                ? @new \PDO($dsn)
+                : @new \PDO($dsn, $request->username, $request->password);
 
             return $this->answer(true, 'install.server.connectionSuccessful', 'Database connection successful!');
         } catch (\Exception $e) {
@@ -213,21 +211,38 @@ class InstallerController extends Controller
     }
 
     /**
-     * Validation for the database step. The host and database name end up in
-     * a PDO DSN, where `;` and `=` would add or override DSN parameters.
+     * Validation for the database step. Network database names are inserted
+     * into a PDO DSN, so they must not contain DSN separators. SQLite instead
+     * accepts a local file path and explicitly rejects the non-persistent
+     * :memory: database.
      *
      * @return array<string, mixed>
      */
-    protected function databaseRules(): array
+    protected function databaseRules(?string $driver = null): array
     {
         $dsnSafe = 'regex:/\A[^;=\s\x00]+\z/u';
 
+        $databaseRules = ['required', 'string', 'max:4096'];
+        if ($driver === 'sqlite') {
+            $databaseRules[] = function (string $attribute, mixed $value, \Closure $fail): void {
+                $path = is_string($value) ? strtolower(trim($value)) : '';
+                if ($path === ':memory:' || str_starts_with($path, 'file:')) {
+                    $fail('The SQLite database must be a persistent file path, not an in-memory database or URI.');
+                }
+                if (is_string($value) && str_contains($value, "\0")) {
+                    $fail('The SQLite database path contains an invalid null byte.');
+                }
+            };
+        } else {
+            $databaseRules[] = $dsnSafe;
+        }
+
         return [
-            'driver' => 'required|string|in:mysql,pgsql',
-            'host' => ['required', 'string', 'max:255', $dsnSafe],
-            'port' => 'required|integer|between:1,65535',
-            'database' => ['required', 'string', 'max:255', $dsnSafe],
-            'username' => 'required|string|max:255',
+            'driver' => 'required|string|in:sqlite,mysql,pgsql',
+            'host' => ['required_if:driver,mysql,pgsql', 'nullable', 'string', 'max:255', $dsnSafe],
+            'port' => 'required_if:driver,mysql,pgsql|nullable|integer|between:1,65535',
+            'database' => $databaseRules,
+            'username' => 'required_if:driver,mysql,pgsql|nullable|string|max:255',
             'password' => 'nullable|string',
         ];
     }
@@ -260,6 +275,7 @@ class InstallerController extends Controller
     protected function buildDsn(string $driver, string $host, int $port, string $database): string
     {
         return match ($driver) {
+            'sqlite' => 'sqlite:'.$database,
             'pgsql' => "pgsql:host={$host};port={$port};dbname={$database}",
             default => "mysql:host={$host};port={$port};dbname={$database}",
         };
@@ -288,7 +304,7 @@ class InstallerController extends Controller
             return $locked;
         }
 
-        $request->validate($this->databaseRules() + [
+        $request->validate($this->databaseRules((string) $request->input('driver', '')) + [
             'reset_database' => 'nullable|boolean',
         ]);
 
@@ -308,11 +324,11 @@ class InstallerController extends Controller
             // DB_CONNECTION inside updateEnvFile() (issue #50).
             $env = [
                 'DB_CONNECTION' => $request->driver,
-                'DB_HOST' => $request->host,
-                'DB_PORT' => $request->port,
+                'DB_HOST' => $request->driver === 'sqlite' ? '' : $request->host,
+                'DB_PORT' => $request->driver === 'sqlite' ? '' : $request->port,
                 'DB_DATABASE' => $request->database,
-                'DB_USERNAME' => $request->username,
-                'DB_PASSWORD' => $request->password ?? '',
+                'DB_USERNAME' => $request->driver === 'sqlite' ? '' : $request->username,
+                'DB_PASSWORD' => $request->driver === 'sqlite' ? '' : ($request->password ?? ''),
                 // Secure cookies only over https: a browser never sends a
                 // Secure cookie back over plain http, which would lose the
                 // session on every request (419 on every form).
@@ -406,13 +422,21 @@ class InstallerController extends Controller
      */
     protected function connectionSettings(string $driver, array $input): array
     {
-        return array_merge((array) config("database.connections.{$driver}", []), [
+        $settings = array_merge((array) config("database.connections.{$driver}", []), [
             'driver' => $driver,
-            // A DB_URL would take precedence over everything below.
+            // A DB_URL would take precedence over the submitted settings.
             'url' => null,
+            'database' => (string) $input['database'],
+        ]);
+
+        if ($driver === 'sqlite') {
+            // SQLite is a single local file; it has no host, port or credentials.
+            return array_merge($settings, ['foreign_key_constraints' => true]);
+        }
+
+        return array_merge($settings, [
             'host' => (string) $input['host'],
             'port' => (string) $input['port'],
-            'database' => (string) $input['database'],
             'username' => (string) $input['username'],
             'password' => (string) ($input['password'] ?? ''),
         ]);
@@ -503,11 +527,14 @@ class InstallerController extends Controller
             // Create organization
             $organization = Organization::create([
                 'name' => $validated['organization_name'],
+                'currency' => config('currencies.default', 'KES'),
+                'timezone' => config('app.timezone', 'Africa/Nairobi'),
+                'country' => 'KE',
                 'is_active' => true,
             ]);
 
             // Create admin user
-            User::create([
+            $admin = User::create([
                 'name' => $validated['admin_name'],
                 'email' => $validated['admin_email'],
                 'password' => Hash::make($validated['admin_password']),
@@ -515,6 +542,13 @@ class InstallerController extends Controller
                 'role' => 'admin',
                 'email_verified_at' => now(),
             ]);
+
+            // GRAVEL's offline customer profile keeps one internal stock
+            // location so receiving and stock ledgers work without exposing
+            // warehouse administration to the customer.
+            if (config('gravel.single_location')) {
+                app(SingleLocationSetupService::class)->ensure($admin);
+            }
 
             // Mark installation as complete
             SystemSetting::set('installed', true, 'boolean', 'Installation completed');
@@ -527,9 +561,11 @@ class InstallerController extends Controller
             // to whoever hit it. APP_URL and SESSION_SECURE_COOKIE (set on
             // the database step) are left as they are.
             $this->updateEnvFile([
-                'SESSION_DRIVER' => 'database',
-                'CACHE_STORE' => 'database',
-                'QUEUE_CONNECTION' => 'database',
+                // A single-computer GRAVEL install must remain self-contained:
+                // file sessions/cache and sync jobs need no worker or service.
+                'SESSION_DRIVER' => config('gravel.local_mode') ? 'file' : 'database',
+                'CACHE_STORE' => config('gravel.local_mode') ? 'file' : 'database',
+                'QUEUE_CONNECTION' => config('gravel.local_mode') ? 'sync' : 'database',
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'INVENTOROS_INSTALLED' => 'true',

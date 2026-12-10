@@ -24,6 +24,7 @@ const props = defineProps({
     currentVersion: String,
     latestRelease: Object,
     updateAvailable: Boolean,
+    updatesEnabled: Boolean,
     backups: Array,
     githubRepo: String,
 });
@@ -192,6 +193,7 @@ const thClass = 'px-4 py-2.5 text-start text-xs font-medium tracking-tight text-
         >
             <template #actions>
                 <Button
+                    v-if="updatesEnabled"
                     variant="secondary"
                     size="sm"
                     :loading="isCheckingUpdate"
@@ -213,14 +215,15 @@ const thClass = 'px-4 py-2.5 text-start text-xs font-medium tracking-tight text-
                     <div class="flex items-center justify-between gap-4">
                         <div class="flex items-center gap-3">
                             <p class="text-3xl font-bold tabular-nums text-brand">{{ currentVersion }}</p>
-                            <Badge :variant="updateAvailable ? 'warning' : 'success'" size="md" dot>
+                            <Badge v-if="updatesEnabled" :variant="updateAvailable ? 'warning' : 'success'" size="md" dot>
                                 {{ updateAvailable ? t('admin.update.updateAvailable') : t('admin.update.upToDateBadge') }}
                             </Badge>
+                            <span v-else class="text-xs font-medium text-text-tertiary">Offline installation</span>
                         </div>
                         <component
-                            :is="updateAvailable ? TriangleAlert : CircleCheck"
+                            :is="!updatesEnabled ? Info : updateAvailable ? TriangleAlert : CircleCheck"
                             :size="40"
-                            :class="updateAvailable ? 'text-status-warning' : 'text-status-success'"
+                            :class="!updatesEnabled ? 'text-text-tertiary' : updateAvailable ? 'text-status-warning' : 'text-status-success'"
                         />
                     </div>
                     <p class="mt-2 text-xs text-text-tertiary">{{ t('admin.update.installedVersion') }}</p>
@@ -228,7 +231,7 @@ const thClass = 'px-4 py-2.5 text-start text-xs font-medium tracking-tight text-
             </Card>
 
             <!-- Update Available Card -->
-            <Card v-if="updateAvailable && latestRelease" :padded="false">
+            <Card v-if="updatesEnabled && updateAvailable && latestRelease" :padded="false">
                 <div class="flex items-start justify-between gap-4 px-5 pt-5">
                     <div>
                         <h3 class="text-sm font-semibold text-text-primary">{{ t('admin.update.updateAvailable') }}</h3>
@@ -273,8 +276,19 @@ const thClass = 'px-4 py-2.5 text-start text-xs font-medium tracking-tight text-
                 </div>
             </Card>
 
+            <!-- Offline installs do not query the upstream Inventoros release channel. -->
+            <Card v-if="!updatesEnabled">
+                <div class="flex items-start gap-3">
+                    <Info :size="20" class="mt-0.5 shrink-0 text-text-tertiary" />
+                    <div>
+                        <h3 class="text-sm font-semibold text-text-primary">Automatic updates are disabled</h3>
+                        <p class="mt-1 text-sm text-text-secondary">This offline GRAVEL installation receives updates through a separately verified installation package. Local backup and restore remain available below.</p>
+                    </div>
+                </div>
+            </Card>
+
             <!-- No Update Available -->
-            <Card v-else-if="!updateAvailable">
+            <Card v-else-if="updatesEnabled && !updateAvailable">
                 <div class="flex items-center gap-4">
                     <CircleCheck :size="32" class="shrink-0 text-status-success" />
                     <div>
@@ -405,7 +419,7 @@ const thClass = 'px-4 py-2.5 text-start text-xs font-medium tracking-tight text-
             </Card>
 
             <!-- Information Card -->
-            <Card :padded="false">
+            <Card v-if="updatesEnabled" :padded="false">
                 <div class="px-5 pt-5">
                     <h3 class="text-sm font-semibold text-text-primary">{{ t('admin.update.updateInfo') }}</h3>
                 </div>

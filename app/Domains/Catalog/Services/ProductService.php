@@ -18,6 +18,7 @@ use App\Domains\Purchasing\Models\ProductSupplier;
 use App\Domains\Purchasing\Models\Supplier;
 use App\Domains\Purchasing\Models\SupplierPriceHistory;
 use App\Domains\Stock\Models\StockAdjustment;
+use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Services\ProductLocationStockService;
 use App\Domains\Stock\Services\WarehouseAccessService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -71,6 +72,13 @@ final class ProductService
      */
     public function create(array $data): Product
     {
+        if (config('gravel.single_location') && empty($data['location_id']) && ! empty($data['organization_id'])) {
+            $data['location_id'] = ProductLocation::forOrganization((int) $data['organization_id'])
+                ->where('code', 'MAIN')
+                ->value('id')
+                ?? ProductLocation::forOrganization((int) $data['organization_id'])->orderBy('id')->value('id');
+        }
+
         if (array_key_exists('location_id', $data) && $data['location_id'] !== null && $data['location_id'] !== '') {
             $this->authorizeLocation((int) $data['location_id']);
         }
@@ -129,6 +137,13 @@ final class ProductService
      */
     public function update(Product $product, array $data): Product
     {
+        if (config('gravel.single_location') && array_key_exists('location_id', $data) && empty($data['location_id'])) {
+            $data['location_id'] = ProductLocation::forOrganization((int) $product->organization_id)
+                ->where('code', 'MAIN')
+                ->value('id')
+                ?? ProductLocation::forOrganization((int) $product->organization_id)->orderBy('id')->value('id');
+        }
+
         if (array_key_exists('location_id', $data)) {
             $newLocation = $data['location_id'] === null || $data['location_id'] === '' ? null : (int) $data['location_id'];
             $oldLocation = $product->location_id === null ? null : (int) $product->location_id;

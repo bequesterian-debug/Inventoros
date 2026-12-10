@@ -100,7 +100,7 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
             Route::delete('invitations/{invitation}', [OrganizationInvitationController::class, 'destroy'])->whereNumber('invitation')->name('invitations.destroy');
         });
 
-        Route::prefix('variant-replenishment')->name('variant-replenishment.')->group(function () {
+        Route::prefix('variant-replenishment')->name('variant-replenishment.')->middleware('gravel.warehouse')->group(function () {
             Route::get('/', [VariantReplenishmentController::class, 'index'])->name('index')->middleware('api.permission:view_products');
             Route::get('/options', [VariantReplenishmentController::class, 'options'])->name('options')->middleware('api.permission:view_products|edit_products,all');
             Route::post('/', [VariantReplenishmentController::class, 'store'])->name('store')->middleware('api.permission:view_products|edit_products,all');
@@ -169,9 +169,9 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
         Route::apiResource('categories', ProductCategoryController::class)
             ->middleware('api.permission:manage_categories');
 
-        // Product Locations
+        // Product locations are fixed to GRAVEL's internal default location.
         Route::apiResource('locations', ProductLocationController::class)
-            ->middleware('api.permission:manage_locations');
+            ->middleware(['gravel.warehouse', 'api.permission:manage_locations']);
 
         // Orders
         Route::apiResource('orders', OrderController::class)->only(['index', 'show'])
@@ -291,15 +291,17 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
         Route::apiResource('permission-sets', PermissionSetController::class)->only(['destroy'])
             ->middleware('api.permission:delete_roles');
 
-        // Warehouses
-        Route::apiResource('warehouses', WarehouseController::class)->only(['index', 'show'])
-            ->middleware('api.permission:view_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['store'])
-            ->middleware('api.permission:create_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['update'])
-            ->middleware('api.permission:edit_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['destroy'])
-            ->middleware('api.permission:delete_warehouses');
+        // Warehouse APIs are unavailable in GRAVEL's single-location profile.
+        Route::middleware('gravel.warehouse')->group(function () {
+            Route::apiResource('warehouses', WarehouseController::class)->only(['index', 'show'])
+                ->middleware('api.permission:view_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['store'])
+                ->middleware('api.permission:create_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['update'])
+                ->middleware('api.permission:edit_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['destroy'])
+                ->middleware('api.permission:delete_warehouses');
+        });
 
         // Work Orders
         Route::apiResource('work-orders', WorkOrderController::class)
@@ -363,7 +365,7 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
             });
 
             // Stock Transfers
-            Route::middleware('api.permission:transfer_stock')->group(function () {
+            Route::middleware(['gravel.warehouse', 'api.permission:transfer_stock'])->group(function () {
                 Route::apiResource('stock-transfers', StockTransferController::class)
                     ->only(['index', 'show', 'store']);
                 Route::post('stock-transfers/{stockTransfer}/prepare', [StockTransferController::class, 'prepare']);

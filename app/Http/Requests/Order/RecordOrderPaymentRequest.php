@@ -26,10 +26,11 @@ final class RecordOrderPaymentRequest extends FormRequest
             'type' => ['sometimes', Rule::in(PaymentType::values())],
             'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999'],
             'method' => ['required', Rule::in(PaymentMethod::values())],
-            'reference' => ['nullable', 'string', 'max:255'],
+            'reference' => ['nullable', 'string', 'max:255', 'required_if:method,mobile_money'],
             'paid_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'allow_overpayment' => ['sometimes', 'boolean'],
+            'allow_duplicate_reference' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -40,6 +41,7 @@ final class RecordOrderPaymentRequest extends FormRequest
     {
         $data = $this->validated();
         $data['allow_overpayment'] = $this->boolean('allow_overpayment');
+        $data['allow_duplicate_reference'] = $this->boolean('allow_duplicate_reference');
 
         return $data;
     }

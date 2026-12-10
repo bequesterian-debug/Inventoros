@@ -50,15 +50,17 @@ class UpdateController extends Controller
             abort(403, 'Only administrators can manage updates.');
         }
 
+        $updatesEnabled = $this->updatesEnabled();
         $currentVersion = $this->updateService->getCurrentVersion();
-        $latestRelease = $this->updateService->getLatestRelease();
-        $updateAvailable = $this->updateService->isUpdateAvailable();
+        $latestRelease = $updatesEnabled ? $this->updateService->getLatestRelease() : null;
+        $updateAvailable = $updatesEnabled && $this->updateService->isUpdateAvailable();
         $backups = $this->updateService->listBackups();
 
         return Inertia::render('Admin/Update/Index', [
             'currentVersion' => $currentVersion,
             'latestRelease' => $latestRelease,
             'updateAvailable' => $updateAvailable,
+            'updatesEnabled' => $updatesEnabled,
             'backups' => $backups,
             'githubRepo' => config('app.github_repo'),
         ]);
@@ -72,6 +74,8 @@ class UpdateController extends Controller
      */
     public function check(Request $request): JsonResponse
     {
+        abort_unless($this->updatesEnabled(), 404, 'No signed update channel is configured for this installation.');
+
         $user = $request->user();
 
         // Ensure only admins can check for updates
@@ -99,6 +103,8 @@ class UpdateController extends Controller
      */
     public function update(Request $request): JsonResponse
     {
+        abort_unless($this->updatesEnabled(), 404, 'No signed update channel is configured for this installation.');
+
         $user = $request->user();
 
         // Ensure only admins can perform updates
@@ -268,5 +274,17 @@ class UpdateController extends Controller
             'success' => false,
             'message' => 'Failed to delete backup',
         ], 500);
+    }
+    /**
+     * Customer installs stay offline until GRAVEL publishes its own signed
+     * release channel. Never fall back to the upstream Inventoros repository.
+     */
+    protected function updatesEnabled(): bool
+    {
+        if (config('gravel.local_mode')) {
+            return filled(config('gravel.update_repository'));
+        }
+
+        return filled(config('app.github_repo'));
     }
 }

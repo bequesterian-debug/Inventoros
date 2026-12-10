@@ -20,12 +20,14 @@ const props = defineProps({
 // current value matches the other driver's default (issue #50).
 const DEFAULT_PORTS = { mysql: 3306, pgsql: 5432 };
 
-const initialDriver = props.currentConfig.driver === 'pgsql' ? 'pgsql' : 'mysql';
+const initialDriver = ['sqlite', 'pgsql'].includes(props.currentConfig.driver)
+    ? props.currentConfig.driver
+    : 'mysql';
 
 const form = useForm({
     driver: initialDriver,
     host: props.currentConfig.host || 'localhost',
-    port: Number(props.currentConfig.port) || DEFAULT_PORTS[initialDriver],
+    port: Number(props.currentConfig.port) || DEFAULT_PORTS[initialDriver] || DEFAULT_PORTS.mysql,
     database: props.currentConfig.database || '',
     username: props.currentConfig.username || '',
     password: '',
@@ -42,7 +44,7 @@ const confirmReset = ref(false);
 // nudge the port to the new driver's default if it was the old default.
 watch(() => form.driver, (next, prev) => {
     testResult.value = null;
-    if (form.port === DEFAULT_PORTS[prev]) {
+    if (DEFAULT_PORTS[next] && (!DEFAULT_PORTS[prev] || form.port === DEFAULT_PORTS[prev])) {
         form.port = DEFAULT_PORTS[next];
     }
 });
@@ -188,13 +190,14 @@ const install = async (reset = false) => {
                             required
                             class="w-full px-4 py-2 border border-border-subtle rounded-lg bg-surface-canvas text-text-primary focus:ring-2 focus:ring-brand focus:border-transparent"
                         >
+                            <option value="sqlite">SQLite (local file)</option>
                             <option value="mysql">{{ t('install.database.drivers.mysql') }}</option>
                             <option value="pgsql">{{ t('install.database.drivers.pgsql') }}</option>
                         </select>
                     </div>
 
                     <!-- Database Host -->
-                    <div>
+                    <div v-if="form.driver !== 'sqlite'">
                         <label for="host" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.host') }}
                         </label>
@@ -209,7 +212,7 @@ const install = async (reset = false) => {
                     </div>
 
                     <!-- Database Port -->
-                    <div>
+                    <div v-if="form.driver !== 'sqlite'">
                         <label for="port" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.port') }}
                         </label>
@@ -226,7 +229,7 @@ const install = async (reset = false) => {
                     <!-- Database Name -->
                     <div>
                         <label for="database" class="block text-sm font-medium text-text-secondary mb-2">
-                            {{ t('install.database.name') }}
+                            {{ form.driver === 'sqlite' ? 'SQLite database file' : t('install.database.name') }}
                         </label>
                         <input
                             id="database"
@@ -234,12 +237,12 @@ const install = async (reset = false) => {
                             type="text"
                             required
                             class="w-full px-4 py-2 border border-border-subtle rounded-lg bg-surface-canvas text-text-primary placeholder:text-text-tertiary focus:ring-2 focus:ring-brand focus:border-transparent"
-                            placeholder="inventoros"
+                            :placeholder="form.driver === 'sqlite' ? 'C:/GRAVEL/Data/gravel.sqlite' : 'inventoros'"
                         />
                     </div>
 
                     <!-- Database Username -->
-                    <div>
+                    <div v-if="form.driver !== 'sqlite'">
                         <label for="username" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.username') }}
                         </label>
@@ -254,7 +257,7 @@ const install = async (reset = false) => {
                     </div>
 
                     <!-- Database Password -->
-                    <div>
+                    <div v-if="form.driver !== 'sqlite'">
                         <label for="password" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.password') }}
                         </label>

@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Inventoros'),
+    'name' => env('APP_NAME', 'GRAVEL'),
 
     /*
     |--------------------------------------------------------------------------
@@ -87,7 +87,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => env('APP_TIMEZONE', 'Africa/Nairobi'),
 
     /*
     |--------------------------------------------------------------------------
@@ -156,6 +156,6 @@ return [
     |
     */
 
-    'github_repo' => 'inventoros/inventoros',
+    'github_repo' => env('GRAVEL_UPDATE_REPOSITORY', env('INVENTOROS_GITHUB_REPO', 'inventoros/inventoros')),
 
 ];

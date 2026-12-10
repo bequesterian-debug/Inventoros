@@ -12,6 +12,7 @@ return [
     |
     */
     'supported' => [
+        'KES' => ['symbol' => 'KSh', 'name' => 'Kenyan Shilling'],
         'USD' => ['symbol' => '$', 'name' => 'US Dollar'],
         'EUR' => ['symbol' => '€', 'name' => 'Euro'],
         'GBP' => ['symbol' => '£', 'name' => 'British Pound'],
@@ -50,5 +51,5 @@ return [
     | The default currency code used throughout the application.
     |
     */
-    'default' => env('DEFAULT_CURRENCY', 'USD'),
+    'default' => env('DEFAULT_CURRENCY', 'KES'),
 ];

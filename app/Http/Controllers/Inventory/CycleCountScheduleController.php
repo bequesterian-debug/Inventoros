@@ -241,7 +241,7 @@ class CycleCountScheduleController extends Controller
     {
         $orgId = $request->user()->organization_id;
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'frequency' => ['required', Rule::in(CycleCountSchedule::FREQUENCIES)],
             'scope_type' => ['required', Rule::in(CycleCountSchedule::SCOPES)],
@@ -271,6 +271,24 @@ class CycleCountScheduleController extends Controller
             'is_active' => ['sometimes', 'boolean'],
             'next_run_at' => ['nullable', 'date'],
         ]);
+
+        if (config('gravel.single_location')) {
+            $defaultLocation = ProductLocation::forOrganization((int) $orgId)
+                ->active()
+                ->where('code', 'MAIN')
+                ->firstOrFail();
+
+            if (($data['scope_type'] ?? null) !== 'location' || (int) ($data['scope_id'] ?? 0) !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'scope_id' => __('Cycle counts in this installation use the default stock location.'),
+                ]);
+            }
+
+            $data['scope_type'] = 'location';
+            $data['scope_id'] = (int) $defaultLocation->id;
+        }
+
+        return $data;
     }
 
     /**
@@ -279,19 +297,32 @@ class CycleCountScheduleController extends Controller
     private function options(User $user): array
     {
         $organizationId = (int) $user->organization_id;
+        $singleLocationMode = (bool) config('gravel.single_location');
         // Category and whole-organization scopes span every warehouse.
         $restricted = $this->warehouseAccess->isRestricted($user);
 
+        $locationsQuery = $this->warehouseAccess->scopeLocations(
+            ProductLocation::forOrganization($organizationId)->active(),
+            $user
+        );
+        if ($singleLocationMode) {
+            $locationsQuery->where('code', 'MAIN');
+        }
+        $locations = $locationsQuery->orderBy('name')->get(['id', 'name', 'code']);
+
         return [
-            'locations' => $this->warehouseAccess->scopeLocations(ProductLocation::forOrganization($organizationId)->active(), $user)
-                ->orderBy('name')->get(['id', 'name', 'code']),
+            'locations' => $locations,
             'warehouses' => $this->warehouseAccess->accessibleWarehousesQuery($user)->orderBy('name')->get(['id', 'name', 'code']),
             'categories' => $restricted ? collect() : ProductCategory::where('organization_id', $organizationId)->orderBy('name')->get(['id', 'name']),
             'users' => User::query()->memberOf($organizationId)->orderBy('name')->get(['id', 'name']),
             'frequencies' => CycleCountSchedule::FREQUENCIES,
-            'scopes' => $restricted
-                ? array_values(array_intersect(CycleCountSchedule::SCOPES, ['location', 'warehouse']))
-                : CycleCountSchedule::SCOPES,
+            'scopes' => $singleLocationMode
+                ? ['location']
+                : ($restricted
+                    ? array_values(array_intersect(CycleCountSchedule::SCOPES, ['location', 'warehouse']))
+                    : CycleCountSchedule::SCOPES),
+            'singleLocationMode' => $singleLocationMode,
+            'defaultLocationId' => $singleLocationMode ? $locations->first()?->id : null,
         ];
     }
 

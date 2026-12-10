@@ -20,14 +20,17 @@ const props = defineProps({
     locations: Array,
     products: Array,
     auditTypes: Object,
+    singleLocationMode: { type: Boolean, default: false },
+    defaultLocationId: { type: Number, default: null },
+    defaultWarehouseId: { type: Number, default: null },
 });
 
 const form = useForm({
     name: '',
     description: '',
     audit_type: 'cycle',
-    warehouse_id: '',
-    warehouse_location_id: '',
+    warehouse_id: props.singleLocationMode ? String(props.defaultWarehouseId ?? '') : '',
+    warehouse_location_id: props.singleLocationMode ? String(props.defaultLocationId ?? '') : '',
     notes: '',
     product_ids: [],
     require_variance_approval: false,
@@ -176,7 +179,7 @@ const fieldCheckbox = 'rounded border-border-subtle bg-surface-canvas text-brand
                             </p>
                         </div>
 
-                        <div>
+                        <div v-if="!singleLocationMode">
                             <label for="audit-warehouse" :class="fieldLabel">{{ t('locations.warehouse') }}</label>
                             <select id="audit-warehouse" v-model="form.warehouse_id" :class="fieldInput" v-bind="fieldErrorAttrs('warehouse_id')">
                                 <option value="">{{ t('warehouses.allWarehouses') }}</option>
@@ -185,7 +188,7 @@ const fieldCheckbox = 'rounded border-border-subtle bg-surface-canvas text-brand
                             <p v-if="form.errors.warehouse_id" :class="fieldError" :id="errorId('warehouse_id')">{{ form.errors.warehouse_id }}</p>
                         </div>
                         <!-- Location -->
-                        <div>
+                        <div v-if="!singleLocationMode">
                             <label :for="fieldIdPrefix + '-4'" :class="fieldLabel">
                                 {{ t('stockAudits.fields.location') }}
                             </label>

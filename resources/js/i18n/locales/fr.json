@@ -2677,7 +2677,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros est déjà installé.",
+      "alreadyInstalled": "GRAVEL est déjà installé.",
       "connectionSuccessful": "Connexion à la base de données réussie.",
       "connectionFailed": "Échec de la connexion à la base de données. Vérifiez l'hôte, le port, le nom de la base, l'utilisateur et le mot de passe.",
       "databaseInstalled": "Base de données installée.",
@@ -2688,10 +2688,10 @@
       "unlocked": "Installateur déverrouillé."
     },
     "welcome": {
-      "title": "Bienvenue sur Inventoros",
+      "title": "Bienvenue sur GRAVEL",
       "subtitle": "La gestion d'inventaire pour tous",
       "wizard": "Assistant d'installation",
-      "description": "Merci d'avoir choisi Inventoros ! Cet assistant d'installation vous guidera tout au long du processus de configuration.",
+      "description": "Merci d'avoir choisi GRAVEL ! Cet assistant d'installation vous guidera tout au long du processus de configuration.",
       "includes": "Le processus d'installation comprend",
       "step1": "Vérification de la configuration requise",
       "step1Desc": "Vérifier que votre serveur répond à toutes les exigences",
@@ -2700,7 +2700,7 @@
       "step3": "Création du compte administrateur",
       "step3Desc": "Créer votre organisation et votre utilisateur administrateur",
       "step4": "Finalisation de l'installation",
-      "step4Desc": "Finaliser l'installation et commencer à utiliser Inventoros",
+      "step4Desc": "Finaliser l'installation et commencer à utiliser GRAVEL",
       "beforeBegin": "Avant de commencer",
       "beforeBeginDesc": "Assurez-vous d'avoir PHP 8.4.1+, MySQL/PostgreSQL et les extensions PHP requises installées.",
       "startInstallation": "Démarrer l'installation",
@@ -2708,7 +2708,7 @@
       "unlockTitle": "Déverrouiller l'installateur",
       "unlockDesc": "Saisissez le jeton d'installation pour continuer. Ainsi, seule une personne ayant accès au serveur peut terminer l'installation.",
       "tokenEnv": "Installé avec le script d'installation ou Docker : c'est INVENTOROS_SETUP_TOKEN dans le fichier .env.",
-      "tokenFile": "Sinon (cPanel ou installation manuelle) : il se trouve dans le fichier storage/app/private/setup-token du dossier Inventoros sur le serveur.",
+      "tokenFile": "Sinon (cPanel ou installation manuelle) : il se trouve dans le fichier storage/app/private/setup-token du dossier GRAVEL sur le serveur.",
       "tokenLabel": "Jeton d'installation",
       "unlock": "Déverrouiller",
       "unlocking": "Déverrouillage...",
@@ -2721,7 +2721,7 @@
       "title": "Configuration requise",
       "subtitle": "Vérification de la configuration de votre serveur",
       "allMet": "Toutes les exigences sont satisfaites !",
-      "allMetDesc": "Votre serveur répond à toutes les exigences pour exécuter Inventoros.",
+      "allMetDesc": "Votre serveur répond à toutes les exigences pour exécuter GRAVEL.",
       "notMet": "Certaines exigences ne sont pas satisfaites",
       "notMetDesc": "Veuillez corriger les problèmes ci-dessous avant de continuer.",
       "current": "Actuelle",
@@ -2747,7 +2747,7 @@
       "testing": "Test de connexion...",
       "dbExistsHint": "Assurez-vous que votre base de données existe avant de continuer. L'installateur créera les tables nécessaires.",
       "resetTitle": "Cette base de données contient des tables d'une installation inachevée",
-      "resetWarning": "La réinitialisation supprime toutes les tables de cette base de données, y compris celles qui n'appartiennent pas à Inventoros, puis relance l'installation. Ne continuez que si cette base de données sert uniquement à Inventoros.",
+      "resetWarning": "La réinitialisation supprime toutes les tables de cette base de données, y compris celles qui n'appartiennent pas à GRAVEL, puis relance l'installation. Ne continuez que si cette base de données sert uniquement à GRAVEL.",
       "resetConfirm": "Je comprends que toutes les tables de cette base de données seront supprimées",
       "resetAndInstall": "Réinitialiser la base de données et installer",
       "installDatabase": "Installer la base de données",
@@ -2767,7 +2767,7 @@
       "passwordHint": "Au moins 8 caractères",
       "confirmPassword": "Confirmer le mot de passe",
       "confirmPasswordHint": "Confirmez votre mot de passe",
-      "accessNote": "Ce compte administrateur aura un accès complet à votre installation Inventoros.",
+      "accessNote": "Ce compte administrateur aura un accès complet à votre installation GRAVEL.",
       "completeInstallation": "Terminer l'installation",
       "creatingAccount": "Création du compte...",
       "orgNamePlaceholder": "Entreprise Exemple",
@@ -2776,7 +2776,7 @@
     },
     "complete": {
       "title": "Installation terminée !",
-      "description": "Inventoros a été installé et configuré avec succès.",
+      "description": "GRAVEL a été installé et configuré avec succès.",
       "whatsNext": "Et maintenant ?",
       "step1": "Connectez-vous avec votre compte administrateur",
       "step2": "Configurez vos catégories de produits et emplacements",
@@ -2787,7 +2787,7 @@
       "community": "Discussions communautaires",
       "issues": "Signaler des problèmes",
       "goToLogin": "Aller à la connexion",
-      "thankYou": "Merci d'avoir choisi Inventoros !"
+      "thankYou": "Merci d'avoir choisi GRAVEL !"
     }
   },
   "errors": {
