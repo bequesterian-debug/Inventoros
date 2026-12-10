@@ -28,7 +28,7 @@ class RecordPaymentTool extends McpTool
             'order_id' => $schema->integer()->required()->description('Order id.'),
             'amount' => $schema->number()->required()->description('Amount received, greater than zero.'),
             'method' => $schema->string()->enum(PaymentMethod::values())->required()->description('How it was paid.'),
-            'reference' => $schema->string()->description('Transaction id, cheque number, and so on.'),
+            'reference' => $schema->string()->description('Transaction id or cheque number; required for mobile money.'),
             'paid_at' => $schema->string()->description('ISO date the money was received, default now.'),
             'notes' => $schema->string()->description('Notes.'),
             'allow_overpayment' => $schema->boolean()->description('Record it even if it exceeds the balance due (the order becomes overpaid). Default false.'),
