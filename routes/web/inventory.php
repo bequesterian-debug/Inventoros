@@ -51,7 +51,7 @@ Route::put('/products/{product}', [ProductController::class, 'update'])->name('p
 Route::patch('/products/{product}', [ProductController::class, 'update'])->middleware('permission:edit_products');
 Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy')->middleware('permission:delete_products');
 Route::post('/products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate')->middleware('permission:create_products');
-Route::put('/products/{product}/warehouse-levels', [ProductWarehouseLevelController::class, 'update'])->name('products.warehouse-levels.update')->middleware('permission:edit_products');
+Route::put('/products/{product}/warehouse-levels', [ProductWarehouseLevelController::class, 'update'])->name('products.warehouse-levels.update')->middleware(['permission:edit_products', 'gravel.warehouse']);
 
 // Bulk Product Operations
 Route::prefix('products/bulk')->name('products.bulk.')->middleware('permission:edit_products')->group(function () {
@@ -134,32 +134,39 @@ Route::resource('locations', ProductLocationController::class)
     ->except(['create', 'show', 'edit'])
     ->middleware('permission:manage_locations');
 
-// Warehouses - Permission based
-// Each verb has its own permission, matching the REST API. A single
-// view_warehouses middleware used to guard store, update and destroy too.
-// create is registered before show so /warehouses/create is not read as {warehouse}.
-Route::resource('warehouses', WarehouseController::class)->only(['create', 'store'])->middleware('permission:create_warehouses');
-Route::resource('warehouses', WarehouseController::class)->only(['index', 'show'])->middleware('permission:view_warehouses');
-// The edit page also holds the user-access form, which has its own permission.
-Route::resource('warehouses', WarehouseController::class)->only(['edit'])->middleware('permission:edit_warehouses|manage_warehouse_users');
-Route::resource('warehouses', WarehouseController::class)->only(['update'])->middleware('permission:edit_warehouses');
-Route::resource('warehouses', WarehouseController::class)->only(['destroy'])->middleware('permission:delete_warehouses');
-Route::post('warehouses/access-policy', [WarehouseController::class, 'updateAccessPolicy'])->name('warehouses.access-policy')->middleware('permission:manage_warehouse_users');
-Route::post('warehouses/{warehouse}/users', [WarehouseController::class, 'updateUsers'])->name('warehouses.users.update')->middleware('permission:manage_warehouse_users');
-Route::post('warehouses/{warehouse}/set-default', [WarehouseController::class, 'setDefault'])->name('warehouses.set-default')->middleware('permission:edit_warehouses');
-Route::post('/set-warehouse', [WarehouseController::class, 'setActiveWarehouse'])->name('warehouses.set-active');
-
-// Stock Transfers - Permission based
-Route::get('/stock-transfers', [StockTransferController::class, 'index'])->name('stock-transfers.index')->middleware('permission:transfer_stock');
-Route::get('/stock-transfers/create', [StockTransferController::class, 'create'])->name('stock-transfers.create')->middleware('permission:transfer_stock');
-Route::get('/stock-transfers/source-stock', [StockTransferController::class, 'sourceStock'])->name('stock-transfers.source-stock')->middleware('permission:transfer_stock');
-Route::post('/stock-transfers', [StockTransferController::class, 'store'])->name('stock-transfers.store')->middleware('permission:transfer_stock');
-Route::get('/stock-transfers/{stockTransfer}', [StockTransferController::class, 'show'])->name('stock-transfers.show')->middleware('permission:transfer_stock');
-Route::put('/stock-transfers/{stockTransfer}', [StockTransferController::class, 'update'])->name('stock-transfers.update')->middleware('permission:transfer_stock');
-Route::post('/stock-transfers/{stockTransfer}/prepare', [StockTransferController::class, 'prepare'])->name('stock-transfers.prepare')->middleware('permission:transfer_stock');
-Route::post('/stock-transfers/{stockTransfer}/ship', [StockTransferController::class, 'ship'])->name('stock-transfers.ship')->middleware('permission:transfer_stock');
-Route::post('/stock-transfers/{stockTransfer}/complete', [StockTransferController::class, 'complete'])->name('stock-transfers.complete')->middleware('permission:transfer_stock');
-Route::post('/stock-transfers/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('stock-transfers.cancel')->middleware('permission:transfer_stock');
+// Warehouse administration and stock transfers are intentionally unavailable
+// in GRAVEL's single-location deployment profile. The default warehouse row
+// remains an internal dependency for stock ledgers and receiving.
+Route::middleware('gravel.warehouse')->group(function () {
+    // Warehouses - Permission based
+    // Each verb has its own permission, matching the REST API. A single
+    // view_warehouses middleware used to guard store, update and destroy too.
+    // create is registered before show so /warehouses/create is not read as {warehouse}.
+    Route::resource('warehouses', WarehouseController::class)->only(['create', 'store'])->middleware('permission:create_warehouses');
+    Route::resource('warehouses', WarehouseController::class)->only(['index', 'show'])->middleware('permission:view_warehouses');
+    // The edit page also holds the user-access form, which has its own permission.
+    Route::resource('warehouses', WarehouseController::class)->only(['edit'])->middleware('permission:edit_warehouses|manage_warehouse_users');
+    Route::resource('warehouses', WarehouseController::class)->only(['update'])->middleware('permission:edit_warehouses');
+    Route::resource('warehouses', WarehouseController::class)->only(['destroy'])->middleware('permission:delete_warehouses');
+    Route::post('warehouses/access-policy', [WarehouseController::class, 'updateAccessPolicy'])->name('warehouses.access-policy')->middleware('permission:manage_warehouse_users');
+    Route::post('warehouses/{warehouse}/users', [WarehouseController::class, 'updateUsers'])->name('warehouses.users.update')->middleware('permission:manage_warehouse_users');
+    Route::post('warehouses/{warehouse}/set-default', [WarehouseController::class, 'setDefault'])->name('warehouses.set-default')->middleware('permission:edit_warehouses');
+    Route::post('/set-warehouse', [WarehouseController::class, 'setActiveWarehouse'])->name('warehouses.set-active');
+    
+    // Stock Transfers - Permission based
+    Route::get('/stock-transfers', [StockTransferController::class, 'index'])->name('stock-transfers.index')->middleware('permission:transfer_stock');
+    Route::get('/stock-transfers/create', [StockTransferController::class, 'create'])->name('stock-transfers.create')->middleware('permission:transfer_stock');
+    Route::get('/stock-transfers/source-stock', [StockTransferController::class, 'sourceStock'])->name('stock-transfers.source-stock')->middleware('permission:transfer_stock');
+    Route::post('/stock-transfers', [StockTransferController::class, 'store'])->name('stock-transfers.store')->middleware('permission:transfer_stock');
+    Route::get('/stock-transfers/{stockTransfer}', [StockTransferController::class, 'show'])->name('stock-transfers.show')->middleware('permission:transfer_stock');
+    Route::put('/stock-transfers/{stockTransfer}', [StockTransferController::class, 'update'])->name('stock-transfers.update')->middleware('permission:transfer_stock');
+    Route::post('/stock-transfers/{stockTransfer}/prepare', [StockTransferController::class, 'prepare'])->name('stock-transfers.prepare')->middleware('permission:transfer_stock');
+    Route::post('/stock-transfers/{stockTransfer}/ship', [StockTransferController::class, 'ship'])->name('stock-transfers.ship')->middleware('permission:transfer_stock');
+    Route::post('/stock-transfers/{stockTransfer}/complete', [StockTransferController::class, 'complete'])->name('stock-transfers.complete')->middleware('permission:transfer_stock');
+    Route::post('/stock-transfers/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('stock-transfers.cancel')->middleware('permission:transfer_stock');
+    
+    
+});
 
 // Stock Audits - Permission based
 Route::get('/stock-audits', [StockAuditController::class, 'index'])->name('stock-audits.index')->middleware('permission:view_stock_audits');
