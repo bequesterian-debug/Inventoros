@@ -797,6 +797,7 @@ const formatOrderDate = (date, long = false) =>
                         </div>
                         <p v-if="paymentForm.errors.paid_at" :class="fieldError">{{ paymentForm.errors.paid_at }}</p>
                         <p v-if="paymentForm.errors.reference" :class="fieldError">{{ paymentForm.errors.reference }}</p>
+                        <p v-if="paymentForm.method === 'mobile_money'" class="mt-1 text-xs text-text-tertiary">Record the transaction code shown by your provider. GRAVEL stores it for reconciliation but does not verify the payment with the provider.</p>
                         <label v-if="duplicateMobileMoneyReference" class="flex items-start gap-2 rounded-md border border-status-warning/30 bg-status-warning/5 p-3 text-sm text-text-secondary">
                             <input v-model="paymentForm.allow_duplicate_reference" type="checkbox" class="mt-0.5 rounded border-border-subtle ds-focus-ring" />
                             <span>I reviewed the matching payment record(s) and confirm this is a separate mobile money transaction.</span>
