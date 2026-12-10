@@ -197,7 +197,7 @@ Route::post('/stock-adjustments', [StockAdjustmentController::class, 'store'])->
 Route::get('/stock-adjustments/{stockAdjustment}', [StockAdjustmentController::class, 'show'])->name('stock-adjustments.show')->middleware('permission:manage_stock');
 
 // Explicit variant demand and receiving destination per warehouse.
-Route::prefix('variant-replenishment')->name('variant-replenishment.')->group(function () {
+Route::prefix('variant-replenishment')->name('variant-replenishment.')->middleware('gravel.feature:warehouses')->group(function () {
     Route::get('/', [VariantReplenishmentController::class, 'index'])->name('index')->middleware('permission:view_products');
     Route::get('/options', [VariantReplenishmentController::class, 'options'])->name('options')->middleware(['permission:view_products', 'permission:edit_products']);
     Route::post('/', [VariantReplenishmentController::class, 'store'])->name('store')->middleware(['permission:view_products', 'permission:edit_products']);
