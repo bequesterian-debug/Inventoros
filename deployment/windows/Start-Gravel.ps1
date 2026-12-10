@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-    [int]$Port = 43127
+    [int]$Port = 43127,
+    [switch]$NoBrowser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,18 @@ $logOut = Join-Path $DataRoot 'Logs\server.out.log'
 $logErr = Join-Path $DataRoot 'Logs\server.err.log'
 $url = "http://127.0.0.1:$Port"
 
+function Open-GravelWindow([string]$Address) {
+    $edgePath = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft\Edge\Application\msedge.exe'
+    if (-not (Test-Path -LiteralPath $edgePath)) {
+        $edgePath = Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'
+    }
+    if (Test-Path -LiteralPath $edgePath) {
+        Start-Process -FilePath $edgePath -ArgumentList @("--app=$Address")
+    } else {
+        Start-Process $Address
+    }
+}
+
 $existingPid = 0
 if (Test-Path -LiteralPath $pidFile) {
     [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$existingPid) | Out-Null
@@ -55,7 +68,7 @@ if (Test-Path -LiteralPath $pidFile) {
 if ($existingPid -gt 0 -and (Get-Process -Id $existingPid -ErrorAction SilentlyContinue)) {
     try {
         Invoke-WebRequest -Uri "$url/up" -UseBasicParsing -TimeoutSec 2 | Out-Null
-        Start-Process $url
+        if (-not $NoBrowser) { Open-GravelWindow $url }
         return
     } catch {
         Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
@@ -88,8 +101,8 @@ if (-not $ready) {
 
 $installed = Select-String -Path $envFile -Pattern '^INVENTOROS_INSTALLED="true"$' -Quiet
 if ($installed) {
-    Start-Process $url
-} else {
+    if (-not $NoBrowser) { Open-GravelWindow $url }
+} elseif (-not $NoBrowser) {
     $tokenMatch = Select-String -Path $envFile -Pattern '^INVENTOROS_SETUP_TOKEN="(.*)"$'
     $token = if ($tokenMatch) { $tokenMatch.Matches[0].Groups[1].Value } else { '(check the GRAVEL data .env file)' }
     try {
@@ -102,5 +115,5 @@ if ($installed) {
     } catch {
         Write-Host "GRAVEL installer code: $token"
     }
-    Start-Process "$url/install"
+    Open-GravelWindow "$url/install"
 }
