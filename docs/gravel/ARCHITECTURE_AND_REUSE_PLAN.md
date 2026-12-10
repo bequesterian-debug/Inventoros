@@ -71,7 +71,7 @@ Both errors are in Excel import preview: the import workflow creates a backup, b
 
 ## Inventoros findings from the fork
 
-- The fork and working branch exist: `bequesterian-debug/Inventoros`, `gravel/local-install-foundation`. The branch is four commits ahead of `main`; `main` remains untouched.
+- The fork and working branch exist: `bequesterian-debug/Inventoros`, `gravel/local-install-foundation`. The working branch is isolated from `main`; `main` remains untouched.
 - Stack metadata: Laravel 13, PHP `^8.4.1`, Vue 3, Inertia 3, Tailwind CSS, Vite, PHPUnit 13, Playwright.
 - `config/database.php` and `.env.example` select SQLite by default.
 - The GRAVEL branch adds KES (Kenyan Shilling) as a supported currency and makes it the default in `config/currencies.php`.
@@ -142,6 +142,15 @@ A distributable Windows build needs more than a launcher script. Validate all of
 - Backup/restore and data-integrity tests.
 - Performance and security review.
 - Produce a versioned installer and client-facing instructions only after release checks pass.
+
+## Current GRAVEL implementation status
+
+- Product defaults: GRAVEL application name, KES default currency and Africa/Nairobi timezone.
+- Installer foundation: file-backed SQLite is available in the database wizard; server-only fields are hidden for SQLite, in-memory SQLite databases are rejected, and MySQL/PostgreSQL DSN validation remains strict.
+- Installer tests: focused feature tests cover SQLite selection, file-backed connection testing, in-memory rejection and network DSN safety. Full PHPUnit execution is pending CI because the available container PHP build does not include `pdo_sqlite`.
+- Windows deployment foundation: PowerShell scripts now define the first USB-copy install, loopback-only launcher and guarded stop flow. A package contract documents the expected bundled PHP runtime, Composer dependencies and built frontend assets.
+- Windows deployment is not yet complete: the repository does not contain the bundled PHP runtime, the scripts have not been run on Windows 10/11, and backup/restore, shortcuts, uninstall, updates and release signing remain outstanding.
+- The one-location/warehouse removal work has not started. Existing warehouse schema and workflows remain intact pending dependency mapping.
 
 ## Licensing and distribution risk
 
