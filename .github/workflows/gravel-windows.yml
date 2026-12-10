@@ -1,0 +1,30 @@
+name: GRAVEL Windows deployment scripts
+
+on:
+  pull_request:
+    paths:
+      - 'deployment/windows/**'
+      - 'tests/PowerShell/**'
+      - '.github/workflows/gravel-windows.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deployment/windows/**'
+      - 'tests/PowerShell/**'
+      - '.github/workflows/gravel-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-validation:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parse and validate GRAVEL deployment scripts
+        shell: pwsh
+        run: ./tests/PowerShell/Validate-GRAVELDeployment.ps1
