@@ -120,7 +120,7 @@ jobs:
           # Keep the PHP runtime portable on clean Windows profiles that do
           # not have the Visual C++ runtime installed system-wide.
           foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
-            $systemDll = Join-Path $env:SystemRoot "System32\\$dll"
+            $systemDll = Join-Path $env:SystemRoot "System32\$dll"
             if (Test-Path -LiteralPath $systemDll) {
               Copy-Item -LiteralPath $systemDll -Destination $runtime -Force
             }
@@ -135,6 +135,7 @@ jobs:
           if (-not (Test-Path $iniPath)) { throw 'PHP runtime php.ini was not found.' }
           $ini = [System.IO.File]::ReadAllText($iniPath)
           $ini = [regex]::Replace($ini, '(?m)^\s*extension_dir\s*=.*$', 'extension_dir = "ext"')
+          $ini = [regex]::Replace($ini, '(?m)^\s*zend_extension\s*=.*$', ';zend_extension disabled in the portable CLI runtime')
           [System.IO.File]::WriteAllText($iniPath, $ini, ([System.Text.UTF8Encoding]::new($false)))
 
           $packagedPhp = Join-Path $runtime 'php.exe'
