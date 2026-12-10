@@ -52,7 +52,7 @@ class HandleInertiaRequests extends Middleware
 
         // Get plugin menu items
         $pluginMenuItems = [];
-        if ($user) {
+        if ($user && (! config('gravel.offline') || config('gravel.features.plugins', true))) {
             $pluginUIService = app(PluginUIService::class);
             $pluginMenuItems = $pluginUIService->getVisibleMenuItems($user);
         }
@@ -64,7 +64,7 @@ class HandleInertiaRequests extends Middleware
                 'permissions' => $user ? $user->getAllPermissions() : [],
                 'canManageUpdates' => fn () => UpdateAdministration::canManage($user),
                 'canManageStorage' => fn () => StorageAdministration::canManage($user),
-                'canCreateOrganizations' => fn () => OrganizationCreation::allows($user),
+                'canCreateOrganizations' => fn () => ! config('gravel.offline') && OrganizationCreation::allows($user),
                 // The organization this page was rendered for (sent back on
                 // writes, see EnsureActiveOrganizationMatches) and the ones the
                 // user can switch to.
@@ -88,10 +88,12 @@ class HandleInertiaRequests extends Middleware
                     return ['count' => count($items), 'items' => $items];
                 },
             ],
+            'gravelOffline' => (bool) config('gravel.offline'),
+            'gravelFeatures' => (array) config('gravel.features', []),
             'pluginMenuItems' => $pluginMenuItems,
             // Pre-built runtime UI bundles of active plugins; app.js import()s
             // each entry so ZIP-installed plugins get UI without an npm build.
-            'pluginAssets' => fn () => $user ? app(PluginService::class)->runtimeAssets() : [],
+            'pluginAssets' => fn () => $user && (! config('gravel.offline') || config('gravel.features.plugins', true)) ? app(PluginService::class)->runtimeAssets() : [],
             'locale' => app()->getLocale(),
             // The organization's regional settings, so the frontend formats
             // money in its currency and date-only values in its date format.
@@ -122,7 +124,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'warehouses' => function () {
                 $user = auth()->user();
-                if (! $user) {
+                if (! $user || (config('gravel.offline') && ! config('gravel.features.warehouses', true))) {
                     return [];
                 }
 
