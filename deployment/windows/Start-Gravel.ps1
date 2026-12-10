@@ -116,7 +116,8 @@ if ($existingPid -gt 0) {
             if (-not $NoBrowser) { Open-GravelEntry }
             return
         } catch {
-            Stop-Process -Id $existingPid -Force
+            & taskkill.exe /PID $existingPid /T /F | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'The stale GRAVEL server process could not be stopped safely.' }
         }
     }
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
@@ -141,7 +142,7 @@ for ($attempt = 0; $attempt -lt 40; $attempt++) {
     } catch {}
 }
 if (-not $ready) {
-    Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+    & taskkill.exe /PID $server.Id /T /F | Out-Null
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
     throw "GRAVEL did not become ready. Review $logErr and $logOut."
 }
