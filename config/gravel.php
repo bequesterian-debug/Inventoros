@@ -1,0 +1,21 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | GRAVEL Windows offline profile
+    |--------------------------------------------------------------------------
+    |
+    | This profile is enabled only by the packaged Windows launcher. It keeps
+    | customer configuration and mutable state outside the versioned app tree.
+    | The standard self-hosted Inventoros deployment remains unchanged.
+    |
+    */
+    'offline' => (bool) env('GRAVEL_OFFLINE', false),
+
+    'data_path' => env('GRAVEL_DATA_PATH'),
+
+    'default_currency' => env('DEFAULT_CURRENCY', 'KES'),
+
+    'default_timezone' => env('APP_TIMEZONE', 'Africa/Nairobi'),
+];
