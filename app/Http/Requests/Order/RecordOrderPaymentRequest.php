@@ -41,6 +41,7 @@ final class RecordOrderPaymentRequest extends FormRequest
     {
         $data = $this->validated();
         $data['allow_overpayment'] = $this->boolean('allow_overpayment');
+        $data['allow_duplicate_reference'] = $this->boolean('allow_duplicate_reference');
 
         return $data;
     }
