@@ -4,12 +4,18 @@ on:
   pull_request:
     paths:
       - 'app/Http/Controllers/Install/**'
+      - 'app/Console/Commands/UpdateCommand.php'
+      - 'app/Domains/Currency/Services/**'
+      - 'app/Domains/Platform/Services/Marketplace/**'
+      - 'app/Http/Middleware/**'
       - 'bootstrap/app.php'
       - 'config/app.php'
       - 'config/currencies.php'
       - 'config/gravel.php'
       - 'deployment/windows/**'
       - 'resources/js/Pages/Install/Database.vue'
+      - 'resources/js/Layouts/AppLayout.vue'
+      - 'routes/**'
       - 'tests/Feature/GravelOfflineInstallerTest.php'
       - 'tests/Feature/GravelOfflineNetworkPolicyTest.php'
       - 'tests/Feature/GravelOfflineFeaturePolicyTest.php'
