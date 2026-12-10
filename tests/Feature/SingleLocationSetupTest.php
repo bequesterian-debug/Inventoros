@@ -120,6 +120,21 @@ class SingleLocationSetupTest extends TestCase
 
         $this->assertSame([$warehouse->id], $access->accessibleWarehouseIds($staff));
         $this->assertTrue($access->canAccessLocation($staff, $location->id));
+
+        $extraLocation = ProductLocation::create([
+            'organization_id' => $organization->id,
+            'warehouse_id' => $warehouse->id,
+            'name' => 'Hidden secondary location',
+            'code' => 'SECONDARY',
+            'is_active' => true,
+        ]);
+
+        $this->assertFalse($access->canAccessLocation($staff, $extraLocation->id));
+        $visibleLocationIds = ProductLocation::forOrganization($organization->id)
+            ->tap(fn ($query) => $access->scopeLocations($query, $staff))
+            ->pluck('id')
+            ->all();
+        $this->assertSame([$location->id], $visibleLocationIds);
     }
 
     public function test_warehouse_specific_replenishment_api_is_hidden_in_single_location_mode(): void
