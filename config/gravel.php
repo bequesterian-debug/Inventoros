@@ -29,6 +29,7 @@ return [
         'stock_transfers' => false,
         'returns' => false,
         'plugins' => false,
+        'online_updates' => false,
         'work_orders' => false,
         'reservations' => false,
     ],
