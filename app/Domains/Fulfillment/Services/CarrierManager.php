@@ -21,6 +21,10 @@ final class CarrierManager
      */
     public function for(string $key, int $organizationId): ShippingCarrier
     {
+        if (config('gravel.offline') && $key !== ManualCarrier::KEY) {
+            throw new ShippingException('Carrier integrations are disabled in the GRAVEL offline edition. Use manual shipment tracking.');
+        }
+
         return match ($key) {
             ManualCarrier::KEY => new ManualCarrier,
             EasyPostCarrier::KEY => $this->easyPost($organizationId),
@@ -36,6 +40,9 @@ final class CarrierManager
     public function available(int $organizationId): array
     {
         $keys = [ManualCarrier::KEY];
+        if (config('gravel.offline')) {
+            return $keys;
+        }
 
         if (ShippingSetting::forOrganization($organizationId)->easyPostConfigured()) {
             $keys[] = EasyPostCarrier::KEY;
