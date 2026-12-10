@@ -26,8 +26,8 @@ $PhpPath = Join-Path $ApplicationPath 'runtime\php\php.exe'
 
 New-Item -ItemType Directory -Force -Path $InstallRoot, $DataPath | Out-Null
 
-# Keep client data and runtime state out of the copied release. Never mirror
-# or delete destination files: existing .env, storage and client data survive.
+# Never mirror or delete destination files. Existing .env, storage and client
+# data survive a re-run; only application files are refreshed from the package.
 $copyArgs = @($PackageRoot, $ApplicationPath, '/E', '/COPY:DAT', '/DCOPY:DAT', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD', '.git', 'node_modules', 'tests', 'e2e', 'storage', '/XF', '.env', 'database.sqlite')
 & robocopy.exe @copyArgs
 $copyCode = $LASTEXITCODE
@@ -60,7 +60,7 @@ function Set-DotEnvValue {
 }
 
 if ($freshConfiguration) {
-    $databaseForEnv = $DatabasePath.Replace('\\', '/')
+    $databaseForEnv = $DatabasePath.Replace('\', '/')
     Set-DotEnvValue 'APP_NAME' 'GRAVEL'
     Set-DotEnvValue 'APP_ENV' 'production'
     Set-DotEnvValue 'APP_DEBUG' 'false' -Unquoted
@@ -79,6 +79,7 @@ if ($freshConfiguration) {
     Set-DotEnvValue 'INVENTOROS_INSTALLED' 'false' -Unquoted
     Set-DotEnvValue 'INVENTOROS_SETUP_TOKEN' ''
 }
+
 foreach ($directory in @(
     'app\private',
     'app\public',
@@ -113,6 +114,7 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw 'Could not generate the per-installation application key.'
         }
+        $envContents = [System.IO.File]::ReadAllText($envPath)
     }
 
     & $PhpPath artisan config:clear --no-interaction
@@ -126,20 +128,7 @@ finally {
 
 $tokenPath = Join-Path $StoragePath 'app\private\setup-token'
 $setupToken = $null
-$alreadyInstalled = $envContents -match '(?m)^INVENTOROS_INSTALLED="?true"?\s*
-
-Write-Host ''
-Write-Host 'GRAVEL application files installed.' -ForegroundColor Green
-Write-Host "Application: $ApplicationPath"
-Write-Host "Business data: $DataPath"
-Write-Host 'Next: run Start-GRAVEL.ps1, then open the local setup page.'
-if ($setupToken) {
-    Write-Host ''
-    Write-Host 'One-time installer unlock token (keep it private):' -ForegroundColor Yellow
-    Write-Host $setupToken -ForegroundColor Yellow
-}
-Write-Host 'No database migration or business-data import was run.'
-
+$alreadyInstalled = $envContents -match '(?m)^INVENTOROS_INSTALLED=(?:"true"|true)\s*$'
 if (-not $alreadyInstalled) {
     if (Test-Path -LiteralPath $tokenPath) {
         $setupToken = [System.IO.File]::ReadAllText($tokenPath).Trim()
