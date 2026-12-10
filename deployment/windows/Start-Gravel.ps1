@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath $phpPath)) {
     if ($phpCommand) { $phpPath = $phpCommand.Source }
 }
 if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime was not found: $phpPath" }
-$null = & $phpPath -r "exit(PHP_VERSION_ID >= 80401 && extension_loaded('pdo_sqlite') ? 0 : 1);"
+$null = & $phpPath -r "exit(PHP_VERSION_ID >= 80401 && extension_loaded('pdo_sqlite') && class_exists('SQLite3') ? 0 : 1);"
 if ($LASTEXITCODE -ne 0) {
     throw 'GRAVEL requires PHP 8.4.1+ with the PDO SQLite extension enabled in its bundled runtime.'
 }
@@ -59,6 +59,129 @@ function Open-GravelWindow([string]$Address) {
     } else {
         Start-Process $Address
     }
+}
+
+function Open-GravelEntry {
+    $installed = Select-String -Path $envFile -Pattern '^INVENTOROS_INSTALLED="true"
+if (Test-Path -LiteralPath $pidFile) {
+    [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$existingPid) | Out-Null
+}
+if ($existingPid -gt 0 -and (Get-Process -Id $existingPid -ErrorAction SilentlyContinue)) {
+    try {
+        Invoke-WebRequest -Uri "$url/up" -UseBasicParsing -TimeoutSec 2 | Out-Null
+        if (-not $NoBrowser) { Open-GravelEntry }
+        return
+    } catch {
+        $staleProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $existingPid" -ErrorAction SilentlyContinue
+        if ($staleProcess -and $staleProcess.CommandLine -match 'artisan\s+serve' -and $staleProcess.CommandLine -match '127\.0\.0\.1') {
+            Stop-Process -Id $existingPid -Force
+        } elseif ($staleProcess) {
+            throw 'The saved GRAVEL PID belongs to another process. It was not stopped.'
+        }
+        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse('127.0.0.1'), $Port)
+try { $listener.Start() } catch {
+    throw "The local GRAVEL port $Port is already in use."
+} finally { $listener.Stop() }
+
+$server = Start-Process -FilePath $phpPath -ArgumentList @('artisan', 'serve', '--host=127.0.0.1', "--port=$Port") -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+Set-Content -LiteralPath $pidFile -Value $server.Id -NoNewline
+
+$ready = $false
+for ($attempt = 0; $attempt -lt 40; $attempt++) {
+    Start-Sleep -Milliseconds 500
+    if (-not (Get-Process -Id $server.Id -ErrorAction SilentlyContinue)) { break }
+    try {
+        Invoke-WebRequest -Uri "$url/up" -UseBasicParsing -TimeoutSec 2 | Out-Null
+        $ready = $true
+        break
+    } catch {}
+}
+if (-not $ready) {
+    Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+    throw "GRAVEL did not become ready. Review $logErr and $logOut."
+}
+
+if (-not $NoBrowser) { Open-GravelEntry }
+ -Quiet
+    if ($installed) {
+        Open-GravelWindow $url
+        return
+    }
+
+    $tokenMatch = Select-String -Path $envFile -Pattern '^INVENTOROS_SETUP_TOKEN="(.*)"
+if (Test-Path -LiteralPath $pidFile) {
+    [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$existingPid) | Out-Null
+}
+if ($existingPid -gt 0 -and (Get-Process -Id $existingPid -ErrorAction SilentlyContinue)) {
+    try {
+        Invoke-WebRequest -Uri "$url/up" -UseBasicParsing -TimeoutSec 2 | Out-Null
+        if (-not $NoBrowser) { Open-GravelWindow $url }
+        return
+    } catch {
+        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse('127.0.0.1'), $Port)
+try { $listener.Start() } catch {
+    throw "The local GRAVEL port $Port is already in use."
+} finally { $listener.Stop() }
+
+$server = Start-Process -FilePath $phpPath -ArgumentList @('artisan', 'serve', '--host=127.0.0.1', "--port=$Port") -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+Set-Content -LiteralPath $pidFile -Value $server.Id -NoNewline
+
+$ready = $false
+for ($attempt = 0; $attempt -lt 40; $attempt++) {
+    Start-Sleep -Milliseconds 500
+    if (-not (Get-Process -Id $server.Id -ErrorAction SilentlyContinue)) { break }
+    try {
+        Invoke-WebRequest -Uri "$url/up" -UseBasicParsing -TimeoutSec 2 | Out-Null
+        $ready = $true
+        break
+    } catch {}
+}
+if (-not $ready) {
+    Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+    throw "GRAVEL did not become ready. Review $logErr and $logOut."
+}
+
+$installed = Select-String -Path $envFile -Pattern '^INVENTOROS_INSTALLED="true"$' -Quiet
+if ($installed) {
+    if (-not $NoBrowser) { Open-GravelWindow $url }
+} elseif (-not $NoBrowser) {
+    $tokenMatch = Select-String -Path $envFile -Pattern '^INVENTOROS_SETUP_TOKEN="(.*)"$'
+    $token = if ($tokenMatch) { $tokenMatch.Matches[0].Groups[1].Value } else { '(check the GRAVEL data .env file)' }
+    try {
+        Add-Type -AssemblyName PresentationFramework
+        $message = 'GRAVEL is ready for first-time setup.' + [Environment]::NewLine + [Environment]::NewLine +
+            "Open $url/install" + [Environment]::NewLine + [Environment]::NewLine +
+            'Installer access code:' + [Environment]::NewLine + $token + [Environment]::NewLine + [Environment]::NewLine +
+            'Keep this code private.'
+        [System.Windows.MessageBox]::Show($message, 'GRAVEL setup', 'OK', 'Information') | Out-Null
+    } catch {
+        Write-Host "GRAVEL installer code: $token"
+    }
+    Open-GravelWindow "$url/install"
+}
+
+    $token = if ($tokenMatch) { $tokenMatch.Matches[0].Groups[1].Value } else { '(check the GRAVEL data .env file)' }
+    try {
+        Add-Type -AssemblyName PresentationFramework
+        $message = 'GRAVEL is ready for first-time setup.' + [Environment]::NewLine + [Environment]::NewLine +
+            "Open $url/install" + [Environment]::NewLine + [Environment]::NewLine +
+            'Installer access code:' + [Environment]::NewLine + $token + [Environment]::NewLine + [Environment]::NewLine +
+            'Keep this code private.'
+        [System.Windows.MessageBox]::Show($message, 'GRAVEL setup', 'OK', 'Information') | Out-Null
+    } catch {
+        Write-Host "GRAVEL installer code: $token"
+    }
+    Open-GravelWindow "$url/install"
 }
 
 $existingPid = 0
