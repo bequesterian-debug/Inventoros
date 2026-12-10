@@ -14,6 +14,7 @@ if ($sourceRoot.TrimEnd('\') -ieq $InstallRoot.TrimEnd('\')) {
 }
 foreach ($required in @(
     'artisan',
+    'GRAVEL_VERSION',
     'vendor\autoload.php',
     'public\build\manifest.json',
     'runtime\php\php.exe',
