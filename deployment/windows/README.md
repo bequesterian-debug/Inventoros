@@ -27,7 +27,7 @@ The package must include a PHP 8.4+ CLI runtime with PDO SQLite, OpenSSL, Mbstri
 
 ## Installation from removable media
 
-Extract the complete package to a folder on the USB drive and double-click `deployment\\windows\\Install-Gravel.cmd`. It installs the application under `%LOCALAPPDATA%\\Programs\\GRAVEL`, creates Start Menu and Desktop shortcuts, and keeps business data separately under `%LOCALAPPDATA%\\GRAVEL`. A software update stops the local server and requires a verified data backup before replacing the application files. The Start Menu also includes a restore shortcut that validates a selected backup before replacing data and preserves a pre-restore safety copy.
+Extract the complete package to a folder on the USB drive and double-click `deployment\\windows\\Install-Gravel.cmd`. It installs the application under `%LOCALAPPDATA%\\Programs\\GRAVEL`, creates Start Menu and Desktop shortcuts, and keeps business data separately under `%LOCALAPPDATA%\\GRAVEL`. A software update stops the local server and requires a verified data backup before replacing the application files. The Start Menu includes Backup and Restore shortcuts. Backup briefly stops the local server, creates an SQLite online backup, checks its integrity, copies the environment key and uploaded files, then restarts GRAVEL. Restore validates a selected backup before replacing data and preserves a pre-restore safety copy. Backup folders live under `%LOCALAPPDATA%\\GRAVEL\\Backups`; copy a completed folder to removable media for off-computer protection.
 
 ## Development use
 
