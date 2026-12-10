@@ -32,23 +32,28 @@ if ($startScript -notmatch '--host=127\.0\.0\.1') {
 if ($startScript -match '--host=0\.0\.0\.0') {
     throw 'The GRAVEL server must not bind to all network interfaces.'
 }
+foreach ($requiredMarker in @('$PhpIniPath', "'-c'")) {
+    if ($startScript -notmatch [regex]::Escape($requiredMarker)) {
+        throw "The GRAVEL launcher must use its installed PHP configuration: $requiredMarker"
+    }
+}
 
 $installerScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Install-GRAVEL.ps1'))
-foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED', 'GRAVEL_SINGLE_LOCATION', 'GRAVEL-PACKAGE.json')) {
+foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED', 'GRAVEL_SINGLE_LOCATION', 'GRAVEL-PACKAGE.json', 'extension_dir', '-c $PhpIniPath')) {
     if ($installerScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The Windows installer is missing required package check: $requiredMarker"
     }
 }
 
 $backupScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Backup-GRAVEL.ps1'))
-foreach ($requiredMarker in @('backup-manifest.json', 'PRAGMA integrity_check', 'PRAGMA foreign_key_check', 'Get-FileHash')) {
+foreach ($requiredMarker in @('backup-manifest.json', 'PRAGMA integrity_check', 'PRAGMA foreign_key_check', 'Get-FileHash', '-c $PhpIniPath')) {
     if ($backupScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The GRAVEL USB backup script is missing a verification step: $requiredMarker"
     }
 }
 
 $packageScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Package-GRAVEL.ps1'))
-foreach ($requiredMarker in @('GRAVEL-PACKAGE.json', 'pdo_sqlite', 'public\build\manifest.json', 'SHA256')) {
+foreach ($requiredMarker in @('GRAVEL-PACKAGE.json', 'pdo_sqlite', 'public\build\manifest.json', 'SHA256', 'extension_dir = "ext"', '-d "extension_dir=$extensionDirectory"')) {
     if ($packageScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The GRAVEL package builder is missing a required check: $requiredMarker"
     }
