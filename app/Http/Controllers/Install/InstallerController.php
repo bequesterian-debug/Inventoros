@@ -224,8 +224,9 @@ class InstallerController extends Controller
         $databaseRules = ['required', 'string', 'max:4096'];
         if ($driver === 'sqlite') {
             $databaseRules[] = function (string $attribute, mixed $value, \Closure $fail): void {
-                if (is_string($value) && trim($value) === ':memory:') {
-                    $fail('The SQLite database must be a persistent file path.');
+                $path = is_string($value) ? strtolower(trim($value)) : '';
+                if ($path === ':memory:' || str_starts_with($path, 'file:')) {
+                    $fail('The SQLite database must be a persistent file path, not an in-memory database or URI.');
                 }
                 if (is_string($value) && str_contains($value, "\0")) {
                     $fail('The SQLite database path contains an invalid null byte.');
