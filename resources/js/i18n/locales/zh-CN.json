@@ -2677,7 +2677,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros 已安装。",
+      "alreadyInstalled": "GRAVEL 已安装。",
       "connectionSuccessful": "数据库连接成功。",
       "connectionFailed": "数据库连接失败。请检查主机、端口、数据库名称、用户名和密码。",
       "databaseInstalled": "数据库已安装。",
@@ -2688,10 +2688,10 @@
       "unlocked": "安装程序已解锁。"
     },
     "welcome": {
-      "title": "欢迎使用 Inventoros",
+      "title": "欢迎使用 GRAVEL",
       "subtitle": "人人适用的库存管理系统",
       "wizard": "安装向导",
-      "description": "感谢您选择 Inventoros！本安装向导将引导您完成设置过程。",
+      "description": "感谢您选择 GRAVEL！本安装向导将引导您完成设置过程。",
       "includes": "安装过程包括",
       "step1": "系统要求检查",
       "step1Desc": "验证服务器是否满足所有要求",
@@ -2700,7 +2700,7 @@
       "step3": "管理员账户创建",
       "step3Desc": "创建组织和管理员用户",
       "step4": "完成设置",
-      "step4Desc": "完成安装并开始使用 Inventoros",
+      "step4Desc": "完成安装并开始使用 GRAVEL",
       "beforeBegin": "开始之前",
       "beforeBeginDesc": "请确保已安装 PHP 8.4.1+、MySQL/PostgreSQL 及所需的 PHP 扩展。",
       "startInstallation": "开始安装",
@@ -2708,7 +2708,7 @@
       "unlockTitle": "解锁安装程序",
       "unlockDesc": "输入安装令牌以继续。这样只有能访问服务器的人才能完成安装。",
       "tokenEnv": "使用安装脚本或 Docker 安装：即 .env 文件中的 INVENTOROS_SETUP_TOKEN。",
-      "tokenFile": "其他情况（cPanel 或手动安装）：位于服务器上 Inventoros 文件夹中的 storage/app/private/setup-token 文件。",
+      "tokenFile": "其他情况（cPanel 或手动安装）：位于服务器上 GRAVEL 文件夹中的 storage/app/private/setup-token 文件。",
       "tokenLabel": "安装令牌",
       "unlock": "解锁",
       "unlocking": "正在解锁...",
@@ -2721,7 +2721,7 @@
       "title": "系统要求",
       "subtitle": "正在检查服务器配置",
       "allMet": "所有要求已满足！",
-      "allMetDesc": "您的服务器满足运行 Inventoros 的所有要求。",
+      "allMetDesc": "您的服务器满足运行 GRAVEL 的所有要求。",
       "notMet": "部分要求未满足",
       "notMetDesc": "请在继续之前修复以下问题。",
       "current": "当前",
@@ -2747,7 +2747,7 @@
       "testing": "正在测试连接...",
       "dbExistsHint": "请在继续之前确保数据库已存在。安装程序将创建必要的表。",
       "resetTitle": "此数据库包含一次未完成安装留下的表",
-      "resetWarning": "重置会删除此数据库中的所有表（包括不属于 Inventoros 的表），然后重新安装。仅当此数据库专供 Inventoros 使用时才继续。",
+      "resetWarning": "重置会删除此数据库中的所有表（包括不属于 GRAVEL 的表），然后重新安装。仅当此数据库专供 GRAVEL 使用时才继续。",
       "resetConfirm": "我了解此数据库中的所有表都将被删除",
       "resetAndInstall": "重置数据库并安装",
       "installDatabase": "安装数据库",
@@ -2767,7 +2767,7 @@
       "passwordHint": "至少 8 个字符",
       "confirmPassword": "确认密码",
       "confirmPasswordHint": "请确认您的密码",
-      "accessNote": "此管理员账户将拥有 Inventoros 安装的完全访问权限。",
+      "accessNote": "此管理员账户将拥有 GRAVEL 安装的完全访问权限。",
       "completeInstallation": "完成安装",
       "creatingAccount": "正在创建账户...",
       "orgNamePlaceholder": "某某有限公司",
@@ -2776,7 +2776,7 @@
     },
     "complete": {
       "title": "安装完成！",
-      "description": "Inventoros 已成功安装和配置。",
+      "description": "GRAVEL 已成功安装和配置。",
       "whatsNext": "下一步",
       "step1": "使用管理员账户登录",
       "step2": "设置产品分类和库位",
@@ -2787,7 +2787,7 @@
       "community": "社区讨论",
       "issues": "报告问题",
       "goToLogin": "前往登录",
-      "thankYou": "感谢您选择 Inventoros！"
+      "thankYou": "感谢您选择 GRAVEL！"
     }
   },
   "errors": {
