@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="robots" content="noindex, nofollow, nosnippet">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="application-name" content="{{ config('app.name', 'Inventoros') }}">
+        <meta name="application-name" content="{{ config('app.name', 'GRAVEL') }}">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title data-inertia>{{ config('app.name', 'Inventoros') }}</title>
@@ -17,11 +17,8 @@
             };
         @endphp
         <!-- Favicon & app icons -->
-        <link rel="icon" href="{{ $iconUrl('favicon.ico') }}" sizes="any">
-        <link rel="icon" type="image/png" sizes="32x32" href="{{ $iconUrl('images/brand/favicon-32.png') }}">
-        <link rel="icon" type="image/png" sizes="16x16" href="{{ $iconUrl('images/brand/favicon-16.png') }}">
-        <link rel="apple-touch-icon" href="{{ $iconUrl('apple-touch-icon.png') }}">
-        <meta name="theme-color" content="#2563eb">
+        <link rel="icon" type="image/svg+xml" href="{{ $iconUrl('images/brand/gravel-icon.svg') }}">
+        <meta name="theme-color" content="#0f172a">
 
         <!-- Scripts -->
         @routes(nonce: \Illuminate\Support\Facades\Vite::cspNonce())
