@@ -21,9 +21,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $AppRoot 'artisan')) -or
     throw 'GRAVEL package is incomplete: artisan, vendor, or built frontend assets are missing.'
 }
 
-if (-not (Test-Path -LiteralPath $envFile)) {
-    & (Join-Path $PSScriptRoot 'Initialize-Gravel.ps1') -DataRoot $DataRoot
-}
+& (Join-Path $PSScriptRoot 'Initialize-Gravel.ps1') -DataRoot $DataRoot
 
 $env:GRAVEL_DATA_PATH = $DataRoot
 $env:GRAVEL_OFFLINE = 'true'
