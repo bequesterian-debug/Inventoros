@@ -22,6 +22,7 @@ on:
       - 'resources/js/Pages/Install/Database.vue'
       - 'resources/js/Layouts/AppLayout.vue'
       - 'resources/js/Pages/Orders/Show.vue'
+      - 'resources/js/Pages/Settings/Index.vue'
       - 'resources/js/Components/**'
       - 'resources/views/app.blade.php'
       - 'routes/**'
