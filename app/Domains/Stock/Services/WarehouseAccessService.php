@@ -77,6 +77,16 @@ final class WarehouseAccessService
      */
     public function accessibleWarehouseIds(User $user): ?array
     {
+        if (config('gravel.single_location')) {
+            $warehouseId = ProductLocation::withoutGlobalScopes()
+                ->where('organization_id', $user->organization_id)
+                ->where('code', 'MAIN')
+                ->where('is_active', true)
+                ->value('warehouse_id');
+
+            return $warehouseId !== null ? [(int) $warehouseId] : [];
+        }
+
         if ($user->isAdmin() || $user->hasPermission(Permission::ACCESS_ALL_WAREHOUSES)) {
             return null;
         }
