@@ -9,6 +9,7 @@ Set-StrictMode -Version Latest
 
 $ApplicationPath = Join-Path $InstallRoot 'ClientApplication'
 $PhpPath = Join-Path $ApplicationPath 'runtime\php\php.exe'
+$PhpIniPath = Join-Path $ApplicationPath 'runtime\php\php.ini'
 $Url = 'http://127.0.0.1:8765'
 $InstallUrl = "$Url/install"
 $PidPath = Join-Path $ApplicationPath 'storage\app\gravel-server.pid'
@@ -19,6 +20,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $ApplicationPath 'artisan') -PathTyp
 }
 if (-not (Test-Path -LiteralPath $PhpPath -PathType Leaf)) {
     throw "The bundled PHP runtime is missing: $PhpPath"
+}
+if (-not (Test-Path -LiteralPath $PhpIniPath -PathType Leaf)) {
+    throw "The bundled PHP configuration is missing: $PhpIniPath"
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ApplicationPath '.env') -PathType Leaf)) {
     throw 'GRAVEL configuration is missing. Run Install-GRAVEL.ps1 first.'
@@ -75,7 +79,7 @@ $stderr = Join-Path $LogPath 'local-server.err.log'
 
 $startArgs = @{
     FilePath = $PhpPath
-    ArgumentList = @('artisan', 'serve', '--host=127.0.0.1', '--port=8765', '--no-reload')
+    ArgumentList = @('-c', $PhpIniPath, 'artisan', 'serve', '--host=127.0.0.1', '--port=8765', '--no-reload')
     WorkingDirectory = $ApplicationPath
     WindowStyle = 'Hidden'
     RedirectStandardOutput = $stdout
