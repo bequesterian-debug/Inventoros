@@ -145,7 +145,7 @@ if (-not $NoShortcuts) {
     function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
         $shortcut = $shell.CreateShortcut($Path)
         $shortcut.TargetPath = $powershell
-        $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '"'
+        $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '" -DataRoot "' + $DataRoot + '"'
         $shortcut.WorkingDirectory = $InstallRoot
         $shortcut.Description = $Label
         $shortcut.Save()
