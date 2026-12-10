@@ -36,42 +36,49 @@ if ($copyCode -ge 8) {
 }
 
 $envPath = Join-Path $ApplicationPath '.env'
-if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) {
+$freshConfiguration = -not (Test-Path -LiteralPath $envPath -PathType Leaf)
+if ($freshConfiguration) {
     Copy-Item -LiteralPath (Join-Path $ApplicationPath '.env.example') -Destination $envPath
 }
 
 function Set-DotEnvValue {
-    param([string]$Key, [string]$Value)
+    param([string]$Key, [string]$Value, [switch]$Unquoted)
 
     $text = [System.IO.File]::ReadAllText($envPath)
     $pattern = '(?m)^\s*#?\s*' + [regex]::Escape($Key) + '=.*(?:\r?\n|$)'
     $text = [regex]::Replace($text, $pattern, '')
-    $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
-    $quote = [char]34
-    $line = $Key + '=' + $quote + $escaped + $quote
+    if ($Unquoted) {
+        $line = $Key + '=' + $Value
+    }
+    else {
+        $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
+        $quote = [char]34
+        $line = $Key + '=' + $quote + $escaped + $quote
+    }
     $text = $text.TrimEnd() + [Environment]::NewLine + $line + [Environment]::NewLine
     [System.IO.File]::WriteAllText($envPath, $text, [System.Text.UTF8Encoding]::new($false))
 }
 
-$databaseForEnv = $DatabasePath.Replace('\', '/')
-Set-DotEnvValue 'APP_NAME' 'GRAVEL'
-Set-DotEnvValue 'APP_ENV' 'production'
-Set-DotEnvValue 'APP_DEBUG' 'false'
-Set-DotEnvValue 'APP_URL' 'http://127.0.0.1:8765'
-Set-DotEnvValue 'APP_TIMEZONE' 'Africa/Nairobi'
-Set-DotEnvValue 'DB_CONNECTION' 'sqlite'
-Set-DotEnvValue 'DB_DATABASE' $databaseForEnv
-Set-DotEnvValue 'DB_FOREIGN_KEYS' 'true'
-Set-DotEnvValue 'SESSION_DRIVER' 'file'
-Set-DotEnvValue 'CACHE_STORE' 'file'
-Set-DotEnvValue 'QUEUE_CONNECTION' 'sync'
-Set-DotEnvValue 'MAIL_MAILER' 'log'
-Set-DotEnvValue 'FILESYSTEM_DISK' 'local'
-Set-DotEnvValue 'REGISTRATION_ENABLED' 'false'
-Set-DotEnvValue 'DEFAULT_CURRENCY' 'KES'
-Set-DotEnvValue 'INVENTOROS_INSTALLED' 'false'
-Set-DotEnvValue 'INVENTOROS_SETUP_TOKEN' ''
-
+if ($freshConfiguration) {
+    $databaseForEnv = $DatabasePath.Replace('\\', '/')
+    Set-DotEnvValue 'APP_NAME' 'GRAVEL'
+    Set-DotEnvValue 'APP_ENV' 'production'
+    Set-DotEnvValue 'APP_DEBUG' 'false' -Unquoted
+    Set-DotEnvValue 'APP_URL' 'http://127.0.0.1:8765'
+    Set-DotEnvValue 'APP_TIMEZONE' 'Africa/Nairobi'
+    Set-DotEnvValue 'DB_CONNECTION' 'sqlite'
+    Set-DotEnvValue 'DB_DATABASE' $databaseForEnv
+    Set-DotEnvValue 'DB_FOREIGN_KEYS' 'true' -Unquoted
+    Set-DotEnvValue 'SESSION_DRIVER' 'file'
+    Set-DotEnvValue 'CACHE_STORE' 'file'
+    Set-DotEnvValue 'QUEUE_CONNECTION' 'sync'
+    Set-DotEnvValue 'MAIL_MAILER' 'log'
+    Set-DotEnvValue 'FILESYSTEM_DISK' 'local'
+    Set-DotEnvValue 'REGISTRATION_ENABLED' 'false' -Unquoted
+    Set-DotEnvValue 'DEFAULT_CURRENCY' 'KES'
+    Set-DotEnvValue 'INVENTOROS_INSTALLED' 'false' -Unquoted
+    Set-DotEnvValue 'INVENTOROS_SETUP_TOKEN' ''
+}
 foreach ($directory in @(
     'app\private',
     'app\public',
@@ -84,7 +91,7 @@ foreach ($directory in @(
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $ApplicationPath 'bootstrap\cache') | Out-Null
-if (-not (Test-Path -LiteralPath $DatabasePath)) {
+if ($freshConfiguration -and -not (Test-Path -LiteralPath $DatabasePath)) {
     New-Item -ItemType File -Path $DatabasePath | Out-Null
 }
 
@@ -119,12 +126,31 @@ finally {
 
 $tokenPath = Join-Path $StoragePath 'app\private\setup-token'
 $setupToken = $null
-if (-not (Test-Path -LiteralPath $tokenPath) -and $envContents -notmatch '(?m)^INVENTOROS_INSTALLED="true"$') {
-    $bytes = New-Object byte[] 32
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    $setupToken = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-    [System.IO.File]::WriteAllText($tokenPath, $setupToken + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+$alreadyInstalled = $envContents -match '(?m)^INVENTOROS_INSTALLED="?true"?\s*
+
+Write-Host ''
+Write-Host 'GRAVEL application files installed.' -ForegroundColor Green
+Write-Host "Application: $ApplicationPath"
+Write-Host "Business data: $DataPath"
+Write-Host 'Next: run Start-GRAVEL.ps1, then open the local setup page.'
+if ($setupToken) {
+    Write-Host ''
+    Write-Host 'One-time installer unlock token (keep it private):' -ForegroundColor Yellow
+    Write-Host $setupToken -ForegroundColor Yellow
+}
+Write-Host 'No database migration or business-data import was run.'
+
+if (-not $alreadyInstalled) {
+    if (Test-Path -LiteralPath $tokenPath) {
+        $setupToken = [System.IO.File]::ReadAllText($tokenPath).Trim()
+    }
+    else {
+        $bytes = New-Object byte[] 32
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        $setupToken = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+        [System.IO.File]::WriteAllText($tokenPath, $setupToken + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+    }
 }
 
 Write-Host ''
