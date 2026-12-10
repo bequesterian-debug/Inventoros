@@ -30,6 +30,7 @@ const props = defineProps({
     product: Object,
     categories: Array,
     locations: Array,
+    defaultLocationId: { type: [Number, String], default: null },
     suppliers: { type: Array, default: () => [] },
     currencies: Object,
     defaultCurrency: String,
@@ -93,7 +94,7 @@ const form = useForm({
     allow_backorder: !!props.product.allow_backorder,
     release_date: props.product.release_date ?? '',
     category_id: props.product.category_id,
-    location_id: props.product.location_id,
+    location_id: props.product.location_id || props.defaultLocationId || '',
     barcode: props.product.barcode || '',
     barcode_type: props.product.barcode_type || '',
     notes: props.product.notes || '',
@@ -492,8 +493,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         </div>
 
                         <div class="grid grid-cols-1 gap-4 @sm:grid-cols-2">
-                            <!-- Location -->
-                            <div>
+                            <!-- Optional storage-bin selection is omitted in single-location GRAVEL installs. -->
+                            <div v-if="!page.props.gravel?.singleLocation">
                                 <div class="mb-1 flex items-center justify-between">
                                     <label for="location" class="block text-sm font-medium text-text-secondary">
                                         {{ t('products.location') }}
@@ -703,7 +704,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
         </div>
 
         <!-- Location Quick-Add Modal -->
-        <div v-if="showLocationModal" class="fixed inset-0 z-50 overflow-y-auto" @click="showLocationModal = false">
+        <div v-if="showLocationModal && !page.props.gravel?.singleLocation" class="fixed inset-0 z-50 overflow-y-auto" @click="showLocationModal = false">
             <div class="flex min-h-screen items-center justify-center px-4">
                 <div class="fixed inset-0 bg-black/50 transition-opacity"></div>
 
