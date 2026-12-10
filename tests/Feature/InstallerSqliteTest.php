@@ -49,6 +49,17 @@ class InstallerSqliteTest extends TestCase
         }
     }
 
+    public function test_sqlite_uri_databases_are_rejected_for_local_installations(): void
+    {
+        $this->unlockInstaller();
+
+        $this->postJson('/install/database/test', [
+            'driver' => 'sqlite',
+            'database' => 'file::memory:?cache=shared',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('database');
+    }
+
     public function test_network_database_names_remain_safe_for_pdo_dsn_construction(): void
     {
         $this->unlockInstaller();
