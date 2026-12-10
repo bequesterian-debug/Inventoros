@@ -84,8 +84,9 @@ computers on the network.
 - The repository does not yet contain the bundled Windows PHP runtime or a
   repeatable release job that assembles it.
 - These scripts have not yet been executed on Windows 10 or Windows 11.
-- Desktop shortcuts, clean uninstall, application updates, persistent upload
-  storage across upgrades, verified backups and restore are still pending.
+- Desktop shortcuts, clean uninstall, application updates, automated backup
+  scheduling, cross-computer restore/path rebasing and persistent upload
+  storage across upgrades are still pending.
 - Code signing and SmartScreen behaviour have not yet been addressed.
 - The scripts deliberately do not download dependencies or run database
   migrations during the copy step.
