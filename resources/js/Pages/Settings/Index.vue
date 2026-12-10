@@ -116,7 +116,7 @@ const allSections = computed(() => ([
 ]));
 
 const settingsSections = computed(() =>
-    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || page.props.auth?.canManageUpdates) && (!s.storageOnly || page.props.auth?.canManageStorage))
+    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || (!page.props.gravelOffline && page.props.auth?.canManageUpdates)) && (!s.storageOnly || page.props.auth?.canManageStorage))
 );
 
 const settingsGroups = computed(() => [
