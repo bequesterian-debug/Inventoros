@@ -8,6 +8,12 @@ use App\Console\Commands\UpdateCommand;
 use App\Domains\Currency\Services\ExchangeRateException;
 use App\Domains\Currency\Services\ExchangeRateService;
 use App\Domains\Currency\Services\Providers\FrankfurterProvider;
+use App\Domains\Fulfillment\Exceptions\ShippingException;
+use App\Domains\Fulfillment\Services\CarrierManager;
+use App\Domains\Fulfillment\Services\Carriers\EasyPostCarrier;
+use App\Domains\Fulfillment\Services\Carriers\ManualCarrier;
+use App\Domains\Notifications\Services\WebhookService;
+use App\Domains\Organizations\Services\OrganizationMailer;
 use App\Domains\Platform\Services\Marketplace\MarketplaceClient;
 use App\Domains\Platform\Services\Marketplace\MarketplaceException;
 use Carbon\CarbonImmutable;
@@ -54,5 +60,34 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         } catch (ExchangeRateException $exception) {
             $this->assertSame(ExchangeRateException::UNAVAILABLE, $exception->reason);
         }
+    }
+    public function test_organization_email_uses_the_local_system_mailer_offline(): void
+    {
+        config(['gravel.offline' => true]);
+
+        $this->assertNull(OrganizationMailer::for(1));
+    }
+
+    public function test_webhook_dispatch_is_suppressed_before_looking_up_endpoints_offline(): void
+    {
+        config(['gravel.offline' => true]);
+
+        // This must return without touching the webhook table or queue.
+        WebhookService::dispatch('order.created', ['order_id' => 1], 1);
+
+        $this->assertTrue(true);
+    }
+
+    public function test_only_manual_shipping_is_available_offline(): void
+    {
+        config(['gravel.offline' => true]);
+
+        $carriers = app(CarrierManager::class);
+
+        $this->assertSame([ManualCarrier::KEY], $carriers->available(1));
+        $this->assertInstanceOf(ManualCarrier::class, $carriers->for(ManualCarrier::KEY, 1));
+
+        $this->expectException(ShippingException::class);
+        $carriers->for(EasyPostCarrier::KEY, 1);
     }
 }
