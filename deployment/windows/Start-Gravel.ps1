@@ -66,6 +66,7 @@ $pidFile = Join-Path $DataRoot 'server.pid'
 $logOut = Join-Path $DataRoot 'Logs\server.out.log'
 $logErr = Join-Path $DataRoot 'Logs\server.err.log'
 $url = "http://127.0.0.1:$Port"
+$env:APP_URL = $url
 
 function Open-GravelWindow([string]$Address) {
     $edgePath = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft\Edge\Application\msedge.exe'
