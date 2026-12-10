@@ -26,6 +26,15 @@ try {
     New-Item -ItemType Directory -Force -Path $ExtractRoot | Out-Null
     Expand-Archive -LiteralPath $PackageArchive -DestinationPath $ExtractRoot -Force
 
+    if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot '.env.example') -PathType Leaf)) {
+        throw 'The package is missing the documented environment template.'
+    }
+    foreach ($secretFile in @('.env', '.env.testing', '.env.local', '.env.production', '.env.staging')) {
+        if (Test-Path -LiteralPath (Join-Path $PackageRoot $secretFile) -PathType Leaf) {
+            throw "The package unexpectedly contains an environment-specific file: $secretFile"
+        }
+    }
+
     foreach ($required in @(
         (Join-Path $PackageRoot 'GRAVEL-PACKAGE.json'),
         (Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1'),
