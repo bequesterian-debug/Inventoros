@@ -67,6 +67,7 @@ try {
     [System.IO.File]::WriteAllLines((Join-Path $backupDirectory 'BACKUP-MANIFEST.txt'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
     Write-Host "Verified GRAVEL data backup created: $backupDirectory"
+    Write-Output $backupDirectory
 } finally {
     if ($wasRunning) {
         & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -NoBrowser
