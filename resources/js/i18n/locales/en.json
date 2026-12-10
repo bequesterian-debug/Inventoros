@@ -2548,7 +2548,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros is already installed.",
+      "alreadyInstalled": "GRAVEL is already installed.",
       "connectionSuccessful": "Database connection successful.",
       "connectionFailed": "Database connection failed. Check the host, port, database name, user and password.",
       "databaseInstalled": "Database installed.",
@@ -2559,10 +2559,10 @@
       "unlocked": "Installer unlocked."
     },
     "welcome": {
-      "title": "Welcome to Inventoros",
+      "title": "Welcome to GRAVEL",
       "subtitle": "Inventory Management for the Rest of Us",
       "wizard": "Installation Wizard",
-      "description": "Thank you for choosing Inventoros! This installation wizard will guide you through the setup process.",
+      "description": "Thank you for choosing GRAVEL! This installation wizard will guide you through the setup process.",
       "includes": "The installation process includes",
       "step1": "System Requirements Check",
       "step1Desc": "Verify your server meets all requirements",
@@ -2571,7 +2571,7 @@
       "step3": "Admin Account Creation",
       "step3Desc": "Create your organization and admin user",
       "step4": "Complete Setup",
-      "step4Desc": "Finalize installation and start using Inventoros",
+      "step4Desc": "Finalize installation and start using GRAVEL",
       "beforeBegin": "Before you begin",
       "beforeBeginDesc": "Make sure you have PHP 8.4.1+, MySQL/PostgreSQL, and the required PHP extensions installed.",
       "startInstallation": "Start Installation",
@@ -2579,7 +2579,7 @@
       "unlockTitle": "Unlock the installer",
       "unlockDesc": "Enter the setup token to continue. It makes sure only someone with access to the server can finish the installation.",
       "tokenEnv": "Installed with the install script or Docker: it is INVENTOROS_SETUP_TOKEN in the .env file.",
-      "tokenFile": "Otherwise (cPanel or a manual install): it is in the file storage/app/private/setup-token in the Inventoros folder on the server.",
+      "tokenFile": "Otherwise (cPanel or a manual install): it is in the file storage/app/private/setup-token in the GRAVEL folder on the server.",
       "tokenLabel": "Setup token",
       "unlock": "Unlock",
       "unlocking": "Unlocking...",
@@ -2592,7 +2592,7 @@
       "title": "System Requirements",
       "subtitle": "Checking your server configuration",
       "allMet": "All requirements met!",
-      "allMetDesc": "Your server meets all the requirements to run Inventoros.",
+      "allMetDesc": "Your server meets all the requirements to run GRAVEL.",
       "notMet": "Some requirements are not met",
       "notMetDesc": "Please fix the issues below before continuing.",
       "current": "Current",
@@ -2618,7 +2618,7 @@
       "testing": "Testing Connection...",
       "dbExistsHint": "Make sure your database exists before proceeding. The installer will create the necessary tables.",
       "resetTitle": "This database has tables from an unfinished installation",
-      "resetWarning": "Resetting deletes every table in this database, including any that do not belong to Inventoros, then installs again. Only continue if this database is used for Inventoros alone.",
+      "resetWarning": "Resetting deletes every table in this database, including any that do not belong to GRAVEL, then installs again. Only continue if this database is used for GRAVEL alone.",
       "resetConfirm": "I understand that every table in this database will be deleted",
       "resetAndInstall": "Reset database and install",
       "installDatabase": "Install Database",
@@ -2638,7 +2638,7 @@
       "passwordHint": "At least 8 characters",
       "confirmPassword": "Confirm Password",
       "confirmPasswordHint": "Confirm your password",
-      "accessNote": "This admin account will have full access to your Inventoros installation.",
+      "accessNote": "This admin account will have full access to your GRAVEL installation.",
       "completeInstallation": "Complete Installation",
       "creatingAccount": "Creating Account...",
       "orgNamePlaceholder": "Acme Corporation",
@@ -2647,7 +2647,7 @@
     },
     "complete": {
       "title": "Installation Complete!",
-      "description": "Inventoros has been successfully installed and configured.",
+      "description": "GRAVEL has been successfully installed and configured.",
       "whatsNext": "What's Next?",
       "step1": "Log in with your admin account",
       "step2": "Set up your product categories and locations",
@@ -2658,7 +2658,7 @@
       "community": "Community Discussions",
       "issues": "Report Issues",
       "goToLogin": "Go to Login",
-      "thankYou": "Thank you for choosing Inventoros!"
+      "thankYou": "Thank you for choosing GRAVEL!"
     }
   },
   "errors": {
