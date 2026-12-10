@@ -39,6 +39,7 @@ if ($copyCode -ge 8) { throw "GRAVEL file copy failed with robocopy exit code $c
 
 $startScript = Join-Path $InstallRoot 'deployment\windows\Start-Gravel.ps1'
 $stopScript = Join-Path $InstallRoot 'deployment\windows\Stop-Gravel.ps1'
+$restoreScript = Join-Path $InstallRoot 'deployment\windows\Restore-Gravel.ps1'
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $desktop = [Environment]::GetFolderPath('Desktop')
@@ -55,6 +56,7 @@ function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
 }
 New-GravelShortcut (Join-Path $programs 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
 New-GravelShortcut (Join-Path $programs 'Stop GRAVEL.lnk') $stopScript 'Stop the GRAVEL local server'
+New-GravelShortcut (Join-Path $programs 'Restore GRAVEL.lnk') $restoreScript 'Restore GRAVEL from a verified backup'
 New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
 
 Write-Host "GRAVEL installed to $InstallRoot"
