@@ -58,25 +58,32 @@ class UpdateCommand extends Command
     {
         // Handle --check option
         if ($this->option('check')) {
+            if (! $this->updatesEnabled()) {
+                $this->error('No signed GRAVEL update channel is configured for this offline installation.');
+                return self::FAILURE;
+            }
+
             return $this->checkForUpdates();
         }
 
-        // Handle --backup option
+        // Handle local backup and restore options independently of updates.
         if ($this->option('backup')) {
             return $this->createBackup();
         }
 
-        // Handle --list-backups option
         if ($this->option('list-backups')) {
             return $this->listBackups();
         }
 
-        // Handle --restore option
         if ($backupFile = $this->option('restore')) {
             return $this->restoreBackup($backupFile);
         }
 
-        // Perform update
+        if (! $this->updatesEnabled()) {
+            $this->error('No signed GRAVEL update channel is configured for this offline installation.');
+            return self::FAILURE;
+        }
+
         return $this->performUpdate();
     }
 
@@ -263,5 +270,17 @@ class UpdateCommand extends Command
         }
 
         return round($bytes, $precision) . ' ' . $units[$i];
+    }
+    /**
+     * Local installations may only update from an explicitly configured
+     * GRAVEL release repository; never fall back to Inventoros upstream.
+     */
+    protected function updatesEnabled(): bool
+    {
+        if (config('gravel.local_mode')) {
+            return filled(config('gravel.update_repository'));
+        }
+
+        return filled(config('app.github_repo'));
     }
 }
