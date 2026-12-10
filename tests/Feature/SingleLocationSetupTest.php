@@ -11,6 +11,7 @@ use App\Domains\Stock\Models\Warehouse;
 use App\Domains\Stock\Services\SingleLocationSetupService;
 use App\Http\Controllers\Install\InstallerController;
 use Illuminate\Support\Facades\File;
+use Laravel\Sanctum\Sanctum;
 use Tests\Feature\Concerns\UnlocksInstaller;
 use App\Http\Middleware\CheckInstallation;
 use App\Http\Middleware\EnsureActiveOrganizationMatches;
@@ -92,6 +93,21 @@ class SingleLocationSetupTest extends TestCase
         $this->get('/locations')->assertNotFound();
         $this->get('/stock-transfers')->assertNotFound();
         $this->get('/variant-replenishment')->assertNotFound();
+    }
+
+    public function test_warehouse_specific_replenishment_api_is_hidden_in_single_location_mode(): void
+    {
+        config(['gravel.single_location' => true]);
+
+        $organization = Organization::factory()->create();
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'admin',
+        ]);
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $this->getJson('/api/v1/variant-replenishment')->assertNotFound();
     }
 
     public function test_local_install_creates_one_default_stock_location_and_is_idempotent(): void
