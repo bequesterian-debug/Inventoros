@@ -389,7 +389,7 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
                 ->middleware('api.permission:manage_stock_audits');
 
             // Webhooks - organization administration, as on the web
-            Route::middleware('api.permission:manage_organization')->group(function () {
+            Route::middleware(['gravel.feature:webhooks', 'api.permission:manage_organization'])->group(function () {
                 Route::apiResource('webhooks', WebhookController::class);
                 Route::post('webhooks/{webhook}/regenerate-secret', [WebhookController::class, 'regenerateSecret']);
                 Route::get('webhooks/{webhook}/deliveries', [WebhookController::class, 'deliveries']);
