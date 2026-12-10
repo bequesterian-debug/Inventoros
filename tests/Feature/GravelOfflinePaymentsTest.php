@@ -31,7 +31,7 @@ final class GravelOfflinePaymentsTest extends TestCase
             ]);
             $this->fail('Refunds should be disabled in the initial GRAVEL release.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('Refunds are not enabled', $exception->getMessage());
+            $this->assertStringContainsString('Refunds are not enabled', $exception->errors()['type'][0]);
         }
     }
 }
