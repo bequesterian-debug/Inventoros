@@ -95,8 +95,8 @@ Route::prefix('settings')->name('settings.')->group(function () {
     // settings and two-factor (everyone) and hides the admin-only sections.
     Route::get('/', [SettingsController::class, 'hub'])->name('index');
 
-    Route::get('/storage', [StorageSettingsController::class, 'index'])->name('storage.index');
-    Route::post('/storage/check', [StorageSettingsController::class, 'check'])->middleware('throttle:6,1')->name('storage.check');
+    Route::get('/storage', [StorageSettingsController::class, 'index'])->middleware('gravel.feature:storage')->name('storage.index');
+    Route::post('/storage/check', [StorageSettingsController::class, 'check'])->middleware(['gravel.feature:storage', 'throttle:6,1'])->name('storage.check');
 
     // Organization Settings
     Route::prefix('organization')->name('organization.')->middleware('permission:view_settings')->group(function () {
