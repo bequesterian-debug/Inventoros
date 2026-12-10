@@ -1,13 +1,15 @@
 [CmdletBinding()]
 param(
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'Programs\GRAVEL'),
-    [switch]$StartWhenFinished
+    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
+    [switch]$StartWhenFinished,
+    [switch]$NoShortcuts
 )
 
 $ErrorActionPreference = 'Stop'
 $sourceRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
-$dataRoot = Join-Path $env:LOCALAPPDATA 'GRAVEL'
+$DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 
 if ($sourceRoot.TrimEnd('\') -ieq $InstallRoot.TrimEnd('\')) {
     throw 'Run the installer from the extracted USB/download package, not from inside the installed GRAVEL folder.'
@@ -31,7 +33,7 @@ New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallRoot) | Ou
 
 $existingStop = Join-Path $InstallRoot 'deployment\windows\Stop-Gravel.ps1'
 if (Test-Path -LiteralPath $existingStop) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $existingStop
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $existingStop -DataRoot $DataRoot
     if ($LASTEXITCODE -ne 0) { throw 'Could not stop the existing GRAVEL server safely.' }
 }
 
@@ -64,7 +66,7 @@ if (Test-Path -LiteralPath $existingEnv) {
             throw 'The current installation has no verified backup tool. Refusing to replace application files.'
         }
 
-        $backupOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupScript -AppRoot $InstallRoot -DataRoot $dataRoot
+        $backupOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupScript -AppRoot $InstallRoot -DataRoot $DataRoot
         if ($LASTEXITCODE -ne 0) { throw 'The pre-update data backup failed. The existing application was not replaced.' }
         $backupPath = [string]($backupOutput | Select-Object -Last 1)
         $backupPath = $backupPath.Trim()
@@ -120,7 +122,7 @@ if ($installedMarker) {
             if ($LASTEXITCODE -ge 8) { throw 'Migration failed and the previous application files could not be restored. Keep the data backup folder safe.' }
         }
         $restoreScript = Join-Path $InstallRoot 'deployment\windows\Restore-Gravel.ps1'
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restoreScript -BackupDirectory $backupPath -AppRoot $InstallRoot -DataRoot $dataRoot -Force
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restoreScript -BackupDirectory $backupPath -AppRoot $InstallRoot -DataRoot $DataRoot -Force
         if ($LASTEXITCODE -ne 0) { throw 'Migration failed. Automatic data restore also failed; the verified backup folder has been preserved for manual recovery.' }
         throw 'GRAVEL update was rolled back because the database migration failed. The previous version and data were restored.'
     }
@@ -138,23 +140,25 @@ $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $desktop = [Environment]::GetFolderPath('Desktop')
 New-Item -ItemType Directory -Force -Path $programs | Out-Null
 
-$shell = New-Object -ComObject WScript.Shell
-function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
-    $shortcut = $shell.CreateShortcut($Path)
-    $shortcut.TargetPath = $powershell
-    $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '"'
-    $shortcut.WorkingDirectory = $InstallRoot
-    $shortcut.Description = $Label
-    $shortcut.Save()
+if (-not $NoShortcuts) {
+    $shell = New-Object -ComObject WScript.Shell
+    function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
+        $shortcut = $shell.CreateShortcut($Path)
+        $shortcut.TargetPath = $powershell
+        $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '"'
+        $shortcut.WorkingDirectory = $InstallRoot
+        $shortcut.Description = $Label
+        $shortcut.Save()
+    }
+    New-GravelShortcut (Join-Path $programs 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
+    New-GravelShortcut (Join-Path $programs 'Backup GRAVEL.lnk') $backupScript 'Create a verified local GRAVEL data backup'
+    New-GravelShortcut (Join-Path $programs 'Stop GRAVEL.lnk') $stopScript 'Stop the GRAVEL local server'
+    New-GravelShortcut (Join-Path $programs 'Restore GRAVEL.lnk') $restoreScript 'Restore GRAVEL from a verified backup'
+    New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
 }
-New-GravelShortcut (Join-Path $programs 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
-New-GravelShortcut (Join-Path $programs 'Backup GRAVEL.lnk') $backupScript 'Create a verified local GRAVEL data backup'
-New-GravelShortcut (Join-Path $programs 'Stop GRAVEL.lnk') $stopScript 'Stop the GRAVEL local server'
-New-GravelShortcut (Join-Path $programs 'Restore GRAVEL.lnk') $restoreScript 'Restore GRAVEL from a verified backup'
-New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
 
 Write-Host "GRAVEL installed to $InstallRoot"
-Write-Host "Business data remains separate under $dataRoot"
+Write-Host "Business data remains separate under $DataRoot"
 if ($StartWhenFinished) {
-    & $startScript -AppRoot $InstallRoot -DataRoot $dataRoot
+    & $startScript -AppRoot $InstallRoot -DataRoot $DataRoot
 }
