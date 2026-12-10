@@ -122,7 +122,7 @@ try {
     Remove-Item -LiteralPath $stageEnv -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $stageStorage -Recurse -Force -ErrorAction SilentlyContinue
     if ($wasRunning) {
-        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -NoBrowser
+        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
     }
 }
  -Quiet)) {
