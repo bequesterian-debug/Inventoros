@@ -27,6 +27,7 @@ const { t } = useI18n();
 const props = defineProps({
     categories: Array,
     locations: Array,
+    defaultLocationId: { type: [Number, String], default: null },
     suppliers: { type: Array, default: () => [] },
     currencies: Object,
     defaultCurrency: String,
@@ -53,7 +54,7 @@ const form = useForm({
     allow_backorder: props.backorderDefaultAllow,
     release_date: '',
     category_id: '',
-    location_id: '',
+    location_id: props.defaultLocationId || '',
     barcode: '',
     barcode_type: '',
     notes: '',
@@ -496,8 +497,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         </div>
 
                         <div class="grid grid-cols-1 gap-4 @sm:grid-cols-2">
-                            <!-- Location -->
-                            <div>
+                            <!-- Optional storage-bin selection is omitted in single-location GRAVEL installs. -->
+                            <div v-if="!page.props.gravel?.singleLocation">
                                 <div class="mb-1 flex items-center justify-between">
                                     <label for="location" class="block text-sm font-medium text-text-secondary">
                                         {{ t('products.location') }}
