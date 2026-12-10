@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Tests\Feature\Concerns\UnlocksInstaller;
+use Tests\TestCase;
+
+class InstallerSqliteTest extends TestCase
+{
+    use RefreshDatabase;
+    use UnlocksInstaller;
+
+    public function test_database_step_keeps_sqlite_as_the_local_default(): void
+    {
+        $this->unlockInstaller();
+
+        $this->withoutVite()
+            ->get('/install/database')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Install/Database')
+                ->where('currentConfig.driver', 'sqlite'));
+    }
+
+    public function test_sqlite_connection_test_accepts_a_file_without_server_credentials(): void
+    {
+        $database = storage_path('app/testing/gravel-installer.sqlite');
+        File::ensureDirectoryExists(dirname($database));
+        File::delete($database);
+
+        try {
+            $this->unlockInstaller();
+
+            $this->postJson('/install/database/test', [
+                'driver' => 'sqlite',
+                'database' => $database,
+            ])
+                ->assertOk()
+                ->assertJson(['success' => true]);
+
+            $this->assertFileExists($database);
+        } finally {
+            File::delete($database);
+            File::deleteDirectory(storage_path('app/testing'));
+        }
+    }
+
+    public function test_sqlite_memory_database_is_rejected_for_persistent_installations(): void
+    {
+        $this->unlockInstaller();
+
+        $this->postJson('/install/database/test', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('database');
+    }
+}
