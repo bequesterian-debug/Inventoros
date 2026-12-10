@@ -4,9 +4,12 @@ on:
   pull_request:
     paths:
       - 'app/Http/Controllers/Install/**'
+      - 'app/Http/Controllers/Order/OrderController.php'
       - 'app/Console/Commands/UpdateCommand.php'
       - 'app/Domains/Currency/Services/**'
       - 'app/Domains/Platform/Services/Marketplace/**'
+      - 'app/Domains/Sales/Enums/PaymentMethod.php'
+      - 'app/Domains/Sales/Services/OrderPaymentService.php'
       - 'app/Http/Middleware/**'
       - 'bootstrap/app.php'
       - 'config/app.php'
@@ -16,10 +19,12 @@ on:
       - 'deployment/windows/**'
       - 'resources/js/Pages/Install/Database.vue'
       - 'resources/js/Layouts/AppLayout.vue'
+      - 'resources/js/Pages/Orders/Show.vue'
       - 'routes/**'
       - 'tests/Feature/GravelOfflineInstallerTest.php'
       - 'tests/Feature/GravelOfflineNetworkPolicyTest.php'
       - 'tests/Feature/GravelOfflineFeaturePolicyTest.php'
+      - 'tests/Feature/GravelOfflinePaymentsTest.php'
       - '.github/workflows/gravel-windows.yml'
 
 permissions:
