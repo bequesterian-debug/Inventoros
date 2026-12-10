@@ -20,6 +20,10 @@ final class OrganizationCreation
     /** The session user must hold the base admin role in the active organization. */
     public static function allows(?User $user): bool
     {
+        if (config('gravel.local_mode')) {
+            return false;
+        }
+
         $mode = self::mode();
 
         return $mode !== 'off'
