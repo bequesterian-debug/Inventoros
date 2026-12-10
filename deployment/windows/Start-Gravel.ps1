@@ -15,6 +15,11 @@ if (-not (Test-Path -LiteralPath $phpPath)) {
     if ($phpCommand) { $phpPath = $phpCommand.Source }
 }
 if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime was not found: $phpPath" }
+$null = & $phpPath -r "exit(PHP_VERSION_ID -ge 80401 && extension_loaded('pdo_sqlite') ? 0 : 1);"
+if ($LASTEXITCODE -ne 0) {
+    throw 'GRAVEL requires PHP 8.4.1+ with the PDO SQLite extension enabled in its bundled runtime.'
+}
+
 if (-not (Test-Path -LiteralPath (Join-Path $AppRoot 'artisan')) -or
     -not (Test-Path -LiteralPath (Join-Path $AppRoot 'vendor\autoload.php')) -or
     -not (Test-Path -LiteralPath (Join-Path $AppRoot 'public\build\manifest.json'))) {
