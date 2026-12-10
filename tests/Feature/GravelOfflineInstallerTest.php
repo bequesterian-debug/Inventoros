@@ -106,6 +106,9 @@ final class GravelOfflineInstallerTest extends TestCase
         $organization = DB::connection('sqlite')->table('organizations')->first();
         $this->assertSame('KES', $organization->currency);
         $this->assertSame('Africa/Nairobi', $organization->timezone);
+        $this->assertSame('Kenya', $organization->country);
+        $this->assertSame('d/m/Y', $organization->date_format);
+        $this->assertSame('H:i', $organization->time_format);
 
         $location = DB::connection('sqlite')->table('product_locations')->where('organization_id', $organization->id)->first();
         $this->assertNotNull($location);
