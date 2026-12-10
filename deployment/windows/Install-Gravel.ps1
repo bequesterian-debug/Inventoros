@@ -7,35 +7,115 @@ param(
 $ErrorActionPreference = 'Stop'
 $sourceRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+$dataRoot = Join-Path $env:LOCALAPPDATA 'GRAVEL'
 
 if ($sourceRoot.TrimEnd('\') -ieq $InstallRoot.TrimEnd('\')) {
     throw 'Run the installer from the extracted USB/download package, not from inside the installed GRAVEL folder.'
 }
-foreach ($required in @('artisan', 'vendor\autoload.php', 'public\build\manifest.json', 'runtime\php\php.exe', 'deployment\windows\Start-Gravel.ps1')) {
+foreach ($required in @(
+    'artisan',
+    'vendor\autoload.php',
+    'public\build\manifest.json',
+    'runtime\php\php.exe',
+    'deployment\windows\Start-Gravel.ps1',
+    'deployment\windows\Backup-Gravel.ps1',
+    'deployment\windows\Restore-Gravel.ps1'
+)) {
     if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot $required))) {
         throw "The GRAVEL package is incomplete: missing $required"
     }
 }
 
-$parent = Split-Path -Parent $InstallRoot
-New-Item -ItemType Directory -Force -Path $parent | Out-Null
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallRoot) | Out-Null
 
 $existingStop = Join-Path $InstallRoot 'deployment\windows\Stop-Gravel.ps1'
 if (Test-Path -LiteralPath $existingStop) {
-    try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $existingStop } catch {
-        throw "Could not stop the existing GRAVEL server safely: $($_.Exception.Message)"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $existingStop
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stop the existing GRAVEL server safely.' }
+}
+
+$existingEnv = Join-Path $dataRoot '.env'
+$existingDatabase = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
+$installedMarker = $false
+$backupPath = $null
+$appBackupPath = $null
+
+if (Test-Path -LiteralPath $existingEnv) {
+    $installedMarker = Select-String -Path $existingEnv -SimpleMatch 'INVENTOROS_INSTALLED="true"' -Quiet
+    if ($installedMarker -and -not (Test-Path -LiteralPath $existingDatabase)) {
+        throw 'The existing GRAVEL installation is marked installed but its database is missing. No application files were replaced.'
+    }
+
+    if (Test-Path -LiteralPath $existingDatabase) {
+        $backupScript = Join-Path $InstallRoot 'deployment\windows\Backup-Gravel.ps1'
+        if (-not (Test-Path -LiteralPath $backupScript)) {
+            throw 'The current installation has no verified backup tool. Refusing to replace application files.'
+        }
+
+        $backupOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupScript -AppRoot $InstallRoot -DataRoot $dataRoot
+        if ($LASTEXITCODE -ne 0) { throw 'The pre-update data backup failed. The existing application was not replaced.' }
+        $backupPath = [string]($backupOutput | Select-Object -Last 1)
+        $backupPath = $backupPath.Trim()
+        if (-not (Test-Path -LiteralPath (Join-Path $backupPath 'BACKUP-MANIFEST.txt'))) {
+            throw 'The pre-update backup did not return a verifiable backup folder. The existing application was not replaced.'
+        }
+
+        $appBackupRoot = Join-Path $dataRoot 'Backups\AppVersions'
+        $appBackupPath = Join-Path $appBackupRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
+        New-Item -ItemType Directory -Force -Path $appBackupPath | Out-Null
+        $robocopy = Get-Command robocopy.exe -ErrorAction Stop
+        & $robocopy.Source $InstallRoot $appBackupPath /E /R:2 /W:1 /XD '.git' 'node_modules' 'tests' 'e2e' /XF '.env'
+        if ($LASTEXITCODE -ge 8) { throw 'Could not preserve the previous GRAVEL application files. The update was stopped.' }
     }
 }
 
-$dataRoot = Join-Path $env:LOCALAPPDATA 'GRAVEL'
-$existingEnv = Join-Path $dataRoot '.env'
-$existingDatabase = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
-if (Test-Path -LiteralPath $existingEnv) {
-    $installedMarker = Select-String -Path $existingEnv -Pattern '^INVENTOROS_INSTALLED="true"
+New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
 $robocopy = Get-Command robocopy.exe -ErrorAction Stop
 & $robocopy.Source $sourceRoot $InstallRoot /MIR /R:2 /W:1 /XD '.git' 'node_modules' 'tests' 'e2e' /XF '.env' 'database.sqlite' 'gravel.sqlite'
 $copyCode = $LASTEXITCODE
-if ($copyCode -ge 8) { throw "GRAVEL file copy failed with robocopy exit code $copyCode." }
+if ($copyCode -ge 8) {
+    if ($appBackupPath -and (Test-Path -LiteralPath $appBackupPath)) {
+        & $robocopy.Source $appBackupPath $InstallRoot /MIR /R:2 /W:1
+    }
+    throw "GRAVEL file copy failed with robocopy exit code $copyCode. Previous application files were restored where possible."
+}
+
+if ($installedMarker) {
+    # Migrations run only after the customer data and previous app have been
+    # backed up. Ordinary application startup never runs schema migrations.
+    $env:GRAVEL_DATA_PATH = $dataRoot
+    $env:GRAVEL_OFFLINE = 'true'
+    $env:APP_ENV = 'production'
+    $env:APP_DEBUG = 'false'
+    $env:APP_NAME = 'GRAVEL'
+    $env:APP_TIMEZONE = 'Africa/Nairobi'
+    $env:DEFAULT_CURRENCY = 'KES'
+    $env:DB_CONNECTION = 'sqlite'
+    $env:DB_DATABASE = $existingDatabase
+    $env:SESSION_DRIVER = 'file'
+    $env:CACHE_STORE = 'file'
+    $env:QUEUE_CONNECTION = 'sync'
+    $env:MAIL_MAILER = 'log'
+    $env:FILESYSTEM_DISK = 'local'
+
+    $phpPath = Join-Path $InstallRoot 'runtime\php\php.exe'
+    & $phpPath artisan migrate --force
+    $migrationCode = $LASTEXITCODE
+    if ($migrationCode -ne 0) {
+        Write-Error 'GRAVEL database migration failed. Restoring the previous application and verified data backup.'
+        if ($appBackupPath -and (Test-Path -LiteralPath $appBackupPath)) {
+            & $robocopy.Source $appBackupPath $InstallRoot /MIR /R:2 /W:1
+            if ($LASTEXITCODE -ge 8) { throw 'Migration failed and the previous application files could not be restored. Keep the data backup folder safe.' }
+        }
+        $restoreScript = Join-Path $InstallRoot 'deployment\windows\Restore-Gravel.ps1'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restoreScript -BackupDirectory $backupPath -AppRoot $InstallRoot -DataRoot $dataRoot -Force
+        if ($LASTEXITCODE -ne 0) { throw 'Migration failed. Automatic data restore also failed; the verified backup folder has been preserved for manual recovery.' }
+        throw 'GRAVEL update was rolled back because the database migration failed. The previous version and data were restored.'
+    }
+
+    & $phpPath artisan optimize:clear
+    if ($LASTEXITCODE -ne 0) { throw 'GRAVEL was migrated, but its application caches could not be cleared. Do not uninstall; review the local log and retry cache clearing.' }
+}
 
 $startScript = Join-Path $InstallRoot 'deployment\windows\Start-Gravel.ps1'
 $stopScript = Join-Path $InstallRoot 'deployment\windows\Stop-Gravel.ps1'
@@ -62,52 +142,7 @@ New-GravelShortcut (Join-Path $programs 'Restore GRAVEL.lnk') $restoreScript 'Re
 New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
 
 Write-Host "GRAVEL installed to $InstallRoot"
-Write-Host "Business data remains separate under $env:LOCALAPPDATA\GRAVEL"
-if ($StartWhenFinished) {
-    & $startScript -AppRoot $InstallRoot
-}
- -Quiet
-    if ($installedMarker -and -not (Test-Path -LiteralPath $existingDatabase)) {
-        throw 'The existing GRAVEL installation is marked installed but its database is missing. No application files were replaced.'
-    }
-    if (Test-Path -LiteralPath $existingDatabase) {
-        $backupScript = Join-Path $InstallRoot 'deployment\windows\Backup-Gravel.ps1'
-        if (-not (Test-Path -LiteralPath $backupScript)) {
-            throw 'The current installation has no verified backup tool. Refusing to replace application files.'
-        }
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupScript -AppRoot $InstallRoot -DataRoot $dataRoot
-        if ($LASTEXITCODE -ne 0) { throw 'The pre-update data backup failed. The existing application was not replaced.' }
-    }
-}
-
-New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
-$robocopy = Get-Command robocopy.exe -ErrorAction Stop
-& $robocopy.Source $sourceRoot $InstallRoot /MIR /R:2 /W:1 /XD '.git' 'node_modules' 'tests' 'e2e' /XF '.env' 'database.sqlite' 'gravel.sqlite'
-$copyCode = $LASTEXITCODE
-if ($copyCode -ge 8) { throw "GRAVEL file copy failed with robocopy exit code $copyCode." }
-
-$startScript = Join-Path $InstallRoot 'deployment\windows\Start-Gravel.ps1'
-$stopScript = Join-Path $InstallRoot 'deployment\windows\Stop-Gravel.ps1'
-$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-$desktop = [Environment]::GetFolderPath('Desktop')
-New-Item -ItemType Directory -Force -Path $programs | Out-Null
-
-$shell = New-Object -ComObject WScript.Shell
-function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
-    $shortcut = $shell.CreateShortcut($Path)
-    $shortcut.TargetPath = $powershell
-    $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '"'
-    $shortcut.WorkingDirectory = $InstallRoot
-    $shortcut.Description = $Label
-    $shortcut.Save()
-}
-New-GravelShortcut (Join-Path $programs 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
-New-GravelShortcut (Join-Path $programs 'Stop GRAVEL.lnk') $stopScript 'Stop the GRAVEL local server'
-New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'
-
-Write-Host "GRAVEL installed to $InstallRoot"
-Write-Host "Business data remains separate under $env:LOCALAPPDATA\GRAVEL"
+Write-Host "Business data remains separate under $dataRoot"
 if ($StartWhenFinished) {
     & $startScript -AppRoot $InstallRoot
 }
