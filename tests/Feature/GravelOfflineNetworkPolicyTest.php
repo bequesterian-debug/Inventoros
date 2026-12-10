@@ -62,6 +62,7 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
             $this->assertSame(ExchangeRateException::UNAVAILABLE, $exception->reason);
         }
     }
+
     public function test_organization_email_uses_the_local_system_mailer_offline(): void
     {
         config(['gravel.offline' => true]);
@@ -76,9 +77,8 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         // This must return without touching the webhook table or queue.
         WebhookService::dispatch('order.created', ['order_id' => 1], 1);
 
-        $this->assertTrue(true);
+        $this->expectNotToPerformAssertions();
     }
-
 
     public function test_file_storage_is_forced_to_local_disks_offline(): void
     {
