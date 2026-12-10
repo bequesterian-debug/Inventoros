@@ -17,7 +17,8 @@ on:
       - 'package-lock.json'
       - 'VERSION'
       - 'deployment/windows/**'
-      - 'tests/PowerShell/**'
+      - 'tests/**'
+      - '.env.example'
       - '.github/workflows/gravel-windows.yml'
   push:
     branches: [main, 'gravel/**']
@@ -39,7 +40,7 @@ on:
       - 'tests/**'
       - 'docs/gravel/**'
       - 'README.md'
-      - 'tests/PowerShell/**'
+      - '.env.example'
       - '.github/workflows/gravel-windows.yml'
   workflow_dispatch:
 
