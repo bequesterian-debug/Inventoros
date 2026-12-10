@@ -15,7 +15,7 @@ return [
 
     'data_path' => env('GRAVEL_DATA_PATH'),
 
-    'default_currency' => env('DEFAULT_CURRENCY', 'KES'),
+    'default_currency' => env('DEFAULT_CURRENCY', env('GRAVEL_OFFLINE', false) ? 'KES' : 'USD'),
 
-    'default_timezone' => env('APP_TIMEZONE', 'Africa/Nairobi'),
+    'default_timezone' => env('APP_TIMEZONE', env('GRAVEL_OFFLINE', false) ? 'Africa/Nairobi' : 'UTC'),
 ];
