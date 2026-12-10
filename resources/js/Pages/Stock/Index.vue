@@ -15,14 +15,20 @@ const props = defineProps({ balances: Object, filters: Object });
 const page = usePage();
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
+const singleLocationMode = computed(() => Boolean(page.props.gravel?.singleLocation));
+const stockTitle = computed(() => singleLocationMode.value ? 'Stock Levels' : t('warehouseStock.title'));
 const enabled = (value) => [true, 1, '1', 'true'].includes(value);
 const form = useForm({ search: props.filters.search || '', warehouse_id: props.filters.warehouse_id || '', location_id: props.filters.location_id || '', out_of_stock: enabled(props.filters.out_of_stock), include_zero: enabled(props.filters.include_zero), sort_by: props.filters.sort_by || 'sku', sort_dir: props.filters.sort_dir || 'asc' });
 const columns = computed(() => [
     ['sku', 'SKU'], ['product_name', t('common.product')], ['variant_title', t('orders.create.variant')],
-    ['warehouse_name', t('locations.warehouse')], ['location_name', t('products.location')],
+    ...(singleLocationMode.value ? [] : [['warehouse_name', t('locations.warehouse')], ['location_name', t('products.location')]]),
     ['on_hand', t('warehouseStock.onHand')], ['reserved', t('components.variantsTable.reserved')],
-    ['available', t('components.variantsTable.available')], ['in_transit', t('stockTransfers.statuses.in_transit')],
+    ['available', t('components.variantsTable.available')],
+    ...(singleLocationMode.value ? [] : [['in_transit', t('stockTransfers.statuses.in_transit')]]),
 ]);
+const quantityKeys = computed(() => singleLocationMode.value
+    ? ['on_hand', 'reserved', 'available']
+    : ['on_hand', 'reserved', 'available', 'in_transit']);
 const apply = () => form.get(route('stock.index'), { preserveState: true, preserveScroll: true });
 const clearFilters = () => {
     form.search = '';
@@ -45,9 +51,9 @@ const field = 'h-9 rounded-md border border-border-subtle bg-surface-canvas px-3
 </script>
 
 <template>
-    <Head :title="t('warehouseStock.title')" />
+    <Head :title="stockTitle" />
     <AppLayout table-page>
-        <PageHeader :title="t('warehouseStock.title')">
+        <PageHeader :title="stockTitle">
             <template #actions><Button v-if="hasPermission('export_data')" as="a" :href="exportUrl" variant="secondary">{{ t('common.export') }} CSV</Button></template>
         </PageHeader>
         <Card class="stock-layout mt-5 table-frame" :padded="false">
@@ -60,7 +66,7 @@ const field = 'h-9 rounded-md border border-border-subtle bg-surface-canvas px-3
                     </form>
                 </template>
             <form class="flex flex-wrap items-end gap-3 p-4" @submit.prevent="apply">
-                <label class="text-xs text-text-secondary">{{ t('locations.warehouse') }}<select v-model="form.warehouse_id" :class="field + ' mt-1 block'">
+                <label v-if="!singleLocationMode" class="text-xs text-text-secondary">{{ t('locations.warehouse') }}<select v-model="form.warehouse_id" :class="field + ' mt-1 block'">
                     <option value="">{{ t('warehouses.allWarehouses') }}</option>
                     <option v-for="warehouse in page.props.warehouses || []" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option>
                 </select></label>
@@ -84,8 +90,8 @@ const field = 'h-9 rounded-md border border-border-subtle bg-surface-canvas px-3
                     </select>
                 </div>
             </div>
-            <TableViewport :empty="!balances.data.length" :label="t('warehouseStock.title')" class="stock-panel overflow-x-auto">
-                <table role="table" :aria-label="t('warehouseStock.title')" class="stock-table w-full text-start text-sm">
+            <TableViewport :empty="!balances.data.length" :label="stockTitle" class="stock-panel overflow-x-auto">
+                <table role="table" :aria-label="stockTitle" class="stock-table w-full text-start text-sm">
                     <thead role="rowgroup"><tr role="row" class="border-b border-border-subtle bg-surface-sunken">
                         <th v-for="[key, label] in columns" :key="key" role="columnheader" scope="col" :aria-sort="form.sort_by === key ? form.sort_dir === 'asc' ? 'ascending' : 'descending' : 'none'" class="whitespace-nowrap px-4 py-3 text-xs font-medium text-text-secondary">
                             <span class="stock-compact-heading">{{ label }}</span>
@@ -97,9 +103,9 @@ const field = 'h-9 rounded-md border border-border-subtle bg-surface-canvas px-3
                             <td role="cell" class="stock-cell stock-sku whitespace-nowrap px-4 py-3 font-mono text-xs"><Link :href="route('products.show', row.product_id)" class="text-brand hover:underline ds-focus-ring">{{ row.sku }}</Link></td>
                             <td role="cell" class="stock-cell stock-product cell-wrap px-4 py-3">{{ row.product_name }}</td>
                             <td role="cell" class="stock-cell stock-variant cell-wrap px-4 py-3" :class="{ 'stock-no-variant': !row.variant_title }">{{ row.variant_title || t('common.na') }}</td>
-                            <td role="cell" class="stock-cell stock-warehouse px-4 py-3"><span class="stock-record-label" aria-hidden="true">{{ t('locations.warehouse') }}</span>{{ row.warehouse_name || t('locations.noWarehouse') }}</td>
-                            <td role="cell" class="stock-cell stock-location px-4 py-3"><span class="stock-record-label" aria-hidden="true">{{ t('products.location') }}</span>{{ row.location_name || t('common.na') }}</td>
-                            <td v-for="key in ['on_hand', 'reserved', 'available', 'in_transit']" :key="key" role="cell" class="stock-cell stock-quantity px-4 py-3 text-end tabular-nums" :class="[`stock-${key}`, key === 'available' && row.available === 0 ? 'font-semibold text-status-danger' : '']">
+                            <td v-if="!singleLocationMode" role="cell" class="stock-cell stock-warehouse px-4 py-3"><span class="stock-record-label" aria-hidden="true">{{ t('locations.warehouse') }}</span>{{ row.warehouse_name || t('locations.noWarehouse') }}</td>
+                            <td v-if="!singleLocationMode" role="cell" class="stock-cell stock-location px-4 py-3"><span class="stock-record-label" aria-hidden="true">{{ t('products.location') }}</span>{{ row.location_name || t('common.na') }}</td>
+                            <td v-for="key in quantityKeys" :key="key" role="cell" class="stock-cell stock-quantity px-4 py-3 text-end tabular-nums" :class="[`stock-${key}`, key === 'available' && row.available === 0 ? 'font-semibold text-status-danger' : '']">
                                 <span class="stock-record-label" aria-hidden="true">{{ columns.find(column => column[0] === key)[1] }}</span>
                                 <span class="stock-quantity-value">{{ row[key] }}</span>
                             </td>
