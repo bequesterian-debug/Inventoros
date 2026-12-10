@@ -22,6 +22,7 @@ return [
     // The offline client profile is deliberately a focused single-business
     // application. These modules remain available in the hosted product.
     'features' => [
+        'multi_organization' => false,
         'warehouses' => false,
         'stock_transfers' => false,
         'returns' => false,
