@@ -65,5 +65,5 @@ $values = [ordered]@{
 $lines = foreach ($entry in $values.GetEnumerator()) {
     $entry.Key + '=' + (ConvertTo-DotEnvValue ([string]$entry.Value))
 }
-[System.IO.File]::WriteAllLines($envFile, $lines, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllLines($envFile, $lines, ([System.Text.UTF8Encoding]::new($false)))
 Write-Host "Created the GRAVEL offline profile at $DataRoot"
