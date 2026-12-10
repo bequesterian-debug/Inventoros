@@ -34,9 +34,16 @@ if ($startScript -match '--host=0\.0\.0\.0') {
 }
 
 $installerScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Install-GRAVEL.ps1'))
-foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED')) {
+foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED', 'GRAVEL_SINGLE_LOCATION')) {
     if ($installerScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The Windows installer is missing required package check: $requiredMarker"
+    }
+}
+
+$backupScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Backup-GRAVEL.ps1'))
+foreach ($requiredMarker in @('backup-manifest.json', 'PRAGMA integrity_check', 'PRAGMA foreign_key_check', 'Get-FileHash')) {
+    if ($backupScript -notmatch [regex]::Escape($requiredMarker)) {
+        throw "The GRAVEL USB backup script is missing a verification step: $requiredMarker"
     }
 }
 
