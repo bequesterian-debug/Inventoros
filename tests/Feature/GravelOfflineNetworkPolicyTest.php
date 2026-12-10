@@ -32,7 +32,7 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         config(['gravel.offline' => true]);
 
         $this->artisan('app:update --check')
-            ->expectsOutput('Online update checks and downloads are disabled in the GRAVEL offline edition. Install a verified offline update package instead.')
+            ->expectsOutput('The standard updater is disabled in the GRAVEL offline edition. Use the GRAVEL Windows backup and verified offline-package procedures instead.')
             ->assertExitCode(UpdateCommand::FAILURE);
     }
 
