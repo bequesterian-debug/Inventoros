@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\Route;
  * every route here is already authenticated.
  */
 
-Route::get('/stock', [StockBalanceController::class, 'index'])->name('stock.index')->middleware('permission:view_products');
-Route::get('/stock/export', [StockBalanceController::class, 'export'])->name('stock.export')->middleware(['permission:view_products', 'permission:export_data']);
+Route::get('/stock', [StockBalanceController::class, 'index'])->name('stock.index')->middleware(['permission:view_products', 'gravel.warehouse']);
+Route::get('/stock/export', [StockBalanceController::class, 'export'])->name('stock.export')->middleware(['permission:view_products', 'permission:export_data', 'gravel.warehouse']);
 
 Route::get('/products/stock-reset', [InventoryResetController::class, 'preview'])->name('products.stock-reset.preview')->middleware(['admin', 'permission:manage_stock']);
 Route::post('/products/stock-reset', [InventoryResetController::class, 'store'])->name('products.stock-reset.store')->middleware(['admin', 'permission:manage_stock']);
