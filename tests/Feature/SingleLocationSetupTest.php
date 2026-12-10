@@ -7,8 +7,10 @@ namespace Tests\Feature;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
 use App\Domains\Stock\Models\ProductLocation;
+use App\Domains\Stock\Models\StockAudit;
 use App\Domains\Stock\Models\Warehouse;
 use App\Domains\Stock\Services\SingleLocationSetupService;
+use App\Domains\Stock\Services\StockAuditService;
 use App\Domains\Stock\Services\WarehouseAccessService;
 use App\Http\Controllers\Install\InstallerController;
 use Illuminate\Support\Facades\File;
@@ -133,6 +135,27 @@ class SingleLocationSetupTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $this->getJson('/api/v1/variant-replenishment')->assertNotFound();
+    }
+
+    public function test_stock_audits_are_scoped_to_the_internal_location_in_single_location_mode(): void
+    {
+        config(['gravel.single_location' => true]);
+
+        $organization = Organization::factory()->create();
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'admin',
+        ]);
+
+        $location = app(SingleLocationSetupService::class)->ensure($admin);
+        $audit = app(StockAuditService::class)->create($organization->id, $admin, [
+            'name' => 'GRAVEL stock count',
+            'audit_type' => 'full',
+        ]);
+
+        $this->assertSame($location->id, $audit->warehouse_location_id);
+        $this->assertSame($location->warehouse_id, $audit->warehouse_id);
+        $this->assertSame(1, StockAudit::forOrganization($organization->id)->count());
     }
 
     public function test_local_install_creates_one_default_stock_location_and_is_idempotent(): void
