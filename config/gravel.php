@@ -15,4 +15,5 @@ return [
     */
     'local_mode' => env('GRAVEL_LOCAL_MODE', false),
     'single_location' => env('GRAVEL_SINGLE_LOCATION', env('GRAVEL_LOCAL_MODE', false)),
+    'update_repository' => env('GRAVEL_UPDATE_REPOSITORY'),
 ];
