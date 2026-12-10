@@ -13,6 +13,7 @@ use App\Domains\Sales\Enums\PaymentStatus;
 use App\Domains\Sales\Enums\PaymentType;
 use App\Domains\Sales\Models\Order;
 use App\Domains\Sales\Models\OrderPayment;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -411,7 +412,22 @@ final class OrderPaymentService
             'paid_at' => $this->paidAt($data['paid_at'] ?? null),
             'notes' => $data['notes'] ?? null,
         ]);
-        $payment->save();
+        try {
+            $payment->save();
+        } catch (QueryException $exception) {
+            $databaseMessage = strtolower($exception->getMessage());
+
+            if ($mobileMoneyReference !== null && (
+                str_contains($databaseMessage, 'mobile_money_reference')
+                || str_contains($databaseMessage, 'order_payments_mobile_money_reference_unique')
+            )) {
+                throw ValidationException::withMessages([
+                    'reference' => 'This mobile money reference was recorded at the same time. Review the payment ledger before retrying.',
+                ]);
+            }
+
+            throw $exception;
+        }
 
         return $payment;
     }
