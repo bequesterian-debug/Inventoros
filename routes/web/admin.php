@@ -146,19 +146,19 @@ Route::prefix('settings')->name('settings.')->group(function () {
 
     // Email Settings (admin only)
     Route::middleware('permission:manage_organization')->group(function () {
-        Route::get('/email', [SettingsController::class, 'email'])->name('email.index');
-        Route::post('/email', [SettingsController::class, 'updateEmail'])->name('email.update');
-        Route::post('/email/test', [SettingsController::class, 'testEmail'])->middleware('throttle:6,1')->name('email.test');
+        Route::get('/email', [SettingsController::class, 'email'])->middleware('gravel.feature:email')->name('email.index');
+        Route::post('/email', [SettingsController::class, 'updateEmail'])->middleware('gravel.feature:email')->name('email.update');
+        Route::post('/email/test', [SettingsController::class, 'testEmail'])->middleware(['gravel.feature:email', 'throttle:6,1'])->name('email.test');
 
         // Shipping (EasyPost credentials, ship-from defaults)
-        Route::get('/shipping', [ShippingSettingsController::class, 'index'])->name('shipping.index');
-        Route::patch('/shipping', [ShippingSettingsController::class, 'update'])->name('shipping.update');
-        Route::post('/shipping/webhook-token', [ShippingSettingsController::class, 'rotateWebhookToken'])->name('shipping.webhook-token');
+        Route::get('/shipping', [ShippingSettingsController::class, 'index'])->middleware('gravel.feature:shipping')->name('shipping.index');
+        Route::patch('/shipping', [ShippingSettingsController::class, 'update'])->middleware('gravel.feature:shipping')->name('shipping.update');
+        Route::post('/shipping/webhook-token', [ShippingSettingsController::class, 'rotateWebhookToken'])->middleware('gravel.feature:shipping')->name('shipping.webhook-token');
     });
 });
 
 // Webhooks
-Route::middleware('permission:manage_organization')->group(function () {
+Route::middleware(['permission:manage_organization', 'gravel.feature:webhooks'])->group(function () {
     // Create and edit are modals on the index and show pages.
     Route::resource('webhooks', WebhookController::class)->except(['create', 'edit']);
     Route::post('webhooks/{webhook}/regenerate-secret', [WebhookController::class, 'regenerateSecret'])->name('webhooks.regenerate-secret');
