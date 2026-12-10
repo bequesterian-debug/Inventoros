@@ -70,6 +70,7 @@ const paymentForm = useForm({
     paid_at: todayIsoDate(),
     notes: '',
     allow_overpayment: false,
+    allow_duplicate_reference: false,
 });
 
 const openPaymentModal = (type) => {
@@ -86,6 +87,21 @@ const openPaymentModal = (type) => {
 const closePaymentModal = () => {
     showPaymentModal.value = false;
 };
+
+const duplicateMobileMoneyReference = computed(() => (
+    paymentForm.method === 'mobile_money'
+    && /already recorded/i.test(paymentForm.errors.reference || '')
+));
+
+watch(() => paymentForm.method, () => {
+    paymentForm.allow_duplicate_reference = false;
+    paymentForm.clearErrors('reference');
+});
+
+watch(() => paymentForm.reference, () => {
+    paymentForm.allow_duplicate_reference = false;
+    paymentForm.clearErrors('reference');
+});
 
 const submitPayment = () => {
     paymentForm.post(route('orders.payments.store', props.order.id), {
@@ -776,11 +792,15 @@ const formatOrderDate = (date, long = false) =>
                             </div>
                             <div>
                                 <label for="payment_reference" :class="fieldLabel">{{ t('payments.reference') }}</label>
-                                <input id="payment_reference" v-model="paymentForm.reference" type="text" maxlength="255" :placeholder="t('payments.referencePlaceholder')" :class="fieldInput" />
+                                <input id="payment_reference" v-model="paymentForm.reference" type="text" maxlength="255" :required="paymentForm.method === 'mobile_money'" :placeholder="t('payments.referencePlaceholder')" :class="fieldInput" />
                             </div>
                         </div>
                         <p v-if="paymentForm.errors.paid_at" :class="fieldError">{{ paymentForm.errors.paid_at }}</p>
                         <p v-if="paymentForm.errors.reference" :class="fieldError">{{ paymentForm.errors.reference }}</p>
+                        <label v-if="duplicateMobileMoneyReference" class="flex items-start gap-2 rounded-md border border-status-warning/30 bg-status-warning/5 p-3 text-sm text-text-secondary">
+                            <input v-model="paymentForm.allow_duplicate_reference" type="checkbox" class="mt-0.5 rounded border-border-subtle ds-focus-ring" />
+                            <span>I reviewed the matching payment record(s) and confirm this is a separate mobile money transaction.</span>
+                        </label>
 
                         <div>
                             <label for="payment_notes" :class="fieldLabel">{{ t('payments.notes') }}</label>
