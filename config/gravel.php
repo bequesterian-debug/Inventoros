@@ -18,4 +18,15 @@ return [
     'default_currency' => env('DEFAULT_CURRENCY', env('GRAVEL_OFFLINE', false) ? 'KES' : 'USD'),
 
     'default_timezone' => env('APP_TIMEZONE', env('GRAVEL_OFFLINE', false) ? 'Africa/Nairobi' : 'UTC'),
+
+    // The offline client profile is deliberately a focused single-business
+    // application. These modules remain available in the hosted product.
+    'features' => [
+        'warehouses' => false,
+        'stock_transfers' => false,
+        'returns' => false,
+        'plugins' => false,
+        'work_orders' => false,
+        'reservations' => false,
+    ],
 ];
