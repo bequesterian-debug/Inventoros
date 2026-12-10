@@ -107,6 +107,11 @@ final class GravelOfflineInstallerTest extends TestCase
         $this->assertSame('KES', $organization->currency);
         $this->assertSame('Africa/Nairobi', $organization->timezone);
 
+        $location = DB::connection('sqlite')->table('product_locations')->where('organization_id', $organization->id)->first();
+        $this->assertNotNull($location);
+        $this->assertSame('Main Stock', $location->name);
+        $this->assertNull($location->warehouse_id);
+
         $environment = (string) file_get_contents($this->envFile);
         $this->assertStringContainsString('SESSION_DRIVER="file"', $environment);
         $this->assertStringContainsString('CACHE_STORE="file"', $environment);
