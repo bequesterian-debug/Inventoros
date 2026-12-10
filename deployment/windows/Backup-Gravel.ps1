@@ -71,6 +71,6 @@ try {
     Write-Output $backupDirectory
 } finally {
     if ($wasRunning) {
-        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -NoBrowser
+        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
     }
 }
