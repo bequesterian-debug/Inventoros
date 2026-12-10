@@ -320,6 +320,10 @@ if (!function_exists('get_page_components')) {
      */
     function get_page_components(string $page, string $slot): array
     {
+        if (config('gravel.offline') && ! config('gravel.features.plugins', true)) {
+            return [];
+        }
+
         return app(\App\Domains\Platform\Services\PluginUIService::class)->getVisiblePageComponents(auth()->user(), $page, $slot);
     }
 }
