@@ -7,7 +7,7 @@ const page = usePage();
 <template>
     <div
         v-if="page.props.gravelOffline"
-        class="grid h-full w-full place-items-center"
+        class="grid place-items-center"
         role="img"
         aria-label="GRAVEL"
     >
