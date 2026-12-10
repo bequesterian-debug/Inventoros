@@ -29,6 +29,25 @@ if (-not (Test-Path -LiteralPath (Join-Path $AppRoot 'artisan')) -or
 
 & (Join-Path $PSScriptRoot 'Initialize-Gravel.ps1') -DataRoot $DataRoot
 
+# Laravel's public disk is stored with the rest of the user's data. A Windows
+# directory junction exposes it at /storage without requiring administrator
+# privileges or placing uploads inside the replaceable application folder.
+$publicStorageLink = Join-Path $AppRoot 'public\storage'
+$publicStorageTarget = Join-Path $DataRoot 'Storage\app\public'
+New-Item -ItemType Directory -Force -Path $publicStorageTarget | Out-Null
+if (Test-Path -LiteralPath $publicStorageLink) {
+    $storageItem = Get-Item -LiteralPath $publicStorageLink -Force
+    if (($storageItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+        throw "GRAVEL expected public\storage to be a managed junction, but found a real directory: $publicStorageLink"
+    }
+    $removeJunction = 'rmdir "{0}"' -f $publicStorageLink
+    & $env:ComSpec /c $removeJunction
+    if ($LASTEXITCODE -ne 0) { throw 'Could not safely refresh the GRAVEL public storage junction.' }
+}
+$createJunction = 'mklink /J "{0}" "{1}"' -f $publicStorageLink, $publicStorageTarget
+& $env:ComSpec /c $createJunction
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the GRAVEL public storage junction.' }
+
 $env:GRAVEL_DATA_PATH = $DataRoot
 $env:GRAVEL_OFFLINE = 'true'
 $env:APP_ENV = 'production'
