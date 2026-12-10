@@ -165,6 +165,16 @@ $app = Application::configure(basePath: dirname(__DIR__))
         });
     })->create();
 
+// GRAVEL keeps the mutable environment and storage outside the versioned
+// application directory. The launcher supplies an absolute, per-install data
+// path; ordinary Inventoros deployments leave it unset and use Laravel defaults.
+$gravelDataPath = getenv('GRAVEL_DATA_PATH');
+if (is_string($gravelDataPath) && $gravelDataPath !== '') {
+    $gravelDataPath = rtrim($gravelDataPath, DIRECTORY_SEPARATOR);
+    $app->useEnvironmentPath($gravelDataPath);
+    $app->useStoragePath($gravelDataPath.DIRECTORY_SEPARATOR.'Storage');
+}
+
 // Split (cPanel) installs keep the web root outside the app directory. The
 // web front controller says where it is; CLI commands learn it from
 // APP_PUBLIC_PATH (config app.public_path, so it also works with a cached
