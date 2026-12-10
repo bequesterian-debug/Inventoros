@@ -63,7 +63,7 @@ Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.
 
 // Plugins - Permission based. Plugins are installation-wide, so every change
 // also needs the plugin administrator organization (see PluginAdministration).
-Route::prefix('plugins')->name('plugins.')->middleware('permission:view_plugins')->group(function () {
+Route::prefix('plugins')->name('plugins.')->middleware(['permission:view_plugins', 'gravel.feature:plugins'])->group(function () {
     Route::get('/', [PluginController::class, 'index'])->name('index');
 
     // Marketplace: browse inventoros.com and install signed plugins in one click.
