@@ -59,9 +59,13 @@ $stageDatabase = Join-Path (Split-Path -Parent $databasePath) "gravel.restore.$t
 $stageEnv = Join-Path $DataRoot '.env.restore'
 $stageStorage = Join-Path $DataRoot 'Storage.restore'
 $oldDatabase = "$databasePath.pre-restore-$timestamp"
+$oldWal = "$databasePath-wal.pre-restore-$timestamp"
+$oldShm = "$databasePath-shm.pre-restore-$timestamp"
 $oldEnv = "$envFile.pre-restore-$timestamp"
 $oldStorage = "$storagePath.pre-restore-$timestamp"
 $dbSwapped = $false
+$walSwapped = $false
+$shmSwapped = $false
 $envSwapped = $false
 $storageSwapped = $false
 
@@ -79,6 +83,14 @@ try {
     if (Test-Path -LiteralPath $stageStorage) { Remove-Item -LiteralPath $stageStorage -Recurse -Force }
     Copy-Item -LiteralPath $backupStorage -Destination $stageStorage -Recurse -Force
 
+    if (Test-Path -LiteralPath "$databasePath-wal") {
+        Move-Item -LiteralPath "$databasePath-wal" -Destination $oldWal
+        $walSwapped = $true
+    }
+    if (Test-Path -LiteralPath "$databasePath-shm") {
+        Move-Item -LiteralPath "$databasePath-shm" -Destination $oldShm
+        $shmSwapped = $true
+    }
     if (Test-Path -LiteralPath $databasePath) { Move-Item -LiteralPath $databasePath -Destination $oldDatabase }
     Move-Item -LiteralPath $stageDatabase -Destination $databasePath
     $dbSwapped = $true
@@ -100,6 +112,10 @@ try {
     if (Test-Path -LiteralPath $oldEnv) { Move-Item -LiteralPath $oldEnv -Destination $envFile }
     if ($dbSwapped -and (Test-Path -LiteralPath $databasePath)) { Remove-Item -LiteralPath $databasePath -Force }
     if (Test-Path -LiteralPath $oldDatabase) { Move-Item -LiteralPath $oldDatabase -Destination $databasePath }
+    if ($walSwapped -and (Test-Path -LiteralPath "$databasePath-wal")) { Remove-Item -LiteralPath "$databasePath-wal" -Force }
+    if (Test-Path -LiteralPath $oldWal) { Move-Item -LiteralPath $oldWal -Destination "$databasePath-wal" }
+    if ($shmSwapped -and (Test-Path -LiteralPath "$databasePath-shm")) { Remove-Item -LiteralPath "$databasePath-shm" -Force }
+    if (Test-Path -LiteralPath $oldShm) { Move-Item -LiteralPath $oldShm -Destination "$databasePath-shm" }
     throw
 } finally {
     Remove-Item -LiteralPath $stageDatabase -Force -ErrorAction SilentlyContinue
