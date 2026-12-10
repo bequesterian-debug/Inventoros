@@ -152,12 +152,11 @@ class InstallerController extends Controller
             return redirect()->route('install.index');
         }
 
-        // Adding PostgreSQL support alongside MySQL (issue #50). The welcome
-        // page advertises both, the docker-compose ships a `postgres` profile,
-        // but the wizard previously hardcoded MySQL everywhere.
-        $driver = env('DB_CONNECTION', 'mysql');
-        if (!in_array($driver, ['mysql', 'pgsql'], true)) {
-            $driver = 'mysql';
+        // Keep SQLite as the default for local/offline installations while
+        // retaining the existing MySQL and PostgreSQL setup paths.
+        $driver = env('DB_CONNECTION', 'sqlite');
+        if (! in_array($driver, ['sqlite', 'mysql', 'pgsql'], true)) {
+            $driver = 'sqlite';
         }
 
         return Inertia::render('Install/Database', [
@@ -165,7 +164,7 @@ class InstallerController extends Controller
                 'driver' => $driver,
                 'host' => env('DB_HOST', 'localhost'),
                 'port' => env('DB_PORT', $driver === 'pgsql' ? '5432' : '3306'),
-                'database' => env('DB_DATABASE', ''),
+                'database' => env('DB_DATABASE', database_path('database.sqlite')),
                 'username' => env('DB_USERNAME', ''),
             ],
         ]);
@@ -192,11 +191,9 @@ class InstallerController extends Controller
         try {
             $dsn = $this->buildDsn($request->driver, $request->host, (int) $request->port, $request->database);
 
-            $connection = @new \PDO(
-                $dsn,
-                $request->username,
-                $request->password
-            );
+            $connection = $request->driver === 'sqlite'
+                ? @new \PDO($dsn)
+                : @new \PDO($dsn, $request->username, $request->password);
 
             return $this->answer(true, 'install.server.connectionSuccessful', 'Database connection successful!');
         } catch (\Exception $e) {
@@ -223,11 +220,25 @@ class InstallerController extends Controller
         $dsnSafe = 'regex:/\A[^;=\s\x00]+\z/u';
 
         return [
-            'driver' => 'required|string|in:mysql,pgsql',
-            'host' => ['required', 'string', 'max:255', $dsnSafe],
-            'port' => 'required|integer|between:1,65535',
-            'database' => ['required', 'string', 'max:255', $dsnSafe],
-            'username' => 'required|string|max:255',
+            'driver' => 'required|string|in:sqlite,mysql,pgsql',
+            'host' => ['required_if:driver,mysql,pgsql', 'nullable', 'string', 'max:255', $dsnSafe],
+            'port' => 'required_if:driver,mysql,pgsql|nullable|integer|between:1,65535',
+            'database' => [
+                'required',
+                'string',
+                'max:4096',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    // A file-backed SQLite database is required: :memory: would
+                    // disappear between requests and make an installation unusable.
+                    if (is_string($value) && trim($value) === ':memory:') {
+                        $fail('The SQLite database must be a persistent file path.');
+                    }
+                    if (is_string($value) && str_contains($value, "\0")) {
+                        $fail('The database path contains an invalid null byte.');
+                    }
+                },
+            ],
+            'username' => 'required_if:driver,mysql,pgsql|nullable|string|max:255',
             'password' => 'nullable|string',
         ];
     }
@@ -260,6 +271,7 @@ class InstallerController extends Controller
     protected function buildDsn(string $driver, string $host, int $port, string $database): string
     {
         return match ($driver) {
+            'sqlite' => 'sqlite:'.$database,
             'pgsql' => "pgsql:host={$host};port={$port};dbname={$database}",
             default => "mysql:host={$host};port={$port};dbname={$database}",
         };
@@ -308,11 +320,11 @@ class InstallerController extends Controller
             // DB_CONNECTION inside updateEnvFile() (issue #50).
             $env = [
                 'DB_CONNECTION' => $request->driver,
-                'DB_HOST' => $request->host,
-                'DB_PORT' => $request->port,
+                'DB_HOST' => $request->driver === 'sqlite' ? '' : $request->host,
+                'DB_PORT' => $request->driver === 'sqlite' ? '' : $request->port,
                 'DB_DATABASE' => $request->database,
-                'DB_USERNAME' => $request->username,
-                'DB_PASSWORD' => $request->password ?? '',
+                'DB_USERNAME' => $request->driver === 'sqlite' ? '' : $request->username,
+                'DB_PASSWORD' => $request->driver === 'sqlite' ? '' : ($request->password ?? ''),
                 // Secure cookies only over https: a browser never sends a
                 // Secure cookie back over plain http, which would lose the
                 // session on every request (419 on every form).
@@ -406,13 +418,21 @@ class InstallerController extends Controller
      */
     protected function connectionSettings(string $driver, array $input): array
     {
-        return array_merge((array) config("database.connections.{$driver}", []), [
+        $settings = array_merge((array) config("database.connections.{$driver}", []), [
             'driver' => $driver,
-            // A DB_URL would take precedence over everything below.
+            // A DB_URL would take precedence over the submitted settings.
             'url' => null,
+            'database' => (string) $input['database'],
+        ]);
+
+        if ($driver === 'sqlite') {
+            // SQLite is a single local file; it has no host, port or credentials.
+            return array_merge($settings, ['foreign_key_constraints' => true]);
+        }
+
+        return array_merge($settings, [
             'host' => (string) $input['host'],
             'port' => (string) $input['port'],
-            'database' => (string) $input['database'],
             'username' => (string) $input['username'],
             'password' => (string) ($input['password'] ?? ''),
         ]);
