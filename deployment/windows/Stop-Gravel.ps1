@@ -16,7 +16,8 @@ if (-not [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$
 
 $process = Get-CimInstance Win32_Process -Filter "ProcessId = $serverPid" -ErrorAction SilentlyContinue
 if ($process -and $process.CommandLine -match 'artisan\s+serve' -and $process.CommandLine -match '127\.0\.0\.1') {
-    Stop-Process -Id $serverPid -Force
+    & taskkill.exe /PID $serverPid /T /F | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Windows could not stop the GRAVEL server process tree.' }
     Write-Host 'GRAVEL local server stopped.'
 } elseif ($process) {
     throw 'The saved PID does not identify the GRAVEL loopback server. It was not stopped.'
