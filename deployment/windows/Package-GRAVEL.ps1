@@ -167,6 +167,7 @@ extension=bcmath
         }
     }
 
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $fileName = 'GRAVEL-Windows-{0}-{1}.zip' -f $version, (Get-Date -Format 'yyyyMMdd_HHmmss')
     $archivePath = Join-Path $OutputDirectory $fileName
