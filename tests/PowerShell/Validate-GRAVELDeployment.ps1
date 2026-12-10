@@ -53,7 +53,7 @@ foreach ($requiredMarker in @('backup-manifest.json', 'PRAGMA integrity_check', 
 }
 
 $packageScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Package-GRAVEL.ps1'))
-foreach ($requiredMarker in @('GRAVEL-PACKAGE.json', 'pdo_sqlite', 'public\build\manifest.json', 'SHA256', 'extension_dir = "ext"', '-d "extension_dir=$extensionDirectory"')) {
+foreach ($requiredMarker in @('GRAVEL-PACKAGE.json', 'pdo_sqlite', 'public\build\manifest.json', 'SHA256', 'extension_dir = "ext"', '-d "extension_dir=$extensionDirectory"', "'.env*'", '$EnvExampleSource', "'.env.example'")) {
     if ($packageScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The GRAVEL package builder is missing a required check: $requiredMarker"
     }
