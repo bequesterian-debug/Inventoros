@@ -20,13 +20,14 @@ GRAVEL/
     Start-Gravel.ps1
     Stop-Gravel.ps1
     Backup-Gravel.ps1
+    Restore-Gravel.ps1
 ```
 
 The package must include a PHP 8.4+ CLI runtime with PDO SQLite, OpenSSL, Mbstring, Fileinfo, Tokenizer, XML, Ctype, JSON and the extensions required by the locked Composer dependencies. Frontend assets and Composer production dependencies must be built before distribution; the customer should not need Composer, Node.js, PHP or an external database server installed separately.
 
 ## Installation from removable media
 
-Extract the complete package to a folder on the USB drive and double-click `deployment\\windows\\Install-Gravel.cmd`. It installs the application under `%LOCALAPPDATA%\\Programs\\GRAVEL`, creates Start Menu and Desktop shortcuts, and keeps business data separately under `%LOCALAPPDATA%\\GRAVEL`. A software update stops the local server and requires a verified data backup before replacing the application files.
+Extract the complete package to a folder on the USB drive and double-click `deployment\\windows\\Install-Gravel.cmd`. It installs the application under `%LOCALAPPDATA%\\Programs\\GRAVEL`, creates Start Menu and Desktop shortcuts, and keeps business data separately under `%LOCALAPPDATA%\\GRAVEL`. A software update stops the local server and requires a verified data backup before replacing the application files. The Start Menu also includes a restore shortcut that validates a selected backup before replacing data and preserves a pre-restore safety copy.
 
 ## Development use
 
