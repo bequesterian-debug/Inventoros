@@ -12,6 +12,7 @@ The release builder must produce a complete application directory with:
 - public/build/manifest.json and all compiled Vite assets
 - database/migrations/ and the application source
 - runtime/php/php.exe, runtime/php/php.ini, and the PHP ext/ directory
+- deployment/windows/Package-GRAVEL.ps1 — creates a distributable ZIP containing the application, production dependencies, built assets and a bundled PHP runtime.
 - deployment/windows/Install-GRAVEL.ps1
 - deployment/windows/Start-GRAVEL.ps1
 - deployment/windows/Stop-GRAVEL.ps1
@@ -24,6 +25,33 @@ intl, bcmath, and tokenizer.
 The customer's computer must not need PHP, Composer, Node.js, npm, a database
 server, or an internet connection. All dependencies and compiled assets are
 expected to be on the installation media.
+
+## Build a Windows package
+
+Build the production dependencies and frontend assets first:
+
+```powershell
+composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+npm ci
+npm run build
+```
+
+Then run the package builder with the directory containing a PHP 8.4.1+
+Windows runtime:
+
+```powershell
+.\deployment\windows\Package-GRAVEL.ps1 -PhpRuntimeDirectory "C:\path\to\php" -OutputDirectory "E:\GRAVEL-Packages"
+```
+
+The builder stages the production application, bundles the PHP runtime with
+the required extensions, writes a package manifest, checks the runtime and
+creates a ZIP plus SHA-256 checksum. It excludes developer tests, local
+storage, databases, secrets and internal planning documents. The installer
+rejects packages without a valid GRAVEL local-profile manifest.
+
+The GitHub Windows package workflow also publishes the ZIP as a build
+artifact. That artifact is for testing until clean Windows 10/11 installation
+and restore qualification is complete.
 
 ## Install on a client computer
 
