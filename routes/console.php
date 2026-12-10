@@ -40,7 +40,8 @@ Schedule::command('inventory:run-cycle-counts')->hourly()->withoutOverlapping();
 // Scheduled saved-report emails. Schedules are set to the minute in the
 // organization's time zone; each run sends whatever has come due since the
 // last one and claims it, so overlapping runs never double-send.
-Schedule::command('reports:send-scheduled')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('reports:send-scheduled')->everyFifteenMinutes()->withoutOverlapping()
+    ->when(fn (): bool => ! (bool) config('gravel.local_mode'));
 
 // Stock reservations past their expiry stopped counting when they expired;
 // release them so their owners hear about it (stock_reservation_released).
@@ -52,12 +53,14 @@ Schedule::command('inventory:reconcile-backorders')->everyFifteenMinutes()->with
 
 // Carrier tracking poll for in-transit shipments (backstop for the EasyPost
 // webhook). Rate-limited per organization inside the command.
-Schedule::command('shipping:track')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('shipping:track')->everyThirtyMinutes()->withoutOverlapping()
+    ->when(fn (): bool => ! (bool) config('gravel.local_mode'));
 
 // Exchange rates for purchase orders in a supplier's currency. Hourly, so
 // each organization's chosen frequency (and back-off after a failure) is
 // honoured to within the hour; identical requests are made once per run.
-Schedule::command('exchange-rates:sync')->hourly()->withoutOverlapping();
+Schedule::command('exchange-rates:sync')->hourly()->withoutOverlapping()
+    ->when(fn (): bool => ! (bool) config('gravel.local_mode'));
 
 // Retention pruning — see PruneActivityLogsCommand and
 // PruneWebhookDeliveriesCommand for the rationale (PII, table-size
@@ -78,4 +81,5 @@ Schedule::command('update:clean-temp --older-than=24')->dailyAt('04:00');
 
 // Paid plugin licences: refresh each connected organization's signed
 // entitlements from the marketplace once a day.
-Schedule::command('marketplace:refresh-entitlements')->dailyAt('04:15')->withoutOverlapping();
+Schedule::command('marketplace:refresh-entitlements')->dailyAt('04:15')->withoutOverlapping()
+    ->when(fn (): bool => ! (bool) config('gravel.local_mode'));
