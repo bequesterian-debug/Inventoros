@@ -175,7 +175,7 @@ Route::get('/activity-log/export', [ActivityLogController::class, 'export'])
     ->name('activity-log.export');
 
 // System Update - Admin only
-Route::prefix('admin/update')->name('admin.update.')->middleware(['permission:manage_organization', EnsureUpdateAdministrator::class])->group(function () {
+Route::prefix('admin/update')->name('admin.update.')->middleware(['permission:manage_organization', EnsureUpdateAdministrator::class, 'gravel.feature:online_updates'])->group(function () {
     Route::get('/', [UpdateController::class, 'index'])->name('index');
     Route::get('/check', [UpdateController::class, 'check'])->name('check');
     Route::post('/perform', [UpdateController::class, 'update'])->name('perform');
