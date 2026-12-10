@@ -11,11 +11,17 @@ $PhpSource = Join-Path $PackageRoot 'runtime\php\php.exe'
 $VendorSource = Join-Path $PackageRoot 'vendor\autoload.php'
 $ManifestSource = Join-Path $PackageRoot 'public\build\manifest.json'
 $EnvExample = Join-Path $PackageRoot '.env.example'
+$PackageManifestPath = Join-Path $PackageRoot 'GRAVEL-PACKAGE.json'
 
-foreach ($required in @($PhpSource, $VendorSource, $ManifestSource, $EnvExample)) {
+foreach ($required in @($PhpSource, $VendorSource, $ManifestSource, $EnvExample, $PackageManifestPath)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "GRAVEL package is incomplete. Required file is missing: $required"
     }
+}
+
+$PackageManifest = Get-Content -LiteralPath $PackageManifestPath -Raw | ConvertFrom-Json
+if ($PackageManifest.product -ne 'GRAVEL' -or $PackageManifest.profile -ne 'local-single-location') {
+    throw 'The selected package is not a supported GRAVEL local single-location build.'
 }
 
 $ApplicationPath = Join-Path $InstallRoot 'ClientApplication'
