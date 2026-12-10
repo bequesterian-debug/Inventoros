@@ -110,6 +110,8 @@ if ($installedMarker) {
     $env:CACHE_STORE = 'file'
     $env:QUEUE_CONNECTION = 'sync'
     $env:MAIL_MAILER = 'log'
+    $env:SENTRY_LARAVEL_DSN = ''
+    $env:SENTRY_DSN = ''
     $env:FILESYSTEM_DISK = 'local'
 
     $phpPath = Join-Path $InstallRoot 'runtime\php\php.exe'
