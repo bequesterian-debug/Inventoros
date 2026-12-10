@@ -27,7 +27,7 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         }
     }
 
-    public function test_online_update_check_is_blocked_but_offline_commands_remain_available(): void
+    public function test_standard_updater_is_blocked_offline(): void
     {
         config(['gravel.offline' => true]);
 
