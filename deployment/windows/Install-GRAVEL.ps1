@@ -66,6 +66,8 @@ if ($freshConfiguration) {
     Set-DotEnvValue 'APP_DEBUG' 'false' -Unquoted
     Set-DotEnvValue 'APP_URL' 'http://127.0.0.1:8765'
     Set-DotEnvValue 'APP_TIMEZONE' 'Africa/Nairobi'
+    Set-DotEnvValue 'GRAVEL_LOCAL_MODE' 'true' -Unquoted
+    Set-DotEnvValue 'GRAVEL_SINGLE_LOCATION' 'true' -Unquoted
     Set-DotEnvValue 'DB_CONNECTION' 'sqlite'
     Set-DotEnvValue 'DB_DATABASE' $databaseForEnv
     Set-DotEnvValue 'DB_FOREIGN_KEYS' 'true' -Unquoted
