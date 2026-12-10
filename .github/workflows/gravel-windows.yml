@@ -129,10 +129,10 @@ jobs:
 
           $installRoot = Join-Path $env:RUNNER_TEMP 'gravel-installed-app'
           $dataRoot = Join-Path $env:RUNNER_TEMP 'gravel-package-smoke-data'
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\windows\\Install-Gravel.ps1') -InstallRoot $installRoot -DataRoot $dataRoot -NoShortcuts
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\windows\Install-Gravel.ps1') -InstallRoot $installRoot -DataRoot $dataRoot -NoShortcuts
           if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL Windows installer failed.' }
 
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installRoot 'deployment\windows\\Initialize-Gravel.ps1') -DataRoot $dataRoot
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installRoot 'deployment\windows\Initialize-Gravel.ps1') -DataRoot $dataRoot
           if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL data profile could not be initialized.' }
           $env:GRAVEL_DATA_PATH = $dataRoot
           $env:GRAVEL_OFFLINE = 'true'
@@ -148,12 +148,12 @@ jobs:
           $env:QUEUE_CONNECTION = 'sync'
           $env:MAIL_MAILER = 'log'
           $env:FILESYSTEM_DISK = 'local'
-          $packagedPhp = Join-Path $installRoot 'runtime\php\\php.exe'
+          $packagedPhp = Join-Path $installRoot 'runtime\php\php.exe'
           & $packagedPhp (Join-Path $installRoot 'artisan') route:list --path=install
           if ($LASTEXITCODE -ne 0) { throw 'Installed GRAVEL failed its offline bootstrap smoke test.' }
 
-          $startScript = Join-Path $installRoot 'deployment\windows\\Start-Gravel.ps1'
-          $stopScript = Join-Path $installRoot 'deployment\windows\\Stop-Gravel.ps1'
+          $startScript = Join-Path $installRoot 'deployment\windows\Start-Gravel.ps1'
+          $stopScript = Join-Path $installRoot 'deployment\windows\Stop-Gravel.ps1'
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript -AppRoot $installRoot -DataRoot $dataRoot -Port 43128 -NoBrowser
           if ($LASTEXITCODE -ne 0) { throw 'The installed GRAVEL local server did not start.' }
           try {
