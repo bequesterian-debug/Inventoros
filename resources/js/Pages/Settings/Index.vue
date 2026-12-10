@@ -41,6 +41,7 @@ const allSections = computed(() => ([
         title: t('storage.title'),
         description: t('storage.description'),
         storageOnly: true,
+        feature: 'storage',
     },
     {
         href: route('settings.account.index'),
@@ -83,6 +84,7 @@ const allSections = computed(() => ([
         title: t('settings.email.title'),
         description: t('settings.hub.emailDescription'),
         perm: 'manage_organization',
+        feature: 'email',
     },
     {
         href: route('settings.shipping.index'),
@@ -90,6 +92,7 @@ const allSections = computed(() => ([
         title: t('shipping.settings.title'),
         description: t('shipping.settings.description'),
         perm: 'manage_organization',
+        feature: 'shipping',
     },
     {
         href: route('settings.exchange-rates.index'),
@@ -104,6 +107,7 @@ const allSections = computed(() => ([
         title: t('settings.webhooks.title'),
         description: t('settings.hub.webhooksDescription'),
         perm: 'manage_organization',
+        feature: 'webhooks',
     },
     {
         href: route('admin.update.index'),
@@ -116,7 +120,7 @@ const allSections = computed(() => ([
 ]));
 
 const settingsSections = computed(() =>
-    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || (!page.props.gravelOffline && page.props.auth?.canManageUpdates)) && (!s.storageOnly || page.props.auth?.canManageStorage))
+    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || (!page.props.gravelOffline && page.props.auth?.canManageUpdates)) && (!s.storageOnly || page.props.auth?.canManageStorage) && (!s.feature || !page.props.gravelOffline || page.props.gravelFeatures?.[s.feature] !== false))
 );
 
 const settingsGroups = computed(() => [
