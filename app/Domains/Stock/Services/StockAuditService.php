@@ -48,6 +48,17 @@ final class StockAuditService
      */
     public function create(int $organizationId, User $actor, array $data): StockAudit
     {
+        if (config('gravel.single_location')) {
+            $defaultLocation = $this->defaultSingleLocation($organizationId);
+            if (! empty($data['warehouse_location_id']) && (int) $data['warehouse_location_id'] !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'warehouse_location_id' => __('Stock audits in this installation use the default stock location.'),
+                ]);
+            }
+            $data['warehouse_location_id'] = (int) $defaultLocation->id;
+            $data['warehouse_id'] = (int) $defaultLocation->warehouse_id;
+        }
+
         // Verify location belongs to organization if provided
         if (! empty($data['warehouse_location_id'])) {
             ProductLocation::where('id', $data['warehouse_location_id'])
@@ -109,6 +120,16 @@ final class StockAuditService
      */
     public function updateDraft(StockAudit $audit, User $actor, array $data): void
     {
+        if (config('gravel.single_location')) {
+            $defaultLocation = $this->defaultSingleLocation((int) $actor->organization_id);
+            if (isset($data['warehouse_location_id']) && (int) $data['warehouse_location_id'] !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'warehouse_location_id' => __('Stock audits in this installation use the default stock location.'),
+                ]);
+            }
+            $data['warehouse_location_id'] = (int) $defaultLocation->id;
+        }
+
         DB::transaction(function () use ($audit, $actor, $data): void {
             $locked = StockAudit::whereKey($audit->id)->where('organization_id', $actor->organization_id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'draft') {
@@ -139,6 +160,16 @@ final class StockAuditService
      */
     public function moveDraft(StockAudit $audit, ?int $locationId): void
     {
+        if (config('gravel.single_location')) {
+            $defaultLocation = $this->defaultSingleLocation((int) $audit->organization_id);
+            if ($locationId !== null && $locationId !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'warehouse_location_id' => __('Stock audits in this installation use the default stock location.'),
+                ]);
+            }
+            $locationId = (int) $defaultLocation->id;
+        }
+
         if ($audit->status !== 'draft') {
             throw new InvalidStateException('Only draft audits can be edited.', 'invalid_status');
         }
@@ -463,6 +494,14 @@ final class StockAuditService
      * Whether the organization holds stock adjustments for approval, which
      * makes variance review mandatory on its stock audits.
      */
+    private function defaultSingleLocation(int $organizationId): ProductLocation
+    {
+        return ProductLocation::forOrganization($organizationId)
+            ->active()
+            ->where('code', 'MAIN')
+            ->firstOrFail();
+    }
+
     public static function organizationRequiresReview(int $organizationId): bool
     {
         return ApprovalSettings::forOrganization($organizationId)->stockAdjustmentsEnabled;
