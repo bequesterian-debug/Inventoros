@@ -58,6 +58,8 @@ $env:SESSION_DRIVER = 'file'
 $env:CACHE_STORE = 'file'
 $env:QUEUE_CONNECTION = 'sync'
 $env:MAIL_MAILER = 'log'
+$env:SENTRY_LARAVEL_DSN = ''
+$env:SENTRY_DSN = ''
 $env:FILESYSTEM_DISK = 'local'
 
 $pidFile = Join-Path $DataRoot 'server.pid'
