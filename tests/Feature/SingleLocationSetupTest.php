@@ -91,6 +91,7 @@ class SingleLocationSetupTest extends TestCase
         $this->get('/warehouses')->assertNotFound();
         $this->get('/locations')->assertNotFound();
         $this->get('/stock-transfers')->assertNotFound();
+        $this->get('/variant-replenishment')->assertNotFound();
     }
 
     public function test_local_install_creates_one_default_stock_location_and_is_idempotent(): void
