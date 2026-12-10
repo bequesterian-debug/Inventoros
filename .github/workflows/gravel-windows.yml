@@ -11,6 +11,7 @@ on:
       - 'bootstrap/app.php'
       - 'config/app.php'
       - 'config/currencies.php'
+      - 'config/exchange_rates.php'
       - 'config/gravel.php'
       - 'deployment/windows/**'
       - 'resources/js/Pages/Install/Database.vue'
