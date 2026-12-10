@@ -561,9 +561,11 @@ class InstallerController extends Controller
             // to whoever hit it. APP_URL and SESSION_SECURE_COOKIE (set on
             // the database step) are left as they are.
             $this->updateEnvFile([
-                'SESSION_DRIVER' => 'database',
-                'CACHE_STORE' => 'database',
-                'QUEUE_CONNECTION' => 'database',
+                // A single-computer GRAVEL install must remain self-contained:
+                // file sessions/cache and sync jobs need no worker or service.
+                'SESSION_DRIVER' => config('gravel.local_mode') ? 'file' : 'database',
+                'CACHE_STORE' => config('gravel.local_mode') ? 'file' : 'database',
+                'QUEUE_CONNECTION' => config('gravel.local_mode') ? 'sync' : 'database',
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'INVENTOROS_INSTALLED' => 'true',
