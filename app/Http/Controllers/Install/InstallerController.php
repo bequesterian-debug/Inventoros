@@ -577,6 +577,7 @@ class InstallerController extends Controller
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'INVENTOROS_INSTALLED' => 'true',
+                'INVENTOROS_SETUP_TOKEN' => '',
             ]);
 
             DB::commit();
