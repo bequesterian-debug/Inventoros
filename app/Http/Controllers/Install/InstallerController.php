@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Install;
 
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
+use App\Domains\Stock\Services\SingleLocationSetupService;
 use App\Domains\Platform\Models\SystemSetting;
 use App\Http\Controllers\Controller;
 use App\Support\AppVersion;
@@ -526,11 +527,14 @@ class InstallerController extends Controller
             // Create organization
             $organization = Organization::create([
                 'name' => $validated['organization_name'],
+                'currency' => config('currencies.default', 'KES'),
+                'timezone' => config('app.timezone', 'Africa/Nairobi'),
+                'country' => 'KE',
                 'is_active' => true,
             ]);
 
             // Create admin user
-            User::create([
+            $admin = User::create([
                 'name' => $validated['admin_name'],
                 'email' => $validated['admin_email'],
                 'password' => Hash::make($validated['admin_password']),
@@ -538,6 +542,13 @@ class InstallerController extends Controller
                 'role' => 'admin',
                 'email_verified_at' => now(),
             ]);
+
+            // GRAVEL's offline customer profile keeps one internal stock
+            // location so receiving and stock ledgers work without exposing
+            // warehouse administration to the customer.
+            if (config('gravel.single_location')) {
+                app(SingleLocationSetupService::class)->ensure($admin);
+            }
 
             // Mark installation as complete
             SystemSetting::set('installed', true, 'boolean', 'Installation completed');
