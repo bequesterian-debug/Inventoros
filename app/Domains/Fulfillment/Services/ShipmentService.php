@@ -608,6 +608,10 @@ final class ShipmentService
      */
     private function storeLabel(Shipment $shipment): bool
     {
+        if (config('gravel.offline')) {
+            return false;
+        }
+
         if ($shipment->label_url === null) {
             return false;
         }
