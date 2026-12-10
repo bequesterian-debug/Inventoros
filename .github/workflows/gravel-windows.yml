@@ -127,27 +127,43 @@ jobs:
           & $packagedPhp -r "if (PHP_VERSION_ID < 80401 || !extension_loaded('pdo_sqlite') || !class_exists('SQLite3')) exit(1);"
           if ($LASTEXITCODE -ne 0) { throw 'Packaged PHP is missing PHP 8.4.1+, PDO SQLite, or SQLite3.' }
 
+          $installRoot = Join-Path $env:RUNNER_TEMP 'gravel-installed-app'
           $dataRoot = Join-Path $env:RUNNER_TEMP 'gravel-package-smoke-data'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\\windows\\Install-Gravel.ps1') -InstallRoot $installRoot -DataRoot $dataRoot -NoShortcuts
+          if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL Windows installer failed.' }
+
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installRoot 'deployment\\windows\\Initialize-Gravel.ps1') -DataRoot $dataRoot
+          if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL data profile could not be initialized.' }
           $env:GRAVEL_DATA_PATH = $dataRoot
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\windows\Initialize-Gravel.ps1') -DataRoot $dataRoot
           $env:GRAVEL_OFFLINE = 'true'
+          $env:APP_ENV = 'production'
+          $env:APP_DEBUG = 'false'
+          $env:APP_NAME = 'GRAVEL'
+          $env:APP_TIMEZONE = 'Africa/Nairobi'
+          $env:DEFAULT_CURRENCY = 'KES'
           $env:DB_CONNECTION = 'sqlite'
           $env:DB_DATABASE = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
-          & $packagedPhp (Join-Path $stage 'artisan') route:list --path=install
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged GRAVEL failed its offline bootstrap smoke test.' }
+          $env:SESSION_DRIVER = 'file'
+          $env:CACHE_STORE = 'file'
+          $env:QUEUE_CONNECTION = 'sync'
+          $env:MAIL_MAILER = 'log'
+          $env:FILESYSTEM_DISK = 'local'
+          $packagedPhp = Join-Path $installRoot 'runtime\\php\\php.exe'
+          & $packagedPhp (Join-Path $installRoot 'artisan') route:list --path=install
+          if ($LASTEXITCODE -ne 0) { throw 'Installed GRAVEL failed its offline bootstrap smoke test.' }
 
-          $startScript = Join-Path $stage 'deployment\windows\Start-Gravel.ps1'
-          $stopScript = Join-Path $stage 'deployment\windows\Stop-Gravel.ps1'
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript -AppRoot $stage -DataRoot $dataRoot -Port 43128 -NoBrowser
-          if ($LASTEXITCODE -ne 0) { throw 'The packaged local server did not start.' }
+          $startScript = Join-Path $installRoot 'deployment\\windows\\Start-Gravel.ps1'
+          $stopScript = Join-Path $installRoot 'deployment\\windows\\Stop-Gravel.ps1'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript -AppRoot $installRoot -DataRoot $dataRoot -Port 43128 -NoBrowser
+          if ($LASTEXITCODE -ne 0) { throw 'The installed GRAVEL local server did not start.' }
           try {
             Invoke-WebRequest -Uri 'http://127.0.0.1:43128/up' -UseBasicParsing -TimeoutSec 10 | Out-Null
           } finally {
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $dataRoot
-            if ($LASTEXITCODE -ne 0) { throw 'The packaged local server did not stop cleanly.' }
+            if ($LASTEXITCODE -ne 0) { throw 'The installed GRAVEL local server did not stop cleanly.' }
           }
 
-          $publicLink = Join-Path $stage 'public\storage'
+          $publicLink = Join-Path $installRoot 'public\\storage'
           if (Test-Path -LiteralPath $publicLink) {
             & $env:ComSpec /c ('rmdir "{0}"' -f $publicLink)
             if ($LASTEXITCODE -ne 0) { throw 'Could not remove the test storage junction before packaging.' }
