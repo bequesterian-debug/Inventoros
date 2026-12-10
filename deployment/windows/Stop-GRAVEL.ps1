@@ -15,13 +15,13 @@ if (-not (Test-Path -LiteralPath $PidPath -PathType Leaf)) {
     exit 0
 }
 
-$processId = 0
-if (-not [int]::TryParse((Get-Content -LiteralPath $PidPath -Raw).Trim(), [ref]$processId)) {
+$serverProcessId = 0
+if (-not [int]::TryParse((Get-Content -LiteralPath $PidPath -Raw).Trim(), [ref]$serverProcessId)) {
     Remove-Item -LiteralPath $PidPath -Force
     throw 'The GRAVEL process marker is invalid; it was removed without stopping any process.'
 }
 
-$process = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
+$process = Get-CimInstance Win32_Process -Filter "ProcessId = $serverProcessId" -ErrorAction SilentlyContinue
 if ($null -eq $process) {
     Remove-Item -LiteralPath $PidPath -Force
     Write-Host 'The previous GRAVEL server has already stopped.'
@@ -34,7 +34,7 @@ if ($actualExecutable -ne $PhpPath -or $commandLine -notmatch 'artisan\s+serve')
     throw 'The saved process ID no longer belongs to the GRAVEL server. No process was stopped.'
 }
 
-& taskkill.exe /PID $processId /T /F | Out-Null
+& taskkill.exe /PID $serverProcessId /T /F | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw 'Windows could not stop the GRAVEL server process tree.'
 }
