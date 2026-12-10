@@ -1,0 +1,67 @@
+# GRAVEL Windows deployment package
+
+These scripts establish the first local-installation contract. They do not yet
+constitute a finished installer executable or a signed release.
+
+## Required package layout
+
+The release builder must produce a complete application directory with:
+
+- artisan, .env.example, composer.json, composer.lock
+- vendor/ installed with production dependencies (composer install --no-dev)
+- public/build/manifest.json and all compiled Vite assets
+- database/migrations/ and the application source
+- runtime/php/php.exe, runtime/php/php.ini, and the PHP ext/ directory
+- deployment/windows/Install-GRAVEL.ps1
+- deployment/windows/Start-GRAVEL.ps1
+- deployment/windows/Stop-GRAVEL.ps1
+
+The bundled PHP runtime must be PHP 8.4.1 or newer and include at least:
+openssl, pdo_sqlite, sqlite3, mbstring, fileinfo, curl, dom, xml, gd, zip,
+intl, bcmath, and tokenizer.
+
+The customer's computer must not need PHP, Composer, Node.js, npm, a database
+server, or an internet connection. All dependencies and compiled assets are
+expected to be on the installation media.
+
+## Install on a client computer
+
+1. Copy the complete release folder to a USB drive.
+2. Open PowerShell in deployment/windows.
+3. Run .\Install-GRAVEL.ps1.
+4. Keep the one-time setup token shown by the script private.
+5. Run .\Start-GRAVEL.ps1.
+6. Complete the browser wizard at http://127.0.0.1:8765/install and create
+   the business administrator.
+
+The scripts install the application under %LOCALAPPDATA%\GRAVEL:
+
+- ClientApplication/ — application files and bundled PHP runtime.
+- Data/gravel.sqlite — the client's SQLite database.
+
+The installer generates an application key per installation, configures KES
+and Africa/Nairobi defaults, and creates a one-time installer token. It does
+not run migrations itself; the existing web installer owns schema creation
+and first-administrator setup.
+
+## Start and stop
+
+- Start-GRAVEL.ps1 starts Laravel's local PHP server on 127.0.0.1:8765
+  and opens the browser.
+- Stop-GRAVEL.ps1 stops only the PHP process whose executable and command
+  line match this GRAVEL installation.
+- Logs are written under ClientApplication/storage/logs/.
+
+The server binds to loopback only. It is not intended to be reachable by other
+computers on the network.
+
+## Current limitations — not release-ready
+
+- The repository does not yet contain the bundled Windows PHP runtime or a
+  repeatable release job that assembles it.
+- These scripts have not yet been executed on Windows 10 or Windows 11.
+- Desktop shortcuts, clean uninstall, application updates, persistent upload
+  storage across upgrades, verified backups and restore are still pending.
+- Code signing and SmartScreen behaviour have not yet been addressed.
+- The scripts deliberately do not download dependencies or run database
+  migrations during the copy step.
