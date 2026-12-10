@@ -169,9 +169,9 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
         Route::apiResource('categories', ProductCategoryController::class)
             ->middleware('api.permission:manage_categories');
 
-        // Product Locations
+        // Product locations are fixed to GRAVEL's internal default location.
         Route::apiResource('locations', ProductLocationController::class)
-            ->middleware('api.permission:manage_locations');
+            ->middleware(['gravel.warehouse', 'api.permission:manage_locations']);
 
         // Orders
         Route::apiResource('orders', OrderController::class)->only(['index', 'show'])
