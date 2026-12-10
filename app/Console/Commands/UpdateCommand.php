@@ -58,10 +58,8 @@ class UpdateCommand extends Command
     {
         // GRAVEL updates are delivered as verified offline packages. Do not
         // let an interactive command unexpectedly contact GitHub.
-        if (config('gravel.offline')
-            && ($this->option('check')
-                || (! $this->option('backup') && ! $this->option('list-backups') && ! $this->option('restore')))) {
-            $this->error('Online update checks and downloads are disabled in the GRAVEL offline edition. Install a verified offline update package instead.');
+        if (config('gravel.offline')) {
+            $this->error('The standard updater is disabled in the GRAVEL offline edition. Use the GRAVEL Windows backup and verified offline-package procedures instead.');
 
             return self::FAILURE;
         }
