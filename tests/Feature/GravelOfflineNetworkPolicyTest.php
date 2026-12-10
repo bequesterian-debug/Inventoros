@@ -96,7 +96,7 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
             'exports' => 'local',
         ], $storage->purposes());
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $storage->check('s3');
     }
 
