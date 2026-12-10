@@ -63,7 +63,6 @@ if (Test-Path -LiteralPath $pidFile) {
 
 if ($wasRunning) {
     & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
-    if ($LASTEXITCODE -ne 0) { throw 'Could not stop GRAVEL before restore.' }
 }
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -135,6 +134,5 @@ try {
     Remove-Item -LiteralPath $stageStorage -Recurse -Force -ErrorAction SilentlyContinue
     if ($wasRunning) {
         & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'GRAVEL data operation finished, but the local server could not be restarted.' }
     }
 }
