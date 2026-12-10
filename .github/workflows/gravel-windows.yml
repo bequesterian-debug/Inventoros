@@ -117,6 +117,15 @@ jobs:
           New-Item -ItemType Directory -Force -Path $runtime | Out-Null
           Copy-Item -Path (Join-Path $phpDirectory '*') -Destination $runtime -Recurse -Force
 
+          # Keep the PHP runtime portable on clean Windows profiles that do
+          # not have the Visual C++ runtime installed system-wide.
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $systemDll = Join-Path $env:SystemRoot "System32\\$dll"
+            if (Test-Path -LiteralPath $systemDll) {
+              Copy-Item -LiteralPath $systemDll -Destination $runtime -Force
+            }
+          }
+
           $iniInfo = php --ini | Select-String '^Loaded Configuration File'
           if ($iniInfo) {
             $iniPath = ($iniInfo.Line -split ':', 2)[1].Trim()
