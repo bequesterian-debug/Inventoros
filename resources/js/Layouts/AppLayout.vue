@@ -209,6 +209,7 @@ onMounted(() => window.addEventListener('keydown', handleHotkey));
 const pendingApprovalsCount = computed(() => Number(page.props.pendingApprovalsCount || 0));
 const workspaceName = computed(() => page.props.auth?.organization?.name || 'Inventoros');
 const workspaceLogo = computed(() => page.props.auth?.organization?.logo_url);
+const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
 
 /**
  * Nav schema. Each section is { id, label, items: [{ icon, name, href, active, perm? }] }.
@@ -223,7 +224,7 @@ const sections = computed(() => [
             { icon: IconInventory, name: t('nav.inventory'), href: route('products.index'), active: ['products.*'], perm: 'view_products' },
             { icon: IconOrders, name: t('nav.orders'), href: route('orders.index'), active: ['orders.*'], perm: 'view_orders' },
             { icon: IconCustomers, name: t('nav.customers'), href: route('customers.index'), active: ['customers.*'], perm: 'view_customers' },
-            { icon: IconReturns, name: t('nav.returns'), href: route('returns.index'), active: ['returns.*'], perm: 'manage_returns' },
+            ...(gravelFeatureEnabled('returns') ? [{ icon: IconReturns, name: t('nav.returns'), href: route('returns.index'), active: ['returns.*'], perm: 'manage_returns' }] : []),
             { icon: IconPurchaseOrders, name: t('nav.purchaseOrders'), href: route('purchase-orders.index'), active: ['purchase-orders.*'], perm: 'view_purchase_orders' },
             { icon: IconSuppliers, name: t('nav.suppliers'), href: route('suppliers.index'), active: ['suppliers.*'], perm: 'view_suppliers' },
             { icon: IconApprovals, name: t('nav.approvals'), href: route('approvals.index'), active: ['approvals.*'], perm: ['approve_purchase_orders', 'approve_stock_adjustments', 'approve_stock_transfers'], badge: pendingApprovalsCount.value },
@@ -235,7 +236,7 @@ const sections = computed(() => [
         items: [
             { icon: IconCategories, name: t('nav.categories'), href: route('categories.index'), active: ['categories.*'], perm: 'manage_categories' },
             { icon: IconLocations, name: t('nav.locations'), href: route('locations.index'), active: ['locations.*'], perm: 'manage_locations' },
-            { icon: IconWarehouses, name: t('nav.warehouses'), href: route('warehouses.index'), active: ['warehouses.*'], perm: 'view_warehouses' },
+            ...(gravelFeatureEnabled('warehouses') ? [{ icon: IconWarehouses, name: t('nav.warehouses'), href: route('warehouses.index'), active: ['warehouses.*'], perm: 'view_warehouses' }] : []),
         ],
     },
     {
@@ -244,10 +245,10 @@ const sections = computed(() => [
         items: [
             { icon: IconStockAdjustments, name: t('nav.stockAdjustments'), href: route('stock-adjustments.index'), active: ['stock-adjustments.*'], perm: 'manage_stock' },
             { icon: IconStockByWarehouse, name: t('warehouseStock.title'), href: route('stock.index'), active: ['stock.*'], perm: 'view_products' },
-            { icon: IconStockTransfers, name: t('nav.stockTransfers'), href: route('stock-transfers.index'), active: ['stock-transfers.*'], perm: 'transfer_stock' },
+            ...(gravelFeatureEnabled('stock_transfers') ? [{ icon: IconStockTransfers, name: t('nav.stockTransfers'), href: route('stock-transfers.index'), active: ['stock-transfers.*'], perm: 'transfer_stock' }] : []),
             { icon: IconStockAudits, name: t('nav.stockAudits'), href: route('stock-audits.index'), active: ['stock-audits.*'], perm: 'view_stock_audits' },
-            { icon: IconWorkOrders, name: t('nav.workOrders'), href: route('work-orders.index'), active: ['work-orders.*'], perm: 'manage_stock' },
-            { icon: IconReservations, name: t('nav.reservations'), href: route('reservations.index'), active: ['reservations.*'], perm: 'view_products' },
+            ...(gravelFeatureEnabled('work_orders') ? [{ icon: IconWorkOrders, name: t('nav.workOrders'), href: route('work-orders.index'), active: ['work-orders.*'], perm: 'manage_stock' }] : []),
+            ...(gravelFeatureEnabled('reservations') ? [{ icon: IconReservations, name: t('nav.reservations'), href: route('reservations.index'), active: ['reservations.*'], perm: 'view_products' }] : []),
         ],
     },
     {
@@ -262,7 +263,7 @@ const sections = computed(() => [
     {
         id: 'plugins',
         label: t('nav.sections.plugins'),
-        items: pluginNavItems.value,
+        items: gravelFeatureEnabled('plugins') ? pluginNavItems.value : [],
     },
     {
         id: 'admin',
@@ -271,7 +272,7 @@ const sections = computed(() => [
             { icon: IconUsers, name: t('nav.users'), href: route('users.index'), active: ['users.*'], perm: 'view_users' },
             { icon: IconUsers, name: t('nav.members'), href: route('organization.members.index'), active: ['organization.members.*'], perm: 'manage_members' },
             { icon: IconRoles, name: t('nav.roles'), href: route('roles.index'), active: ['roles.*'], perm: 'view_roles' },
-            { icon: IconPlugins, name: t('nav.plugins'), href: route('plugins.index'), active: ['plugins.*'], perm: 'view_plugins' },
+            ...(gravelFeatureEnabled('plugins') ? [{ icon: IconPlugins, name: t('nav.plugins'), href: route('plugins.index'), active: ['plugins.*'], perm: 'view_plugins' }] : []),
             {
                 icon: IconSettings,
                 name: t('nav.settings'),
@@ -563,8 +564,8 @@ const searchKeys = isMac ? 'Meta+K' : 'Control+K';
                     >
                         <Search :size="18" aria-hidden="true" />
                     </button>
-                    <OrganizationSwitcher />
-                    <WarehouseSwitcher />
+                    <OrganizationSwitcher v-if="!page.props.gravelOffline" />
+                    <WarehouseSwitcher v-if="!page.props.gravelOffline" />
                     <LanguageSwitcher />
                     <ThemeToggle />
                     <NotificationDropdown />
