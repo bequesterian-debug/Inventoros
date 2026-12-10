@@ -12,9 +12,10 @@ $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
 $PhpSource = Join-Path $PhpRuntimeDirectory 'php.exe'
 $VendorSource = Join-Path $SourceRoot 'vendor\autoload.php'
 $ManifestSource = Join-Path $SourceRoot 'public\build\manifest.json'
+$EnvExampleSource = Join-Path $SourceRoot '.env.example'
 $VersionFile = Join-Path $SourceRoot 'VERSION'
 
-foreach ($required in @($PhpSource, $VendorSource, $ManifestSource, $VersionFile)) {
+foreach ($required in @($PhpSource, $VendorSource, $ManifestSource, $EnvExampleSource, $VersionFile)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "GRAVEL cannot be packaged. Required build input is missing: $required"
     }
@@ -50,12 +51,16 @@ try {
         '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
         '/XD'
     ) + $excludedDirectories + @(
-        '/XF', '.env', '.env.testing', '.env.local', '.env.*.local', '*.sqlite', '*.sqlite3', '*.db', 'phpunit.xml', 'phpunit.xml.dist', 'Thumbs.db', '.DS_Store'
+        '/XF', '.env*', '*.sqlite', '*.sqlite3', '*.db', 'phpunit.xml', 'phpunit.xml.dist', 'Thumbs.db', '.DS_Store'
     )
     & robocopy.exe @copyArgs
     if ($LASTEXITCODE -ge 8) {
         throw "Could not stage GRAVEL application files (robocopy exit code $LASTEXITCODE)."
     }
+
+    # Copy only the documented template; no environment-specific secret file
+    # is allowed into a distributable customer package.
+    Copy-Item -LiteralPath $EnvExampleSource -Destination (Join-Path $packageRoot '.env.example') -Force
 
     New-Item -ItemType Directory -Force -Path $runtimeTarget | Out-Null
     $runtimeCopyArgs = @(
