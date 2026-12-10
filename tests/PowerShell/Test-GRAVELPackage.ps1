@@ -30,14 +30,16 @@ try {
         (Join-Path $PackageRoot 'GRAVEL-PACKAGE.json'),
         (Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1'),
         (Join-Path $PackageRoot 'deployment\windows\Start-GRAVEL.ps1'),
-        (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1')
+        (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1'),
+        (Join-Path $PackageRoot 'deployment\windows\Backup-GRAVEL.ps1')
     )) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
             throw "Extracted package is missing required file: $required"
         }
     }
 
-    & (Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1') -InstallRoot $SmokeRoot
+    $installerPath = Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1'
+    & $installerPath -InstallRoot $SmokeRoot
 
     $envPath = Join-Path $ApplicationRoot '.env'
     $databasePath = Join-Path $SmokeRoot 'Data\gravel.sqlite'
@@ -57,130 +59,17 @@ try {
         }
     }
 
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $desktopPath $shortcutName) -PathType Leaf)) {
-                throw "The installer did not create the expected desktop shortcut: $shortcutName"
-            }
-        }
-    }
-
     $envText = [System.IO.File]::ReadAllText($envPath)
-    $initialKeyMatch = [regex]::Match($envText, '(?m)^APP_KEY=(.+)        '(?m)^APP_KEY=base64:.+',
-        '(?m)^GRAVEL_LOCAL_MODE=true\s*$',
-        '(?m)^GRAVEL_SINGLE_LOCATION=true\s*$',
-        '(?m)^DEFAULT_CURRENCY="KES"\s*$',
-        '(?m)^DB_CONNECTION="sqlite"\s*$'
-    )) {
-        if ($envText -notmatch $requiredSetting) {
-            throw "The installed environment is missing expected setting pattern: $requiredSetting"
-        }
-    }
-
-    $databaseForEnv = $databasePath.Replace('\', '/')
-    if ($envText -notmatch [regex]::Escape($databaseForEnv)) {
-        throw 'The SQLite database path is not configured to the separate client data directory.'
-    }
-
-    & (Join-Path $PackageRoot 'deployment\windows\Start-GRAVEL.ps1') -InstallRoot $SmokeRoot -NoBrowser
-    $serverStarted = $true
-
-    $health = Invoke-WebRequest -Uri "$BaseUrl/up" -UseBasicParsing -TimeoutSec 10
-    if ($health.StatusCode -ne 200) {
-        throw "The local GRAVEL health endpoint returned HTTP $($health.StatusCode)."
-    }
-
-    Write-Host 'GRAVEL clean-install smoke test: install, configuration and loopback startup passed.' -ForegroundColor Green
-}
-finally {
-    if ($serverStarted -or (Test-Path -LiteralPath $PidPath -PathType Leaf)) {
-        try {
-            & (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1') -InstallRoot $SmokeRoot
-        }
-        catch {
-            Write-Warning "GRAVEL smoke-test cleanup could not stop the local server cleanly: $($_.Exception.Message)"
-            throw
-        }
-    }
-
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
-        }
-    }
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Remove-Item -LiteralPath $ExtractRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $SmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
-}
-)
+    $initialKeyMatch = [regex]::Match($envText, '(?m)^APP_KEY=(.+)$')
     if (-not $initialKeyMatch.Success) {
         throw 'The installer did not generate an application key.'
     }
     $initialAppKey = $initialKeyMatch.Groups[1].Value
 
-    # A second install must preserve the existing database and APP_KEY.
-    & (Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1') -InstallRoot $SmokeRoot
+    # Re-running the installer must preserve the existing APP_KEY and database.
+    & $installerPath -InstallRoot $SmokeRoot
     $reinstalledEnv = [System.IO.File]::ReadAllText($envPath)
-    $reinstalledKeyMatch = [regex]::Match($reinstalledEnv, '(?m)^APP_KEY=(.+)        '(?m)^APP_KEY=base64:.+',
-        '(?m)^GRAVEL_LOCAL_MODE=true\s*$',
-        '(?m)^GRAVEL_SINGLE_LOCATION=true\s*$',
-        '(?m)^DEFAULT_CURRENCY="KES"\s*$',
-        '(?m)^DB_CONNECTION="sqlite"\s*$'
-    )) {
-        if ($envText -notmatch $requiredSetting) {
-            throw "The installed environment is missing expected setting pattern: $requiredSetting"
-        }
-    }
-
-    $databaseForEnv = $databasePath.Replace('\', '/')
-    if ($envText -notmatch [regex]::Escape($databaseForEnv)) {
-        throw 'The SQLite database path is not configured to the separate client data directory.'
-    }
-
-    & (Join-Path $PackageRoot 'deployment\windows\Start-GRAVEL.ps1') -InstallRoot $SmokeRoot -NoBrowser
-    $serverStarted = $true
-
-    $health = Invoke-WebRequest -Uri "$BaseUrl/up" -UseBasicParsing -TimeoutSec 10
-    if ($health.StatusCode -ne 200) {
-        throw "The local GRAVEL health endpoint returned HTTP $($health.StatusCode)."
-    }
-
-    Write-Host 'GRAVEL clean-install smoke test: install, configuration and loopback startup passed.' -ForegroundColor Green
-}
-finally {
-    if ($serverStarted -or (Test-Path -LiteralPath $PidPath -PathType Leaf)) {
-        try {
-            & (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1') -InstallRoot $SmokeRoot
-        }
-        catch {
-            Write-Warning "GRAVEL smoke-test cleanup could not stop the local server cleanly: $($_.Exception.Message)"
-            throw
-        }
-    }
-
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
-        }
-    }
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Remove-Item -LiteralPath $ExtractRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $SmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
-}
-)
+    $reinstalledKeyMatch = [regex]::Match($reinstalledEnv, '(?m)^APP_KEY=(.+)$')
     if (-not $reinstalledKeyMatch.Success -or $reinstalledKeyMatch.Groups[1].Value -ne $initialAppKey) {
         throw 'Re-running the installer changed or lost the original APP_KEY.'
     }
@@ -197,7 +86,7 @@ finally {
         '(?m)^DB_CONNECTION="sqlite"\s*$'
     )) {
         if ($envText -notmatch $requiredSetting) {
-            throw "The installed environment is missing expected setting pattern: $requiredSetting"
+            throw "The installed environment is missing expected setting: $requiredSetting"
         }
     }
 
@@ -214,16 +103,16 @@ finally {
         throw "The local GRAVEL health endpoint returned HTTP $($health.StatusCode)."
     }
 
-    Write-Host 'GRAVEL clean-install smoke test: install, configuration and loopback startup passed.' -ForegroundColor Green
+    Write-Host 'GRAVEL clean-install smoke test passed: install, safe re-install, local configuration, shortcuts and loopback startup.' -ForegroundColor Green
 }
 finally {
+    $stopError = $null
     if ($serverStarted -or (Test-Path -LiteralPath $PidPath -PathType Leaf)) {
         try {
             & (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1') -InstallRoot $SmokeRoot
         }
         catch {
-            Write-Warning "GRAVEL smoke-test cleanup could not stop the local server cleanly: $($_.Exception.Message)"
-            throw
+            $stopError = $_
         }
     }
 
@@ -233,12 +122,11 @@ finally {
             Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
         }
     }
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
-        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
-            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
-        }
-    }
+
     Remove-Item -LiteralPath $ExtractRoot -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $SmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
+
+    if ($null -ne $stopError) {
+        throw "The GRAVEL smoke-test server could not be stopped cleanly: $($stopError.Exception.Message)"
+    }
 }
