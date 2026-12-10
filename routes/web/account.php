@@ -35,13 +35,13 @@ Route::middleware('gravel.feature:multi_organization')->group(function () {
 });
 
 Route::prefix('account/invitations/{invitation}')->whereNumber('invitation')->name('account.invitations.')
-    ->middleware('throttle:10,1')->group(function () {
+    ->middleware(['gravel.feature:multi_organization', 'throttle:10,1'])->group(function () {
         Route::post('/accept', [OrganizationInvitationController::class, 'acceptInApp'])->name('accept');
         Route::post('/decline', [OrganizationInvitationController::class, 'decline'])->name('decline');
     });
 
 Route::delete('/account/organizations/{organization}', [AccountSettingsController::class, 'leaveOrganization'])
-    ->whereNumber('organization')->middleware('password.confirm')->name('account.organizations.leave');
+    ->whereNumber('organization')->middleware(['gravel.feature:multi_organization', 'password.confirm'])->name('account.organizations.leave');
 
 // Global Search
 Route::get('/search', [SearchController::class, 'search'])->name('search');
