@@ -23,15 +23,37 @@ if (-not (Test-Path -LiteralPath (Join-Path $ApplicationPath '.env') -PathType L
     throw 'GRAVEL configuration is missing. Run Install-GRAVEL.ps1 first.'
 }
 
+$knownProcess = $null
+if (Test-Path -LiteralPath $PidPath -PathType Leaf) {
+    $savedId = 0
+    if ([int]::TryParse((Get-Content -LiteralPath $PidPath -Raw).Trim(), [ref]$savedId)) {
+        $candidate = Get-CimInstance Win32_Process -Filter "ProcessId = $savedId" -ErrorAction SilentlyContinue
+        if ($null -ne $candidate) {
+            $actualExecutable = [System.IO.Path]::GetFullPath([string]$candidate.ExecutablePath)
+            $expectedExecutable = [System.IO.Path]::GetFullPath($PhpPath)
+            if ($actualExecutable -eq $expectedExecutable -and [string]$candidate.CommandLine -match 'artisan\s+serve') {
+                $knownProcess = $candidate
+            }
+        }
+    }
+    if ($null -eq $knownProcess) {
+        Remove-Item -LiteralPath $PidPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 try {
     $health = Invoke-WebRequest -Uri "$Url/up" -UseBasicParsing -TimeoutSec 2
     if ($health.StatusCode -eq 200) {
+        if ($null -eq $knownProcess) {
+            throw 'Port 8765 is responding, but its process could not be verified as this GRAVEL installation. No browser was opened.'
+        }
         if (-not $NoBrowser) { Start-Process $Url }
         Write-Host "GRAVEL is already running at $Url"
         exit 0
     }
 }
 catch {
+    if ($_.Exception.Message -like 'Port 8765 is responding*') { throw }
     # No healthy GRAVEL server is listening; verify that the port is free.
 }
 
