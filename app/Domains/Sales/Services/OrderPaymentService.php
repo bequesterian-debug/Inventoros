@@ -378,7 +378,12 @@ final class OrderPaymentService
                 ->pluck('id')
                 ->all();
 
-            if ($duplicatePaymentIds !== [] && ! ($data['allow_duplicate_reference'] ?? false)) {
+            $allowDuplicateReference = filter_var(
+                $data['allow_duplicate_reference'] ?? false,
+                FILTER_VALIDATE_BOOLEAN,
+            );
+
+            if ($duplicatePaymentIds !== [] && ! $allowDuplicateReference) {
                 $matchingPayments = implode(', ', array_map(
                     static fn ($id): string => '#'.$id,
                     $duplicatePaymentIds,
