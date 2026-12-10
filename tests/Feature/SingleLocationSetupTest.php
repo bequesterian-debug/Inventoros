@@ -29,7 +29,7 @@ class SingleLocationSetupTest extends TestCase
             'gravel.single_location' => true,
         ]);
 
-        $envDirectory = storage_path('app/testing');
+        $envDirectory = storage_path('app/testing/gravel-local-setup');
         File::ensureDirectoryExists($envDirectory);
         $envPath = $envDirectory.'/gravel-installer.env';
         File::put($envPath, "APP_KEY=base64:testing-key\nSESSION_DRIVER=file\nCACHE_STORE=file\nQUEUE_CONNECTION=sync\nINVENTOROS_INSTALLED=false\n");
