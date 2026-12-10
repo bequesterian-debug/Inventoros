@@ -291,26 +291,30 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
         Route::apiResource('permission-sets', PermissionSetController::class)->only(['destroy'])
             ->middleware('api.permission:delete_roles');
 
-        // Warehouses
-        Route::apiResource('warehouses', WarehouseController::class)->only(['index', 'show'])
-            ->middleware('api.permission:view_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['store'])
-            ->middleware('api.permission:create_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['update'])
-            ->middleware('api.permission:edit_warehouses');
-        Route::apiResource('warehouses', WarehouseController::class)->only(['destroy'])
-            ->middleware('api.permission:delete_warehouses');
+        // Warehouses are not exposed in the single-business GRAVEL edition.
+        Route::middleware('gravel.feature:warehouses')->group(function () {
+            Route::apiResource('warehouses', WarehouseController::class)->only(['index', 'show'])
+                ->middleware('api.permission:view_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['store'])
+                ->middleware('api.permission:create_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['update'])
+                ->middleware('api.permission:edit_warehouses');
+            Route::apiResource('warehouses', WarehouseController::class)->only(['destroy'])
+                ->middleware('api.permission:delete_warehouses');
+        });
 
-        // Work Orders
-        Route::apiResource('work-orders', WorkOrderController::class)
-            ->only(['index', 'store', 'show', 'destroy'])
-            ->middleware('api.permission:manage_stock');
-        Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start'])
-            ->middleware('api.permission:manage_stock');
-        Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete'])
-            ->middleware('api.permission:manage_stock');
-        Route::post('work-orders/{workOrder}/cancel', [WorkOrderController::class, 'cancel'])
-            ->middleware('api.permission:manage_stock');
+        // Work orders are excluded from the initial GRAVEL feature set.
+        Route::middleware('gravel.feature:work_orders')->group(function () {
+            Route::apiResource('work-orders', WorkOrderController::class)
+                ->only(['index', 'store', 'show', 'destroy'])
+                ->middleware('api.permission:manage_stock');
+            Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start'])
+                ->middleware('api.permission:manage_stock');
+            Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete'])
+                ->middleware('api.permission:manage_stock');
+            Route::post('work-orders/{workOrder}/cancel', [WorkOrderController::class, 'cancel'])
+                ->middleware('api.permission:manage_stock');
+        });
 
         // Product Components (nested under products)
         Route::prefix('products/{product}')->group(function () {
@@ -350,8 +354,8 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
             Route::get('customers/{customer}/orders', [CustomerController::class, 'orders'])
                 ->middleware('api.permission:view_customers|view_orders,all');
 
-            // Returns (RMA) - one permission covers the whole lifecycle, as on the web
-            Route::middleware('api.permission:manage_returns')->group(function () {
+            // Returns remain disabled in the initial GRAVEL release.
+            Route::middleware(['gravel.feature:returns', 'api.permission:manage_returns'])->group(function () {
                 Route::apiResource('returns', ReturnOrderController::class)
                     ->only(['index', 'show', 'store'])
                     ->parameters(['returns' => 'returnOrder']);
@@ -362,8 +366,8 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
                 Route::post('returns/{returnOrder}/reject', [ReturnOrderController::class, 'reject']);
             });
 
-            // Stock Transfers
-            Route::middleware('api.permission:transfer_stock')->group(function () {
+            // Stock transfers require multi-warehouse support.
+            Route::middleware(['gravel.feature:stock_transfers', 'api.permission:transfer_stock'])->group(function () {
                 Route::apiResource('stock-transfers', StockTransferController::class)
                     ->only(['index', 'show', 'store']);
                 Route::post('stock-transfers/{stockTransfer}/prepare', [StockTransferController::class, 'prepare']);
