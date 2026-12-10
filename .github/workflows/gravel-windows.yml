@@ -11,6 +11,7 @@ on:
       - 'deployment/windows/**'
       - 'resources/js/Pages/Install/Database.vue'
       - 'tests/Feature/GravelOfflineInstallerTest.php'
+      - 'tests/Feature/GravelOfflineNetworkPolicyTest.php'
       - '.github/workflows/gravel-windows.yml'
 
 permissions:
