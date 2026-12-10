@@ -168,7 +168,7 @@ class InstallerController extends Controller
                 'driver' => $driver,
                 'host' => env('DB_HOST', 'localhost'),
                 'port' => env('DB_PORT', $driver === 'pgsql' ? '5432' : '3306'),
-                'database' => env('DB_DATABASE', $driver === 'sqlite' ? database_path('gravel.sqlite') : ''),
+                'database' => $offline ? config('database.connections.sqlite.database') : env('DB_DATABASE', ''),
                 'username' => env('DB_USERNAME', ''),
             ],
         ]);
