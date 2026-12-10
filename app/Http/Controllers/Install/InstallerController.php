@@ -548,6 +548,9 @@ class InstallerController extends Controller
                 'name' => $validated['organization_name'],
                 'currency' => config('gravel.default_currency', config('currencies.default', 'USD')),
                 'timezone' => config('gravel.default_timezone', config('app.timezone', 'UTC')),
+                'country' => config('gravel.offline') ? 'Kenya' : null,
+                'date_format' => config('gravel.offline') ? 'd/m/Y' : null,
+                'time_format' => config('gravel.offline') ? 'H:i' : null,
                 'is_active' => true,
             ]);
 
