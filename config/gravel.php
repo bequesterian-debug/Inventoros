@@ -19,6 +19,8 @@ return [
 
     'default_timezone' => env('APP_TIMEZONE', env('GRAVEL_OFFLINE', false) ? 'Africa/Nairobi' : 'UTC'),
 
+    'default_location_name' => env('GRAVEL_DEFAULT_LOCATION', 'Main Stock'),
+
     // The offline client profile is deliberately a focused single-business
     // application. These modules remain available in the hosted product.
     'features' => [
