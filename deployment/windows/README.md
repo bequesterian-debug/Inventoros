@@ -15,6 +15,8 @@ GRAVEL/
   runtime/php/php.exe
   deployment/windows/
     Initialize-Gravel.ps1
+    Install-Gravel.ps1
+    Install-Gravel.cmd
     Start-Gravel.ps1
     Stop-Gravel.ps1
     Backup-Gravel.ps1
