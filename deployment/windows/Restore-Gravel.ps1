@@ -2,7 +2,8 @@
 param(
     [string]$BackupDirectory,
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL')
+    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,10 +32,12 @@ foreach ($required in @($manifest, $backupEnv, $backupDatabase, $backupStorage))
 if (-not (Select-String -Path $manifest -Pattern '^Product=GRAVEL$' -Quiet)) {
     throw 'The selected folder is not a GRAVEL backup.'
 }
-$confirmation = Read-Host "This replaces the current GRAVEL database, environment key, and uploaded files. Type RESTORE to continue"
-if ($confirmation -cne 'RESTORE') {
-    Write-Host 'Restore cancelled. No files were changed.'
-    return
+if (-not $Force) {
+    $confirmation = Read-Host "This replaces the current GRAVEL database, environment key, and uploaded files. Type RESTORE to continue"
+    if ($confirmation -cne 'RESTORE') {
+        Write-Host 'Restore cancelled. No files were changed.'
+        return
+    }
 }
 
 $databasePath = Join-Path (Join-Path $DataRoot 'Data') 'gravel.sqlite'
