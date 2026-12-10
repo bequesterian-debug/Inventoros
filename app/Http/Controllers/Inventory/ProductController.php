@@ -177,6 +177,9 @@ class ProductController extends Controller
         return Inertia::render('Products/Create', [
             'categories' => $categories,
             'locations' => $locations,
+            'defaultLocationId' => config('gravel.single_location')
+                ? ($locations->firstWhere('code', 'MAIN')?->id ?? $locations->first()?->id)
+                : null,
             'suppliers' => $this->supplierOptions($organizationId),
             'currencies' => $currencies,
             'defaultCurrency' => $defaultCurrency,
