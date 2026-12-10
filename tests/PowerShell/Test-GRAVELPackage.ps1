@@ -48,6 +48,32 @@ try {
     }
 
     $installerPath = Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1'
+
+    # A non-empty database without its original .env/APP_KEY must be refused
+    # before the installer copies or changes application files.
+    $unsafeRoot = Join-Path $env:TEMP ('GRAVEL-unsafe-reinstall-' + [guid]::NewGuid().ToString('N'))
+    $unsafeData = Join-Path $unsafeRoot 'Data'
+    New-Item -ItemType Directory -Force -Path $unsafeData | Out-Null
+    $unsafeDatabase = Join-Path $unsafeData 'gravel.sqlite'
+    [System.IO.File]::WriteAllText($unsafeDatabase, 'preserve-this-database')
+    $refusedUnsafeInstall = $false
+    try {
+        & $installerPath -InstallRoot $unsafeRoot
+    }
+    catch {
+        $refusedUnsafeInstall = $true
+    }
+    if (-not $refusedUnsafeInstall) {
+        throw 'The installer accepted a non-empty database without its original configuration.'
+    }
+    if ([System.IO.File]::ReadAllText($unsafeDatabase) -ne 'preserve-this-database') {
+        throw 'The installer changed a database it should have refused to touch.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $unsafeRoot 'ClientApplication')) {
+        throw 'The installer copied application files before refusing the unsafe database.'
+    }
+    Remove-Item -LiteralPath $unsafeRoot -Recurse -Force -ErrorAction SilentlyContinue
+
     & $installerPath -InstallRoot $SmokeRoot
 
     $envPath = Join-Path $ApplicationRoot '.env'
