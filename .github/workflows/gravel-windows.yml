@@ -1,0 +1,118 @@
+name: GRAVEL Windows package
+
+on:
+  pull_request:
+    paths:
+      - 'app/Http/Controllers/Install/**'
+      - 'bootstrap/app.php'
+      - 'config/app.php'
+      - 'config/currencies.php'
+      - 'config/gravel.php'
+      - 'deployment/windows/**'
+      - 'resources/js/Pages/Install/Database.vue'
+      - 'tests/Feature/GravelOfflineInstallerTest.php'
+      - '.github/workflows/gravel-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-package:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef3d1a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, sodium
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install development dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare test environment
+        shell: pwsh
+        run: |
+          Copy-Item .env.example .env
+          php artisan key:generate
+          New-Item -ItemType File -Force database/database.sqlite | Out-Null
+
+      - name: Test the GRAVEL SQLite installer
+        run: php artisan test --filter=GravelOfflineInstallerTest
+
+      - name: Parse Windows PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem deployment/windows -Filter *.ps1 -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$($file.FullName): $($_.Message)" }
+              throw "PowerShell parsing failed for $($file.Name)"
+            }
+          }
+
+      - name: Build the offline package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'GRAVEL'
+          $archive = Join-Path $env:RUNNER_TEMP 'gravel-source.zip'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          git archive --format=zip --output=$archive HEAD
+          Expand-Archive -LiteralPath $archive -DestinationPath $stage
+
+          Push-Location $stage
+          try {
+            composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+            npm ci
+            npm run build
+          } finally {
+            Pop-Location
+          }
+
+          $php = (Get-Command php.exe -ErrorAction Stop).Source
+          $phpDirectory = Split-Path -Parent $php
+          $runtime = Join-Path $stage 'runtime\php'
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          Copy-Item -Path (Join-Path $phpDirectory '*') -Destination $runtime -Recurse -Force
+
+          $iniInfo = php --ini | Select-String '^Loaded Configuration File'
+          if ($iniInfo) {
+            $iniPath = ($iniInfo.Line -split ':', 2)[1].Trim()
+            if (Test-Path $iniPath) { Copy-Item $iniPath (Join-Path $runtime 'php.ini') -Force }
+          }
+          $iniPath = Join-Path $runtime 'php.ini'
+          if (-not (Test-Path $iniPath)) { throw 'PHP runtime php.ini was not found.' }
+          $ini = [System.IO.File]::ReadAllText($iniPath)
+          $ini = [regex]::Replace($ini, '(?m)^\s*extension_dir\s*=.*$', 'extension_dir = "ext"')
+          [System.IO.File]::WriteAllText($iniPath, $ini, (New-Object System.Text.UTF8Encoding($false)))
+
+          $packagedPhp = Join-Path $runtime 'php.exe'
+          & $packagedPhp -r "if (PHP_VERSION_ID < 80401 || !extension_loaded('pdo_sqlite') || !class_exists('SQLite3')) exit(1);"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged PHP is missing PHP 8.4.1+, PDO SQLite, or SQLite3.' }
+
+          $dataRoot = Join-Path $env:RUNNER_TEMP 'gravel-package-smoke-data'
+          $env:GRAVEL_DATA_PATH = $dataRoot
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\windows\Initialize-Gravel.ps1') -DataRoot $dataRoot
+          $env:GRAVEL_OFFLINE = 'true'
+          $env:DB_CONNECTION = 'sqlite'
+          $env:DB_DATABASE = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
+          & $packagedPhp (Join-Path $stage 'artisan') route:list --path=install
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged GRAVEL failed its offline bootstrap smoke test.' }
+
+          $zip = Join-Path $env:RUNNER_TEMP 'GRAVEL-Windows-Offline.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+          "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
