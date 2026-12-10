@@ -50,7 +50,7 @@ try {
         '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
         '/XD'
     ) + $excludedDirectories + @(
-        '/XF', '.env', '*.sqlite', '*.sqlite3', '*.db', 'phpunit.xml', 'phpunit.xml.dist'
+        '/XF', '.env', '.env.testing', '.env.local', '.env.*.local', '*.sqlite', '*.sqlite3', '*.db', 'phpunit.xml', 'phpunit.xml.dist', 'Thumbs.db', '.DS_Store'
     )
     & robocopy.exe @copyArgs
     if ($LASTEXITCODE -ge 8) {
