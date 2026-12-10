@@ -337,7 +337,7 @@ final class WarehouseAccessService
     public function scopeLocations($query, User $user, string $warehouseColumn = 'warehouse_id')
     {
         if (config('gravel.single_location')) {
-            $query->whereKey($this->singleLocationId((int) $user->organization_id) ?? 0);
+            $query->where('id', $this->singleLocationId((int) $user->organization_id) ?? 0);
 
             return $query;
         }
