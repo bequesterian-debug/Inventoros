@@ -19,6 +19,7 @@ use App\Http\Requests\StockAdjustment\StoreStockAdjustmentRequest;
 use App\Support\Search;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -134,9 +135,16 @@ class StockAdjustmentController extends Controller
             ])
             ->values();
 
-        $locations = ProductLocation::forOrganization($organizationId)
+        $singleLocationMode = (bool) config('gravel.single_location');
+        $locationsQuery = ProductLocation::forOrganization($organizationId)
             ->active()
-            ->tap(fn ($q) => $this->warehouseAccess->scopeLocations($q, $request->user()))
+            ->tap(fn ($q) => $this->warehouseAccess->scopeLocations($q, $request->user()));
+
+        if ($singleLocationMode) {
+            $locationsQuery->where('code', 'MAIN');
+        }
+
+        $locations = $locationsQuery
             ->orderBy('name')
             ->get(['id', 'name', 'code']);
 
@@ -153,6 +161,8 @@ class StockAdjustmentController extends Controller
             'products' => $products,
             'types' => $types,
             'locations' => $locations,
+            'singleLocationMode' => $singleLocationMode,
+            'defaultLocationId' => $singleLocationMode ? $locations->first()?->id : null,
             // The product edit page links here to change a product's stock.
             'preselectedProductId' => $request->integer('product_id') ?: null,
         ]);
@@ -167,6 +177,21 @@ class StockAdjustmentController extends Controller
     public function store(StoreStockAdjustmentRequest $request, ApprovalService $approvals)
     {
         $validated = $request->validated();
+
+        if (config('gravel.single_location')) {
+            $defaultLocation = ProductLocation::forOrganization($request->user()->organization_id)
+                ->active()
+                ->where('code', 'MAIN')
+                ->firstOrFail();
+
+            if (! empty($validated['location_id']) && (int) $validated['location_id'] !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'location_id' => __('Stock adjustments in this installation use the default stock location.'),
+                ]);
+            }
+
+            $validated['location_id'] = (int) $defaultLocation->id;
+        }
 
         // Get the product and ensure it belongs to the user's organization
         $product = Product::where('id', $validated['product_id'])
