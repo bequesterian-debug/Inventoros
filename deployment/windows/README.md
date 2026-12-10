@@ -46,8 +46,10 @@ Windows runtime:
 The builder stages the production application, bundles the PHP runtime with
 the required extensions, writes a package manifest, checks the runtime and
 creates a ZIP plus SHA-256 checksum. It excludes developer tests, local
-storage, databases, secrets and internal planning documents. The installer
-rejects packages without a valid GRAVEL local-profile manifest.
+storage, databases, secrets and internal planning documents. Every environment
+file matching `.env*` is excluded; only the reviewed `.env.example` template is
+copied back into the package. The installer rejects packages without a valid
+GRAVEL local-profile manifest.
 
 The GitHub Windows package workflow also publishes the ZIP as a build
 artifact. That artifact is for testing until clean Windows 10/11 installation
