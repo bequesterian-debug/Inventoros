@@ -8,6 +8,7 @@ $directories = @(
     (Join-Path $DataRoot 'Data'),
     (Join-Path $DataRoot 'Storage'),
     (Join-Path $DataRoot 'Storage\app\private'),
+    (Join-Path $DataRoot 'Storage\app\public'),
     (Join-Path $DataRoot 'Storage\framework\cache'),
     (Join-Path $DataRoot 'Storage\framework\sessions'),
     (Join-Path $DataRoot 'Storage\framework\views'),
