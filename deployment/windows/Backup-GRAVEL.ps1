@@ -9,6 +9,7 @@ Set-StrictMode -Version Latest
 
 $ApplicationPath = Join-Path $InstallRoot 'ClientApplication'
 $PhpPath = Join-Path $ApplicationPath 'runtime\php\php.exe'
+$PhpIniPath = Join-Path $ApplicationPath 'runtime\php\php.ini'
 $BackupDirectory = Join-Path $ApplicationPath 'storage\app\backups'
 
 if (-not (Test-Path -LiteralPath (Join-Path $ApplicationPath 'artisan') -PathType Leaf)) {
@@ -16,6 +17,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $ApplicationPath 'artisan') -PathTyp
 }
 if (-not (Test-Path -LiteralPath $PhpPath -PathType Leaf)) {
     throw "The bundled PHP runtime is missing: $PhpPath"
+}
+if (-not (Test-Path -LiteralPath $PhpIniPath -PathType Leaf)) {
+    throw "The bundled PHP configuration is missing: $PhpIniPath"
 }
 
 if ([string]::IsNullOrWhiteSpace($DestinationPath)) {
@@ -35,7 +39,7 @@ if ($DestinationPath.StartsWith($resolvedApplicationPath, [System.StringComparis
 $startedAt = Get-Date
 Push-Location $ApplicationPath
 try {
-    $backupOutput = & $PhpPath artisan app:update --backup --no-interaction 2>&1
+    $backupOutput = & $PhpPath -c $PhpIniPath artisan app:update --backup --no-interaction 2>&1
     $backupExitCode = $LASTEXITCODE
 }
 finally {
@@ -61,7 +65,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Test-GravelBackupArchive {
     param(
         [Parameter(Mandatory = $true)][string]$ArchivePath,
-        [Parameter(Mandatory = $true)][string]$PhpExecutable
+        [Parameter(Mandatory = $true)][string]$PhpExecutable,
+        [Parameter(Mandatory = $true)][string]$PhpIniPath
     )
 
     $temporaryDatabase = Join-Path $env:TEMP ("gravel-backup-check-" + [guid]::NewGuid().ToString('N') + '.sqlite')
@@ -108,7 +113,7 @@ function Test-GravelBackupArchive {
 
     try {
         $verifyCode = '$pdo = new PDO("sqlite:".$argv[1]); $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $integrity = $pdo->query("PRAGMA integrity_check")->fetchColumn(); if ($integrity !== "ok") { fwrite(STDERR, "SQLite integrity_check failed: ".$integrity.PHP_EOL); exit(2); } $violations = $pdo->query("PRAGMA foreign_key_check")->fetchAll(PDO::FETCH_ASSOC); if (count($violations) > 0) { fwrite(STDERR, "SQLite foreign_key_check found violations".PHP_EOL); exit(3); } echo "ok";'
-        $verificationOutput = & $PhpExecutable -r $verifyCode $temporaryDatabase
+        $verificationOutput = & $PhpExecutable -c $PhpIniPath -r $verifyCode $temporaryDatabase
         if ($LASTEXITCODE -ne 0 -or ($verificationOutput -join '').Trim() -ne 'ok') {
             throw "SQLite verification failed for backup archive: $ArchivePath"
         }
@@ -121,7 +126,7 @@ function Test-GravelBackupArchive {
 }
 
 Write-Host 'Verifying the local backup archive...'
-$manifest = Test-GravelBackupArchive -ArchivePath $sourceBackup.FullName -PhpExecutable $PhpPath
+$manifest = Test-GravelBackupArchive -ArchivePath $sourceBackup.FullName -PhpExecutable $PhpPath -PhpIniPath $PhpIniPath
 
 $destinationName = 'GRAVEL_backup_{0}.zip' -f (Get-Date -Format 'yyyyMMdd_HHmmss')
 $destinationFile = Join-Path $DestinationPath $destinationName
@@ -138,7 +143,7 @@ if ($sourceHash -ne $destinationHash) {
 }
 
 # Verify the copied archive itself, not just the source file.
-$null = Test-GravelBackupArchive -ArchivePath $destinationFile -PhpExecutable $PhpPath
+$null = Test-GravelBackupArchive -ArchivePath $destinationFile -PhpExecutable $PhpPath -PhpIniPath $PhpIniPath
 
 Write-Host ''
 Write-Host 'GRAVEL backup copied and verified successfully.' -ForegroundColor Green
