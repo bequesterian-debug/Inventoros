@@ -63,7 +63,7 @@ jobs:
           New-Item -ItemType File -Force database/database.sqlite | Out-Null
 
       - name: Test the GRAVEL SQLite installer
-        run: php artisan test --filter=GravelOfflineInstallerTest
+        run: php artisan test --filter=GravelOffline
 
       - name: Parse Windows PowerShell scripts
         shell: pwsh
