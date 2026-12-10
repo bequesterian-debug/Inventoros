@@ -70,59 +70,59 @@ function Test-GravelBackupArchive {
     )
 
     $temporaryDatabase = Join-Path $env:TEMP ("gravel-backup-check-" + [guid]::NewGuid().ToString('N') + '.sqlite')
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
-        $manifestEntry = $archive.GetEntry('backup-manifest.json')
-        if ($null -eq $manifestEntry) {
-            throw 'Backup archive is missing backup-manifest.json.'
-        }
-
-        $reader = [System.IO.StreamReader]::new($manifestEntry.Open())
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
         try {
-            $manifest = ConvertFrom-Json -InputObject $reader.ReadToEnd()
+            $manifestEntry = $archive.GetEntry('backup-manifest.json')
+            if ($null -eq $manifestEntry) {
+                throw 'Backup archive is missing backup-manifest.json.'
+            }
+
+            $reader = [System.IO.StreamReader]::new($manifestEntry.Open())
+            try {
+                $manifest = ConvertFrom-Json -InputObject $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+
+            if ($manifest.format -ne 1 -or $null -eq $manifest.database) {
+                throw 'Backup manifest is unsupported or does not contain a database snapshot.'
+            }
+            if ($manifest.database.driver -ne 'sqlite' -or $manifest.database.method -ne 'sqlite-snapshot') {
+                throw "The backup database method is not a verifiable SQLite snapshot: $($manifest.database.method)"
+            }
+
+            $databaseEntry = $archive.GetEntry([string]$manifest.database.file)
+            if ($null -eq $databaseEntry -or $databaseEntry.Length -le 0) {
+                throw 'Backup archive is missing its SQLite database snapshot.'
+            }
+
+            $inputStream = $databaseEntry.Open()
+            $outputStream = [System.IO.File]::Create($temporaryDatabase)
+            try {
+                $inputStream.CopyTo($outputStream)
+            }
+            finally {
+                $outputStream.Dispose()
+                $inputStream.Dispose()
+            }
         }
         finally {
-            $reader.Dispose()
+            $archive.Dispose()
         }
 
-        if ($manifest.format -ne 1 -or $null -eq $manifest.database) {
-            throw 'Backup manifest is unsupported or does not contain a database snapshot.'
-        }
-        if ($manifest.database.driver -ne 'sqlite' -or $manifest.database.method -ne 'sqlite-snapshot') {
-            throw "The backup database method is not a verifiable SQLite snapshot: $($manifest.database.method)"
-        }
-
-        $databaseEntry = $archive.GetEntry([string]$manifest.database.file)
-        if ($null -eq $databaseEntry -or $databaseEntry.Length -le 0) {
-            throw 'Backup archive is missing its SQLite database snapshot.'
-        }
-
-        $inputStream = $databaseEntry.Open()
-        $outputStream = [System.IO.File]::Create($temporaryDatabase)
-        try {
-            $inputStream.CopyTo($outputStream)
-        }
-        finally {
-            $outputStream.Dispose()
-            $inputStream.Dispose()
-        }
-    }
-    finally {
-        $archive.Dispose()
-    }
-
-    try {
         $verifyCode = '$pdo = new PDO("sqlite:".$argv[1]); $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $integrity = $pdo->query("PRAGMA integrity_check")->fetchColumn(); if ($integrity !== "ok") { fwrite(STDERR, "SQLite integrity_check failed: ".$integrity.PHP_EOL); exit(2); } $violations = $pdo->query("PRAGMA foreign_key_check")->fetchAll(PDO::FETCH_ASSOC); if (count($violations) > 0) { fwrite(STDERR, "SQLite foreign_key_check found violations".PHP_EOL); exit(3); } echo "ok";'
         $verificationOutput = & $PhpExecutable -c $PhpIniPath -r $verifyCode $temporaryDatabase
         if ($LASTEXITCODE -ne 0 -or ($verificationOutput -join '').Trim() -ne 'ok') {
             throw "SQLite verification failed for backup archive: $ArchivePath"
         }
+
+        return $manifest
     }
     finally {
         Remove-Item -LiteralPath $temporaryDatabase -Force -ErrorAction SilentlyContinue
     }
-
-    return $manifest
 }
 
 Write-Host 'Verifying the local backup archive...'
