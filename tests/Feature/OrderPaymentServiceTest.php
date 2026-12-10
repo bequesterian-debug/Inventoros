@@ -116,6 +116,46 @@ class OrderPaymentServiceTest extends TestCase
         $this->assertSame('0.00', $order->balanceDue());
     }
 
+    public function test_mobile_money_references_are_required_and_duplicate_references_need_confirmation(): void
+    {
+        $firstOrder = $this->order();
+        $secondOrder = $this->order();
+
+        $firstPayment = $this->pay($firstOrder, '20.00', [
+            'method' => 'mobile_money',
+            'reference' => 'ABC123XYZ',
+        ]);
+
+        $this->assertSame('ABC123XYZ', $firstPayment->reference);
+        $this->assertSame('ABC123XYZ', $firstPayment->mobile_money_reference);
+
+        $this->assertValidationError('reference', fn () => $this->pay($secondOrder, '20.00', [
+            'method' => 'mobile_money',
+            'reference' => ' abc123xyz ',
+        ]));
+
+        $duplicatePayment = $this->pay($secondOrder, '20.00', [
+            'method' => 'mobile_money',
+            'reference' => 'abc123xyz',
+            'allow_duplicate_reference' => true,
+        ]);
+
+        $this->assertSame('abc123xyz', $duplicatePayment->reference);
+        $this->assertNull($duplicatePayment->mobile_money_reference);
+        $this->assertSame(2, OrderPayment::count());
+    }
+
+    public function test_mobile_money_reference_is_required_even_for_direct_service_calls(): void
+    {
+        $this->assertValidationError('reference', fn () => $this->pay(
+            $this->order(),
+            '10.00',
+            ['method' => 'mobile_money'],
+        ));
+
+        $this->assertSame(0, OrderPayment::count());
+    }
+
     public function test_a_date_only_paid_at_is_stored_at_midday_so_it_keeps_its_calendar_day(): void
     {
         $payment = $this->pay($this->order(), '10.00', ['paid_at' => '2026-03-05']);
