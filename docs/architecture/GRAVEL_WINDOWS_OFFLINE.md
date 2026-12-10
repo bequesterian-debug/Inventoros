@@ -33,14 +33,14 @@ This is a desktop-style local application, not a claim that Laravel itself is a 
 4. Keep application files in a versioned install directory. An application update must not overwrite the database, uploads, or backups.
 5. Use SQLite for database, cache, queue, and sessions where supported. No external database service is required.
 6. Disable outbound integrations by default in the offline profile: marketplace checks, S3, SMTP, webhooks, remote error reporting, external exchange-rate calls, and online update checks. Local exports and locally generated documents remain available.
-7. Do not silently run schema migrations during ordinary application startup. Installation and upgrades are explicit operations with preflight checks, a verified backup, migration, and rollback instructions.
+7. Do not silently run schema migrations during ordinary application startup. Initial installation runs migrations from the installer wizard. An application upgrade must stop the local server, create and integrity-check a SQLite online backup, preserve the prior application files, apply migrations, and automatically restore the prior application and data if migration fails.
 8. Generate a unique Laravel application key during first-run setup and preserve it across upgrades and backups.
 9. Provide an explicit clean shutdown path for the local PHP process; do not leave a background listener after the user closes GRAVEL.
 10. Keep all runtime network listeners on loopback and verify that the firewall is not asked to open an inbound port.
 
 ## Data and tenant model
 
-Each customer installation has its own SQLite file and is provisioned for one business. The current upstream application supports organizations and multi-tenancy; for GRAVEL, the installer will create the initial organization and administrator. The first release must not require a GRAVEL customer to create or manage multiple organizations. The underlying tenant isolation and authorization checks must remain intact unless a focused test proves a safe single-organization simplification.
+Each customer installation has its own SQLite file and is provisioned for one business. The current upstream application supports organizations and multi-tenancy; for GRAVEL, the installer will create the initial organization and administrator. The first release must not require a GRAVEL customer to create or manage multiple organizations. The installer provisions one unassigned default stock location ("Main Stock") so receiving, adjustments, and counts have a usable location without exposing warehouse or branch administration. Organization switching, warehouses, stock transfers, returns, work orders, reservations, and plugins are hidden and blocked in the GRAVEL profile. The underlying tenant isolation and authorization checks must remain intact unless a focused test proves a safe single-organization simplification.
 
 KES is the default currency, not a hard-coded assumption in calculations. Store money in the application's existing decimal-safe representation and display it using the configured organization currency.
 
@@ -59,7 +59,7 @@ Do not enable or port the unapproved ElectroManager Stage 6B returns/refunds/exc
 
 ## Existing Inventoros capabilities to retain and evaluate
 
-The current repository already contains substantial domain modules for catalog/inventory, stock, purchasing, sales, customers, approvals, cycle counts, reports, roles/permissions, audit trails, imports/exports, and SQLite support. Prefer adapting and testing these modules over duplicating them in a second framework. Before enabling a module in the client-facing GRAVEL profile, verify that its full workflow works with SQLite and without network services.
+The current repository already contains substantial domain modules for catalog/inventory, stock, purchasing, sales, customers, approvals, cycle counts, reports, roles/permissions, audit trails, imports/exports, and SQLite support. GRAVEL's feature policy deliberately hides and blocks multi-organization, warehouse administration, stock transfers, returns, work orders, reservations, and plugin management until those features are explicitly approved for this product. Prefer adapting and testing these modules over duplicating them in a second framework. Before enabling a module in the client-facing GRAVEL profile, verify that its full workflow works with SQLite and without network services.
 
 Initial scope excludes multi-branch/warehouse workflows and cloud-only integrations. Preserve source functionality in the branch where practical, but keep it out of the first-run GRAVEL navigation and workflows unless it is necessary for the approved single-computer scope.
 
