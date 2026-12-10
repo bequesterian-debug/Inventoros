@@ -65,7 +65,7 @@ try {
         'Database=SQLite online backup; PRAGMA integrity_check=ok'
         'Contents=.env, Data/gravel.sqlite, Storage'
     )
-    [System.IO.File]::WriteAllLines((Join-Path $backupDirectory 'BACKUP-MANIFEST.txt'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllLines((Join-Path $backupDirectory 'BACKUP-MANIFEST.txt'), $manifest, ([System.Text.UTF8Encoding]::new($false)))
 
     Write-Host "Verified GRAVEL data backup created: $backupDirectory"
     Write-Output $backupDirectory
