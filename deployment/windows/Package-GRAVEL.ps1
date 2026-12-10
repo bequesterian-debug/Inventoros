@@ -89,7 +89,7 @@ file_uploads = On
 upload_max_filesize = 64M
 post_max_size = 64M
 date.timezone = Africa/Nairobi
-extension_dir = "$extensionDirectory"
+extension_dir = "ext"
 
 extension=openssl
 extension=pdo_sqlite
@@ -128,7 +128,7 @@ extension=bcmath
             throw 'Could not read the packaged PHP version.'
         }
 
-        $missingExtensions = @(& $packagedPhp -c $iniPath -r 'foreach (["openssl","pdo_sqlite","sqlite3","mbstring","fileinfo","curl","dom","xml","gd","zip","intl","bcmath","tokenizer"] as $extension) { if (! extension_loaded($extension)) { echo $extension, PHP_EOL; } }')
+        $missingExtensions = @(& $packagedPhp -c $iniPath -d "extension_dir=$extensionDirectory" -r 'foreach (["openssl","pdo_sqlite","sqlite3","mbstring","fileinfo","curl","dom","xml","gd","zip","intl","bcmath","tokenizer"] as $extension) { if (! extension_loaded($extension)) { echo $extension, PHP_EOL; } }')
         if ($LASTEXITCODE -ne 0 -or $missingExtensions.Count -gt 0) {
             throw "The packaged PHP runtime is missing extensions: $($missingExtensions -join ', ')"
         }
