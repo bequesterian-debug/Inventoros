@@ -150,7 +150,7 @@ A distributable Windows build needs more than a launcher script. Validate all of
 - Installer tests: focused feature tests cover SQLite selection, file-backed connection testing, in-memory rejection and network DSN safety. Full PHPUnit execution is pending CI because the available container PHP build does not include `pdo_sqlite`.
 - Windows deployment foundation: PowerShell scripts now define the first USB-copy install, loopback-only launcher and guarded stop flow. A package contract documents the expected bundled PHP runtime, Composer dependencies and built frontend assets.
 - Windows deployment is not yet complete: the repository does not contain the bundled PHP runtime, the scripts have not been run on Windows 10/11, and backup/restore, shortcuts, uninstall, updates and release signing remain outstanding.
-- The one-location/warehouse removal work has not started. Existing warehouse schema and workflows remain intact pending dependency mapping.
+- First single-location pass: the local profile provisions one internal stock location, hides warehouse/location management and switching, blocks warehouse/transfer web and API routes, and simplifies the stock overview. The underlying warehouse schema remains intact as an internal dependency; purchase receiving and all stock-ledger flows still need end-to-end qualification.
 
 ## Licensing and distribution risk
 
