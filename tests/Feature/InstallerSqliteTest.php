@@ -28,7 +28,7 @@ class InstallerSqliteTest extends TestCase
 
     public function test_sqlite_connection_test_accepts_a_file_without_server_credentials(): void
     {
-        $database = storage_path('app/testing/gravel-installer.sqlite');
+        $database = storage_path('app/testing/gravel installer.sqlite');
         File::ensureDirectoryExists(dirname($database));
         File::delete($database);
 
@@ -47,6 +47,21 @@ class InstallerSqliteTest extends TestCase
             File::delete($database);
             File::deleteDirectory(storage_path('app/testing'));
         }
+    }
+
+    public function test_network_database_names_remain_safe_for_pdo_dsn_construction(): void
+    {
+        $this->unlockInstaller();
+
+        $this->postJson('/install/database/test', [
+            'driver' => 'mysql',
+            'host' => '127.0.0.1',
+            'port' => 3306,
+            'database' => 'gravel;unix_socket=/tmp/untrusted',
+            'username' => 'gravel',
+            'password' => '',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('database');
     }
 
     public function test_sqlite_memory_database_is_rejected_for_persistent_installations(): void
