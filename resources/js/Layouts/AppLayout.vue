@@ -207,8 +207,10 @@ onMounted(() => window.addEventListener('keydown', handleHotkey));
 
 // Requests waiting for this user's decision, shown on the Approvals item.
 const pendingApprovalsCount = computed(() => Number(page.props.pendingApprovalsCount || 0));
-const workspaceName = computed(() => page.props.auth?.organization?.name || 'Inventoros');
+const workspaceName = computed(() => page.props.auth?.organization?.name || 'GRAVEL');
 const workspaceLogo = computed(() => page.props.auth?.organization?.logo_url);
+const localMode = computed(() => Boolean(page.props.gravel?.localMode));
+const singleLocationMode = computed(() => Boolean(page.props.gravel?.singleLocation));
 
 /**
  * Nav schema. Each section is { id, label, items: [{ icon, name, href, active, perm? }] }.
@@ -226,7 +228,7 @@ const sections = computed(() => [
             { icon: IconReturns, name: t('nav.returns'), href: route('returns.index'), active: ['returns.*'], perm: 'manage_returns' },
             { icon: IconPurchaseOrders, name: t('nav.purchaseOrders'), href: route('purchase-orders.index'), active: ['purchase-orders.*'], perm: 'view_purchase_orders' },
             { icon: IconSuppliers, name: t('nav.suppliers'), href: route('suppliers.index'), active: ['suppliers.*'], perm: 'view_suppliers' },
-            { icon: IconApprovals, name: t('nav.approvals'), href: route('approvals.index'), active: ['approvals.*'], perm: ['approve_purchase_orders', 'approve_stock_adjustments', 'approve_stock_transfers'], badge: pendingApprovalsCount.value },
+            { icon: IconApprovals, name: t('nav.approvals'), href: route('approvals.index'), active: ['approvals.*'], perm: singleLocationMode.value ? ['approve_purchase_orders', 'approve_stock_adjustments'] : ['approve_purchase_orders', 'approve_stock_adjustments', 'approve_stock_transfers'], badge: pendingApprovalsCount.value },
         ],
     },
     {
@@ -234,8 +236,8 @@ const sections = computed(() => [
         label: t('nav.sections.catalog'),
         items: [
             { icon: IconCategories, name: t('nav.categories'), href: route('categories.index'), active: ['categories.*'], perm: 'manage_categories' },
-            { icon: IconLocations, name: t('nav.locations'), href: route('locations.index'), active: ['locations.*'], perm: 'manage_locations' },
-            { icon: IconWarehouses, name: t('nav.warehouses'), href: route('warehouses.index'), active: ['warehouses.*'], perm: 'view_warehouses' },
+            { icon: IconLocations, name: t('nav.locations'), href: route('locations.index'), active: ['locations.*'], perm: 'manage_locations', hideInSingleLocation: true },
+            { icon: IconWarehouses, name: t('nav.warehouses'), href: route('warehouses.index'), active: ['warehouses.*'], perm: 'view_warehouses', hideInSingleLocation: true },
         ],
     },
     {
@@ -243,8 +245,8 @@ const sections = computed(() => [
         label: t('nav.sections.stock'),
         items: [
             { icon: IconStockAdjustments, name: t('nav.stockAdjustments'), href: route('stock-adjustments.index'), active: ['stock-adjustments.*'], perm: 'manage_stock' },
-            { icon: IconStockByWarehouse, name: t('warehouseStock.title'), href: route('stock.index'), active: ['stock.*'], perm: 'view_products' },
-            { icon: IconStockTransfers, name: t('nav.stockTransfers'), href: route('stock-transfers.index'), active: ['stock-transfers.*'], perm: 'transfer_stock' },
+            { icon: IconStockByWarehouse, name: t('warehouseStock.title'), href: route('stock.index'), active: ['stock.*'], perm: 'view_products', hideInSingleLocation: true },
+            { icon: IconStockTransfers, name: t('nav.stockTransfers'), href: route('stock-transfers.index'), active: ['stock-transfers.*'], perm: 'transfer_stock', hideInSingleLocation: true },
             { icon: IconStockAudits, name: t('nav.stockAudits'), href: route('stock-audits.index'), active: ['stock-audits.*'], perm: 'view_stock_audits' },
             { icon: IconWorkOrders, name: t('nav.workOrders'), href: route('work-orders.index'), active: ['work-orders.*'], perm: 'manage_stock' },
             { icon: IconReservations, name: t('nav.reservations'), href: route('reservations.index'), active: ['reservations.*'], perm: 'view_products' },
@@ -317,7 +319,7 @@ const visibleSections = computed(() =>
     sections.value
         .map((s) => ({
             ...s,
-            items: s.items.filter((i) => canSee(i.perm)),
+            items: s.items.filter((i) => canSee(i.perm) && !(singleLocationMode.value && i.hideInSingleLocation)),
         }))
         .filter((s) => s.items.length > 0)
 );
@@ -563,8 +565,8 @@ const searchKeys = isMac ? 'Meta+K' : 'Control+K';
                     >
                         <Search :size="18" aria-hidden="true" />
                     </button>
-                    <OrganizationSwitcher />
-                    <WarehouseSwitcher />
+                    <OrganizationSwitcher v-if="!localMode" />
+                    <WarehouseSwitcher v-if="!singleLocationMode" />
                     <LanguageSwitcher />
                     <ThemeToggle />
                     <NotificationDropdown />
