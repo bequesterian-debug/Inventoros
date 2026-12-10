@@ -9,12 +9,36 @@ use App\Domains\Organizations\Models\User;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Models\Warehouse;
 use App\Domains\Stock\Services\SingleLocationSetupService;
+use App\Http\Middleware\CheckInstallation;
+use App\Http\Middleware\EnsureActiveOrganizationMatches;
+use App\Http\Middleware\CheckPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class SingleLocationSetupTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_warehouse_location_and_transfer_pages_are_hidden_in_single_location_mode(): void
+    {
+        config(['gravel.single_location' => true]);
+
+        $organization = Organization::factory()->create();
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'admin',
+        ]);
+
+        $this->withoutMiddleware([
+            CheckInstallation::class,
+            EnsureActiveOrganizationMatches::class,
+            CheckPermission::class,
+        ])->actingAs($admin);
+
+        $this->get('/warehouses')->assertNotFound();
+        $this->get('/locations')->assertNotFound();
+        $this->get('/stock-transfers')->assertNotFound();
+    }
 
     public function test_local_install_creates_one_default_stock_location_and_is_idempotent(): void
     {
