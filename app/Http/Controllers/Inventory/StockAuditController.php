@@ -131,11 +131,19 @@ class StockAuditController extends Controller
     {
         $organizationId = $request->user()->organization_id;
 
-        $locations = ProductLocation::forOrganization($organizationId)
+        $singleLocationMode = (bool) config('gravel.single_location');
+        $locationsQuery = ProductLocation::forOrganization($organizationId)
             ->active()
-            ->tap(fn ($q) => $this->warehouseAccess->scopeLocations($q, $request->user()))
+            ->tap(fn ($q) => $this->warehouseAccess->scopeLocations($q, $request->user()));
+
+        if ($singleLocationMode) {
+            $locationsQuery->where('code', 'MAIN');
+        }
+
+        $locations = $locationsQuery
             ->orderBy('name')
             ->get(['id', 'name', 'code', 'warehouse_id']);
+        $defaultLocation = $singleLocationMode ? $locations->first() : null;
 
         $products = Product::forOrganization($organizationId)
             ->active()
@@ -144,6 +152,9 @@ class StockAuditController extends Controller
 
         return Inertia::render('StockAudits/Create', [
             'locations' => $locations,
+            'singleLocationMode' => $singleLocationMode,
+            'defaultLocationId' => $defaultLocation?->id,
+            'defaultWarehouseId' => $defaultLocation?->warehouse_id,
             'products' => $products,
             'auditTypes' => [
                 'full' => 'Full Audit',
@@ -226,6 +237,8 @@ class StockAuditController extends Controller
         return Inertia::render('StockAudits/Edit', [
             'audit' => $stockAudit,
             'locations' => $locations,
+            'singleLocationMode' => $singleLocationMode,
+            'defaultLocationId' => $defaultLocation?->id,
             'auditTypes' => [
                 'full' => 'Full Audit',
                 'cycle' => 'Cycle Count',
@@ -257,6 +270,21 @@ class StockAuditController extends Controller
         $validated = $request->validated();
 
         $organizationId = $request->user()->organization_id;
+
+        if (config('gravel.single_location')) {
+            $defaultLocation = ProductLocation::forOrganization($organizationId)
+                ->active()
+                ->where('code', 'MAIN')
+                ->firstOrFail();
+
+            if (! empty($validated['warehouse_location_id']) && (int) $validated['warehouse_location_id'] !== (int) $defaultLocation->id) {
+                throw ValidationException::withMessages([
+                    'warehouse_location_id' => __('Stock audits in this installation use the default stock location.'),
+                ]);
+            }
+
+            $validated['warehouse_location_id'] = (int) $defaultLocation->id;
+        }
 
         // Verify location belongs to organization if provided
         if (! empty($validated['warehouse_location_id'])) {
