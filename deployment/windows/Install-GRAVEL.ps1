@@ -68,6 +68,7 @@ if ($freshConfiguration) {
     Set-DotEnvValue 'APP_TIMEZONE' 'Africa/Nairobi'
     Set-DotEnvValue 'GRAVEL_LOCAL_MODE' 'true' -Unquoted
     Set-DotEnvValue 'GRAVEL_SINGLE_LOCATION' 'true' -Unquoted
+    Set-DotEnvValue 'GRAVEL_UPDATE_REPOSITORY' ''
     Set-DotEnvValue 'DB_CONNECTION' 'sqlite'
     Set-DotEnvValue 'DB_DATABASE' $databaseForEnv
     Set-DotEnvValue 'DB_FOREIGN_KEYS' 'true' -Unquoted
