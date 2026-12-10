@@ -2,13 +2,25 @@
 param(
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
-    [int]$Port = 43127,
+    [int]$Port = 0,
     [switch]$NoBrowser
 )
 
 $ErrorActionPreference = 'Stop'
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+if ($Port -lt 0 -or $Port -gt 65535) { throw 'The GRAVEL local port must be between 1 and 65535.' }
+$portWasRequested = $Port -gt 0
+$portFile = Join-Path $DataRoot 'server.port'
+if (-not $portWasRequested) {
+    $Port = 43127
+    if (Test-Path -LiteralPath $portFile) {
+        [int]$savedPort = 0
+        if ([int]::TryParse((Get-Content -LiteralPath $portFile -Raw).Trim(), [ref]$savedPort) -and $savedPort -ge 1 -and $savedPort -le 65535) {
+            $Port = $savedPort
+        }
+    }
+}
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
 if ($DataRoot.TrimEnd('\') -ieq $AppRoot.TrimEnd('\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'GRAVEL data must be stored outside the replaceable application directory.'
@@ -69,9 +81,6 @@ $env:FILESYSTEM_DISK = 'local'
 $pidFile = Join-Path $DataRoot 'server.pid'
 $logOut = Join-Path $DataRoot 'Logs\server.out.log'
 $logErr = Join-Path $DataRoot 'Logs\server.err.log'
-$url = "http://127.0.0.1:$Port"
-$env:APP_URL = $url
-
 function Open-GravelWindow([string]$Address) {
     $edgePath = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft\Edge\Application\msedge.exe'
     if (-not (Test-Path -LiteralPath $edgePath)) {
@@ -128,10 +137,41 @@ if ($existingPid -gt 0) {
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
 }
 
-$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse('127.0.0.1'), $Port)
-try { $listener.Start() } catch {
-    throw "The local GRAVEL port $Port is already in use."
-} finally { $listener.Stop() }
+function Test-GravelPortAvailable([int]$Candidate) {
+    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse('127.0.0.1'), $Candidate)
+    $started = $false
+    try {
+        $probe.Start()
+        $started = $true
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($started) { $probe.Stop() }
+    }
+}
+
+if (-not (Test-GravelPortAvailable $Port)) {
+    if ($portWasRequested) {
+        throw "The requested GRAVEL local port $Port is already in use."
+    }
+
+    $foundPort = $false
+    for ($candidate = 43127; $candidate -le 43150; $candidate++) {
+        if (Test-GravelPortAvailable $candidate) {
+            $Port = $candidate
+            $foundPort = $true
+            break
+        }
+    }
+    if (-not $foundPort) {
+        throw 'No free GRAVEL loopback port was found in the range 43127-43150.'
+    }
+}
+
+Set-Content -LiteralPath $portFile -Value $Port -NoNewline
+$url = "http://127.0.0.1:$Port"
+$env:APP_URL = $url
 
 $server = Start-Process -FilePath $phpPath -ArgumentList @('artisan', 'serve', '--host=127.0.0.1', "--port=$Port") -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr
 Set-Content -LiteralPath $pidFile -Value $server.Id -NoNewline
