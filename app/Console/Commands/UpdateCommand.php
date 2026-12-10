@@ -56,6 +56,16 @@ class UpdateCommand extends Command
      */
     public function handle(): int
     {
+        // GRAVEL updates are delivered as verified offline packages. Do not
+        // let an interactive command unexpectedly contact GitHub.
+        if (config('gravel.offline')
+            && ($this->option('check')
+                || (! $this->option('backup') && ! $this->option('list-backups') && ! $this->option('restore')))) {
+            $this->error('Online update checks and downloads are disabled in the GRAVEL offline edition. Install a verified offline update package instead.');
+
+            return self::FAILURE;
+        }
+
         // Handle --check option
         if ($this->option('check')) {
             return $this->checkForUpdates();
