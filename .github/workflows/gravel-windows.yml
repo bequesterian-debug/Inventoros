@@ -116,3 +116,10 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP 'GRAVEL-Windows-Offline.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
           "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload offline Windows package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GRAVEL-Windows-Offline
+          path: ${{ runner.temp }}/GRAVEL-Windows-Offline.zip
+          retention-days: 14
