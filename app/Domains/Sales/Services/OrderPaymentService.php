@@ -35,6 +35,8 @@ use Illuminate\Validation\ValidationException;
  *  - a refund never exceeds what is currently paid, voiding a payment may
  *    not leave refunds standing against money that was never received, and
  *    voiding a refund may not leave the order paid more than its total;
+ *  - mobile-money references are required and deduplicated per organization,
+ *    with an explicit override retained for reviewed exceptional cases; and
  *  - rows are never edited or deleted, only voided, so the history is an
  *    audit trail.
  *
@@ -46,7 +48,7 @@ final class OrderPaymentService
     /**
      * Record a payment received against an order.
      *
-     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool}  $data
+     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool, allow_duplicate_reference?: bool}  $data
      *
      * @throws ValidationException
      */
