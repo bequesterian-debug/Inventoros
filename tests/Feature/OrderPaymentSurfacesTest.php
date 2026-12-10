@@ -395,6 +395,50 @@ class OrderPaymentSurfacesTest extends TestCase
         $this->assertSame('MCP-1', OrderPayment::firstOrFail()->reference);
     }
 
+    public function test_mcp_mobile_money_duplicate_reference_requires_explicit_confirmation(): void
+    {
+        $firstOrder = $this->order();
+        $secondOrder = $this->order();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $firstOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+            ])
+            ->assertHasErrors();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $firstOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'MPESA-REF-01',
+            ])
+            ->assertOk();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $secondOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'mpesa-ref-01',
+            ])
+            ->assertHasErrors();
+
+        InventorosServer::actingAs($this->admin)
+            ->tool(RecordPaymentTool::class, [
+                'order_id' => $secondOrder->id,
+                'amount' => 10,
+                'method' => 'mobile_money',
+                'reference' => 'mpesa-ref-01',
+                'allow_duplicate_reference' => true,
+            ])
+            ->assertOk();
+
+        $this->assertSame(2, OrderPayment::count());
+    }
+
     public function test_mcp_record_payment_rejects_overpayment_unless_allowed(): void
     {
         $order = $this->order();
