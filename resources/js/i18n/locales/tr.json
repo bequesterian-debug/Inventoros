@@ -2677,7 +2677,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros zaten kurulu.",
+      "alreadyInstalled": "GRAVEL zaten kurulu.",
       "connectionSuccessful": "Veritabanı bağlantısı başarılı.",
       "connectionFailed": "Veritabanı bağlantısı başarısız. Sunucu, port, veritabanı adı, kullanıcı ve parolayı kontrol edin.",
       "databaseInstalled": "Veritabanı kuruldu.",
@@ -2688,10 +2688,10 @@
       "unlocked": "Kurulum sihirbazının kilidi açıldı."
     },
     "welcome": {
-      "title": "Inventoros'a Hoş Geldiniz",
+      "title": "GRAVEL'a Hoş Geldiniz",
       "subtitle": "Herkes İçin Envanter Yönetimi",
       "wizard": "Kurulum Sihirbazı",
-      "description": "Inventoros'u tercih ettiğiniz için teşekkürler! Bu kurulum sihirbazı, yapılandırma sürecinde size rehberlik edecektir.",
+      "description": "GRAVEL'u tercih ettiğiniz için teşekkürler! Bu kurulum sihirbazı, yapılandırma sürecinde size rehberlik edecektir.",
       "includes": "Kurulum süreci şunları içerir",
       "step1": "Sistem Gereksinimleri Kontrolü",
       "step1Desc": "Sunucunuzun tüm gereksinimleri karşıladığını doğrulayın",
@@ -2700,7 +2700,7 @@
       "step3": "Yönetici Hesabı Oluşturma",
       "step3Desc": "Organizasyonunuzu ve yönetici kullanıcınızı oluşturun",
       "step4": "Kurulumu Tamamla",
-      "step4Desc": "Kurulumu sonlandırın ve Inventoros'u kullanmaya başlayın",
+      "step4Desc": "Kurulumu sonlandırın ve GRAVEL'u kullanmaya başlayın",
       "beforeBegin": "Başlamadan önce",
       "beforeBeginDesc": "PHP 8.4.1+, MySQL/PostgreSQL ve gerekli PHP uzantılarının yüklü olduğundan emin olun.",
       "startInstallation": "Kurulumu Başlat",
@@ -2708,7 +2708,7 @@
       "unlockTitle": "Kurulum sihirbazının kilidini açın",
       "unlockDesc": "Devam etmek için kurulum belirtecini girin. Böylece kurulumu yalnızca sunucuya erişimi olan biri tamamlayabilir.",
       "tokenEnv": "Kurulum betiği veya Docker ile kurulduysa: .env dosyasındaki INVENTOROS_SETUP_TOKEN değeridir.",
-      "tokenFile": "Aksi halde (cPanel veya elle kurulum): sunucudaki Inventoros klasöründe storage/app/private/setup-token dosyasındadır.",
+      "tokenFile": "Aksi halde (cPanel veya elle kurulum): sunucudaki GRAVEL klasöründe storage/app/private/setup-token dosyasındadır.",
       "tokenLabel": "Kurulum belirteci",
       "unlock": "Kilidi aç",
       "unlocking": "Kilit açılıyor...",
@@ -2721,7 +2721,7 @@
       "title": "Sistem Gereksinimleri",
       "subtitle": "Sunucu yapılandırmanız kontrol ediliyor",
       "allMet": "Tüm gereksinimler karşılandı!",
-      "allMetDesc": "Sunucunuz Inventoros'u çalıştırmak için tüm gereksinimleri karşılıyor.",
+      "allMetDesc": "Sunucunuz GRAVEL'u çalıştırmak için tüm gereksinimleri karşılıyor.",
       "notMet": "Bazı gereksinimler karşılanmadı",
       "notMetDesc": "Devam etmeden önce lütfen aşağıdaki sorunları düzeltin.",
       "current": "Mevcut",
@@ -2747,7 +2747,7 @@
       "testing": "Bağlantı test ediliyor...",
       "dbExistsHint": "Devam etmeden önce veritabanınızın mevcut olduğundan emin olun. Yükleyici gerekli tabloları oluşturacaktır.",
       "resetTitle": "Bu veritabanında tamamlanmamış bir kurulumdan kalan tablolar var",
-      "resetWarning": "Sıfırlama, Inventoros'a ait olmayanlar dahil bu veritabanındaki tüm tabloları siler ve ardından yeniden kurar. Yalnızca bu veritabanı sadece Inventoros için kullanılıyorsa devam edin.",
+      "resetWarning": "Sıfırlama, GRAVEL'a ait olmayanlar dahil bu veritabanındaki tüm tabloları siler ve ardından yeniden kurar. Yalnızca bu veritabanı sadece GRAVEL için kullanılıyorsa devam edin.",
       "resetConfirm": "Bu veritabanındaki tüm tabloların silineceğini anlıyorum",
       "resetAndInstall": "Veritabanını sıfırla ve kur",
       "installDatabase": "Veritabanını Kur",
@@ -2767,7 +2767,7 @@
       "passwordHint": "En az 8 karakter",
       "confirmPassword": "Şifre Onayı",
       "confirmPasswordHint": "Şifrenizi onaylayın",
-      "accessNote": "Bu yönetici hesabı, Inventoros kurulumunuza tam erişime sahip olacaktır.",
+      "accessNote": "Bu yönetici hesabı, GRAVEL kurulumunuza tam erişime sahip olacaktır.",
       "completeInstallation": "Kurulumu Tamamla",
       "creatingAccount": "Hesap oluşturuluyor...",
       "orgNamePlaceholder": "Acme A.Ş.",
@@ -2776,7 +2776,7 @@
     },
     "complete": {
       "title": "Kurulum Tamamlandı!",
-      "description": "Inventoros başarıyla kuruldu ve yapılandırıldı.",
+      "description": "GRAVEL başarıyla kuruldu ve yapılandırıldı.",
       "whatsNext": "Sırada Ne Var?",
       "step1": "Yönetici hesabınızla giriş yapın",
       "step2": "Ürün kategorilerinizi ve konumlarınızı oluşturun",
@@ -2787,7 +2787,7 @@
       "community": "Topluluk Tartışmaları",
       "issues": "Sorun Bildirin",
       "goToLogin": "Giriş Sayfasına Git",
-      "thankYou": "Inventoros'u tercih ettiğiniz için teşekkürler!"
+      "thankYou": "GRAVEL'u tercih ettiğiniz için teşekkürler!"
     }
   },
   "errors": {
