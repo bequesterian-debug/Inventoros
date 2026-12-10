@@ -55,7 +55,8 @@ try {
         throw 'The GRAVEL SQLite backup could not be created and verified.'
     }
 
-    $versionFile = Join-Path $AppRoot 'VERSION'
+    $versionFile = Join-Path $AppRoot 'GRAVEL_VERSION'
+    if (-not (Test-Path -LiteralPath $versionFile)) { $versionFile = Join-Path $AppRoot 'VERSION' }
     $version = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'unknown' }
     $manifest = @(
         'Product=GRAVEL'
