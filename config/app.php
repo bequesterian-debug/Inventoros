@@ -156,6 +156,6 @@ return [
     |
     */
 
-    'github_repo' => 'inventoros/inventoros',
+    'github_repo' => env('GRAVEL_UPDATE_REPOSITORY', env('INVENTOROS_GITHUB_REPO', 'inventoros/inventoros')),
 
 ];
