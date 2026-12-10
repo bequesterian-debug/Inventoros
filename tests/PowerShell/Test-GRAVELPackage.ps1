@@ -37,6 +37,10 @@ try {
 
     foreach ($required in @(
         (Join-Path $PackageRoot 'GRAVEL-PACKAGE.json'),
+        (Join-Path $PackageRoot 'vendor\autoload.php'),
+        (Join-Path $PackageRoot 'public\build\manifest.json'),
+        (Join-Path $PackageRoot 'runtime\php\php.exe'),
+        (Join-Path $PackageRoot 'runtime\php\php.ini'),
         (Join-Path $PackageRoot 'deployment\windows\Install-GRAVEL.ps1'),
         (Join-Path $PackageRoot 'deployment\windows\Start-GRAVEL.ps1'),
         (Join-Path $PackageRoot 'deployment\windows\Stop-GRAVEL.ps1'),
