@@ -57,6 +57,15 @@ try {
         }
     }
 
+    $desktopPath = [Environment]::GetFolderPath('Desktop')
+    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
+        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $desktopPath $shortcutName) -PathType Leaf)) {
+                throw "The installer did not create the expected desktop shortcut: $shortcutName"
+            }
+        }
+    }
+
     $envText = [System.IO.File]::ReadAllText($envPath)
     foreach ($requiredSetting in @(
         '(?m)^APP_KEY=base64:.+',
@@ -96,6 +105,12 @@ finally {
         }
     }
 
+    $desktopPath = [Environment]::GetFolderPath('Desktop')
+    if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
+        foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
+            Remove-Item -LiteralPath (Join-Path $desktopPath $shortcutName) -Force -ErrorAction SilentlyContinue
+        }
+    }
     $desktopPath = [Environment]::GetFolderPath('Desktop')
     if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
         foreach ($shortcutName in @('GRAVEL.lnk', 'GRAVEL Backup.lnk', 'Stop GRAVEL.lnk')) {
