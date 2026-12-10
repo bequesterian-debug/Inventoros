@@ -56,15 +56,15 @@ try {
     New-Item -ItemType Directory -Force -Path $unsafeData | Out-Null
     $unsafeDatabase = Join-Path $unsafeData 'gravel.sqlite'
     [System.IO.File]::WriteAllText($unsafeDatabase, 'preserve-this-database')
-    $refusedUnsafeInstall = $false
+    $unsafeInstallError = $null
     try {
         & $installerPath -InstallRoot $unsafeRoot
     }
     catch {
-        $refusedUnsafeInstall = $true
+        $unsafeInstallError = $_.Exception.Message
     }
-    if (-not $refusedUnsafeInstall) {
-        throw 'The installer accepted a non-empty database without its original configuration.'
+    if ($unsafeInstallError -notlike '*database exists without its original .env and APP_KEY*') {
+        throw 'The installer did not refuse the orphaned business database for the expected safety reason.'
     }
     if ([System.IO.File]::ReadAllText($unsafeDatabase) -ne 'preserve-this-database') {
         throw 'The installer changed a database it should have refused to touch.'
