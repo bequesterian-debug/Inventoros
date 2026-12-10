@@ -9,6 +9,7 @@ use App\Domains\Organizations\Models\User;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Models\Warehouse;
 use App\Domains\Stock\Services\SingleLocationSetupService;
+use App\Domains\Stock\Services\WarehouseAccessService;
 use App\Http\Controllers\Install\InstallerController;
 use Illuminate\Support\Facades\File;
 use Laravel\Sanctum\Sanctum;
@@ -93,6 +94,30 @@ class SingleLocationSetupTest extends TestCase
         $this->get('/locations')->assertNotFound();
         $this->get('/stock-transfers')->assertNotFound();
         $this->get('/variant-replenishment')->assertNotFound();
+    }
+
+    public function test_single_location_mode_gives_staff_access_to_only_the_internal_stock_location(): void
+    {
+        config(['gravel.single_location' => true]);
+
+        $organization = Organization::factory()->create();
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'admin',
+        ]);
+
+        $location = app(SingleLocationSetupService::class)->ensure($admin);
+        $warehouse = $location->warehouse()->firstOrFail();
+
+        $staff = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'staff',
+        ]);
+
+        $access = app(WarehouseAccessService::class);
+
+        $this->assertSame([$warehouse->id], $access->accessibleWarehouseIds($staff));
+        $this->assertTrue($access->canAccessLocation($staff, $location->id));
     }
 
     public function test_warehouse_specific_replenishment_api_is_hidden_in_single_location_mode(): void
