@@ -20,7 +20,11 @@ foreach ($required in @($PhpSource, $VendorSource, $ManifestSource, $EnvExample,
 }
 
 $PackageManifest = Get-Content -LiteralPath $PackageManifestPath -Raw | ConvertFrom-Json
-if ($PackageManifest.product -ne 'GRAVEL' -or $PackageManifest.profile -ne 'local-single-location') {
+if (
+    $PackageManifest.product -ne 'GRAVEL'
+    -or $PackageManifest.profile -ne 'local-single-location'
+    -or [string]::IsNullOrWhiteSpace([string]$PackageManifest.version)
+) {
     throw 'The selected package is not a supported GRAVEL local single-location build.'
 }
 
@@ -163,7 +167,7 @@ if (-not $alreadyInstalled) {
 }
 
 Write-Host ''
-Write-Host 'GRAVEL application files installed.' -ForegroundColor Green
+Write-Host ("GRAVEL {0} application files installed." -f $PackageManifest.version) -ForegroundColor Green
 Write-Host "Application: $ApplicationPath"
 Write-Host "Business data: $DataPath"
 Write-Host 'Next: run Start-GRAVEL.ps1, then open the local setup page.'
