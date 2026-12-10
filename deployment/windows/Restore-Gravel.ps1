@@ -9,6 +9,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$AppRootPrefix = $AppRoot.TrimEnd('\\') + '\\'
+if ($DataRoot.TrimEnd('\\') -ieq $AppRoot.TrimEnd('\\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'GRAVEL data must be stored outside the replaceable application directory.'
+}
 $phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
 if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime not found: $phpPath" }
 
@@ -49,6 +53,7 @@ if (-not $Force) {
 }
 
 $databasePath = Join-Path (Join-Path $DataRoot 'Data') 'gravel.sqlite'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $databasePath), $DataRoot | Out-Null
 $envFile = Join-Path $DataRoot '.env'
 $storagePath = Join-Path $DataRoot 'Storage'
 $pidFile = Join-Path $DataRoot 'server.pid'
@@ -83,7 +88,6 @@ $storageSwapped = $false
 try {
     if (Test-Path -LiteralPath $databasePath) {
         & (Join-Path $PSScriptRoot 'Backup-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot
-        if ($LASTEXITCODE -ne 0) { throw 'A verified safety backup of the current GRAVEL data could not be created.' }
     }
 
     $restoreCode = '$source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $target = new SQLite3($argv[2]); $ok = $source->backup($target); $target->close(); $source->close(); if (!$ok) { fwrite(STDERR, "SQLite restore staging failed.".PHP_EOL); exit(3); } $check = new SQLite3($argv[2], SQLITE3_OPEN_READONLY); $result = $check->querySingle("PRAGMA integrity_check"); $check->close(); if ($result !== "ok") { fwrite(STDERR, "Restored database integrity check failed: ".$result.PHP_EOL); exit(4); }'
