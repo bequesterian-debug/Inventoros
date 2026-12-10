@@ -119,11 +119,11 @@ extension=bcmath
         $env:PHPRC = $runtimeTarget
         Remove-Item Env:PHP_INI_SCAN_DIR -ErrorAction SilentlyContinue
 
-        $phpVersionId = & $packagedPhp -c $iniPath -r 'echo PHP_VERSION_ID;'
+        $phpVersionId = & $packagedPhp -c $iniPath -d "extension_dir=$extensionDirectory" -r 'echo PHP_VERSION_ID;'
         if ($LASTEXITCODE -ne 0 -or [int]$phpVersionId -lt 80401) {
             throw "Packaged PHP must be 8.4.1 or newer. Detected PHP_VERSION_ID=$phpVersionId"
         }
-        $phpVersion = & $packagedPhp -c $iniPath -r 'echo PHP_VERSION;'
+        $phpVersion = & $packagedPhp -c $iniPath -d "extension_dir=$extensionDirectory" -r 'echo PHP_VERSION;'
         if ($LASTEXITCODE -ne 0) {
             throw 'Could not read the packaged PHP version.'
         }
