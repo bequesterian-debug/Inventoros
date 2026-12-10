@@ -15,39 +15,60 @@ $envFile = Join-Path $DataRoot '.env'
 if (-not (Test-Path -LiteralPath $envFile)) { throw "GRAVEL environment file is missing: $envFile" }
 if (-not (Test-Path -LiteralPath $databasePath)) { throw "GRAVEL database is missing: $databasePath" }
 
-$verifyCode = '$db = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $result = $db->querySingle("PRAGMA integrity_check"); $db->close(); if ($result !== "ok") { fwrite(STDERR, "SQLite integrity check failed: ".$result.PHP_EOL); exit(2); }'
-& $phpPath -r $verifyCode $databasePath
-if ($LASTEXITCODE -ne 0) { throw 'The live GRAVEL database failed its integrity check. No backup was accepted.' }
-
-$timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupRoot = Join-Path $DataRoot 'Backups\PreUpdate'
-$backupDirectory = Join-Path $backupRoot $timestamp
-New-Item -ItemType Directory -Force -Path $backupDirectory | Out-Null
-Copy-Item -LiteralPath $envFile -Destination (Join-Path $backupDirectory '.env') -Force
-
-$storageSource = Join-Path $DataRoot 'Storage'
-if (Test-Path -LiteralPath $storageSource) {
-    Copy-Item -LiteralPath $storageSource -Destination (Join-Path $backupDirectory 'Storage') -Recurse -Force
+$wasRunning = $false
+$pidFile = Join-Path $DataRoot 'server.pid'
+if (Test-Path -LiteralPath $pidFile) {
+    [int]$serverPid = 0
+    if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$serverPid) -and
+        (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
+        $wasRunning = $true
+    }
+}
+if ($wasRunning) {
+    & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
 }
 
-$backupDatabase = Join-Path $backupDirectory 'Data\gravel.sqlite'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backupDatabase) | Out-Null
-$backupCode = '$source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $target = new SQLite3($argv[2]); $ok = $source->backup($target); $target->close(); $source->close(); if (!$ok) { fwrite(STDERR, "SQLite online backup failed.".PHP_EOL); exit(3); } $check = new SQLite3($argv[2], SQLITE3_OPEN_READONLY); $result = $check->querySingle("PRAGMA integrity_check"); $check->close(); if ($result !== "ok") { fwrite(STDERR, "Backup integrity check failed: ".$result.PHP_EOL); exit(4); }'
-& $phpPath -r $backupCode $databasePath $backupDatabase
-if ($LASTEXITCODE -ne 0) {
-    Remove-Item -LiteralPath $backupDirectory -Recurse -Force -ErrorAction SilentlyContinue
-    throw 'The GRAVEL SQLite backup could not be created and verified.'
+try {
+    $verifyCode = '$db = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $result = $db->querySingle("PRAGMA integrity_check"); $db->close(); if ($result !== "ok") { fwrite(STDERR, "SQLite integrity check failed: ".$result.PHP_EOL); exit(2); }'
+    & $phpPath -r $verifyCode $databasePath
+    if ($LASTEXITCODE -ne 0) { throw 'The live GRAVEL database failed its integrity check. No backup was accepted.' }
+
+    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $backupRoot = Join-Path $DataRoot 'Backups'
+    $backupDirectory = Join-Path $backupRoot $timestamp
+    New-Item -ItemType Directory -Force -Path $backupDirectory | Out-Null
+    Copy-Item -LiteralPath $envFile -Destination (Join-Path $backupDirectory '.env') -Force
+
+    $storageSource = Join-Path $DataRoot 'Storage'
+    if (Test-Path -LiteralPath $storageSource) {
+        Copy-Item -LiteralPath $storageSource -Destination (Join-Path $backupDirectory 'Storage') -Recurse -Force
+    } else {
+        New-Item -ItemType Directory -Force -Path (Join-Path $backupDirectory 'Storage') | Out-Null
+    }
+
+    $backupDatabase = Join-Path $backupDirectory 'Data\gravel.sqlite'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backupDatabase) | Out-Null
+    $backupCode = '$source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $target = new SQLite3($argv[2]); $ok = $source->backup($target); $target->close(); $source->close(); if (!$ok) { fwrite(STDERR, "SQLite online backup failed.".PHP_EOL); exit(3); } $check = new SQLite3($argv[2], SQLITE3_OPEN_READONLY); $result = $check->querySingle("PRAGMA integrity_check"); $check->close(); if ($result !== "ok") { fwrite(STDERR, "Backup integrity check failed: ".$result.PHP_EOL); exit(4); }'
+    & $phpPath -r $backupCode $databasePath $backupDatabase
+    if ($LASTEXITCODE -ne 0) {
+        Remove-Item -LiteralPath $backupDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        throw 'The GRAVEL SQLite backup could not be created and verified.'
+    }
+
+    $versionFile = Join-Path $AppRoot 'VERSION'
+    $version = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'unknown' }
+    $manifest = @(
+        'Product=GRAVEL'
+        "Version=$version"
+        "Created=$([DateTimeOffset]::Now.ToString('o'))"
+        'Database=SQLite online backup; PRAGMA integrity_check=ok'
+        'Contents=.env, Data/gravel.sqlite, Storage'
+    )
+    [System.IO.File]::WriteAllLines((Join-Path $backupDirectory 'BACKUP-MANIFEST.txt'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "Verified GRAVEL data backup created: $backupDirectory"
+} finally {
+    if ($wasRunning) {
+        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -NoBrowser
+    }
 }
-
-$versionFile = Join-Path $AppRoot 'VERSION'
-$version = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'unknown' }
-$manifest = @(
-    'Product=GRAVEL'
-    "Version=$version"
-    "Created=$([DateTimeOffset]::Now.ToString('o'))"
-    'Database=SQLite online backup; PRAGMA integrity_check=ok'
-    'Contents=.env, Data/gravel.sqlite, Storage'
-)
-[System.IO.File]::WriteAllLines((Join-Path $backupDirectory 'BACKUP-MANIFEST.txt'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
-
-Write-Host "Verified GRAVEL data backup created: $backupDirectory"
