@@ -308,23 +308,31 @@ class PurchaseOrderController extends Controller
 
         $purchaseOrder->load(['supplier', 'items.product', 'items.variant', 'items.receivingLocation.warehouse']);
 
+        $singleLocationMode = (bool) config('gravel.single_location');
         $locations = ProductLocation::forOrganization((int) $purchaseOrder->organization_id)->active()
             ->where(fn ($query) => $query->whereNull('warehouse_id')->orWhereHas('warehouse', fn ($warehouses) => $warehouses
                 ->where('organization_id', $purchaseOrder->organization_id)->where('is_active', true)));
         app(WarehouseAccessService::class)->scopeLocations($locations, $request->user());
+        if ($singleLocationMode) {
+            $locations->where('code', 'MAIN');
+        }
+
+        $receivingLocations = $locations->with('warehouse:id,name')->orderBy('warehouse_id')->orderBy('name')
+            ->get(['id', 'name', 'code', 'warehouse_id'])
+            ->map(fn (ProductLocation $location) => [
+                'id' => (int) $location->id,
+                'name' => $location->name,
+                'code' => $location->code,
+                'warehouse_id' => $location->warehouse_id !== null ? (int) $location->warehouse_id : null,
+                'warehouse_name' => $location->warehouse?->name,
+            ])->all();
 
         return Inertia::render('PurchaseOrders/Receive', [
             'purchaseOrder' => $purchaseOrder,
             'exchangeRate' => $purchaseOrder->exchangeRateSummary(),
-            'receivingLocations' => $locations->with('warehouse:id,name')->orderBy('warehouse_id')->orderBy('name')
-                ->get(['id', 'name', 'code', 'warehouse_id'])
-                ->map(fn (ProductLocation $location) => [
-                    'id' => (int) $location->id,
-                    'name' => $location->name,
-                    'code' => $location->code,
-                    'warehouse_id' => $location->warehouse_id !== null ? (int) $location->warehouse_id : null,
-                    'warehouse_name' => $location->warehouse?->name,
-                ])->all(),
+            'receivingLocations' => $receivingLocations,
+            'singleLocationMode' => $singleLocationMode,
+            'defaultReceivingLocationId' => $singleLocationMode ? ($receivingLocations[0]['id'] ?? null) : null,
             'pluginComponents' => [
                 'header' => get_page_components('purchase-orders.receive', 'header'),
                 'footer' => get_page_components('purchase-orders.receive', 'footer'),
