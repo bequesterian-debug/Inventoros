@@ -40,9 +40,15 @@ The scripts install the application under %LOCALAPPDATA%\GRAVEL:
 - Data/gravel.sqlite — the client's SQLite database.
 
 The installer generates an application key per installation, configures KES
-and Africa/Nairobi defaults, and creates a one-time installer token. It does
-not run migrations itself; the existing web installer owns schema creation
-and first-administrator setup.
+and Africa/Nairobi defaults, enables GRAVEL local/single-location mode, and
+creates a one-time installer token. During first-administrator setup, GRAVEL
+creates one internal Main Location warehouse and General Stock location so
+existing stock ledgers and purchase receiving can operate. Warehouse
+administration, location management, warehouse switching and stock transfers
+are hidden or blocked in this profile.
+
+The copy step does not run migrations; the existing web installer owns schema
+creation, the internal default stock location and first-administrator setup.
 
 ## Start and stop
 
