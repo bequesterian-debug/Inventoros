@@ -1,13 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
     [int]$Port = 43127,
     [switch]$NoBrowser
 )
 
 $ErrorActionPreference = 'Stop'
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
-$DataRoot = Join-Path $env:LOCALAPPDATA 'GRAVEL'
+$DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $envFile = Join-Path $DataRoot '.env'
 $phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
 
