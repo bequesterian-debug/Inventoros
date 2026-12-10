@@ -35,6 +35,17 @@ if (Test-Path -LiteralPath $existingStop) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not stop the existing GRAVEL server safely.' }
 }
 
+$existingPublicStorageLink = Join-Path $InstallRoot 'public\storage'
+if (Test-Path -LiteralPath $existingPublicStorageLink) {
+    $storageItem = Get-Item -LiteralPath $existingPublicStorageLink -Force
+    if (($storageItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+        throw "Refusing to replace a real public\storage directory during update: $existingPublicStorageLink"
+    }
+    $removeJunction = 'rmdir "{0}"' -f $existingPublicStorageLink
+    & $env:ComSpec /c $removeJunction
+    if ($LASTEXITCODE -ne 0) { throw 'Could not safely remove the existing public storage junction before update.' }
+}
+
 $existingEnv = Join-Path $dataRoot '.env'
 $existingDatabase = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
 $installedMarker = $false
