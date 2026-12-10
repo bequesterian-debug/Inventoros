@@ -15,6 +15,7 @@ The release builder must produce a complete application directory with:
 - deployment/windows/Install-GRAVEL.ps1
 - deployment/windows/Start-GRAVEL.ps1
 - deployment/windows/Stop-GRAVEL.ps1
+- deployment/windows/Backup-GRAVEL.ps1
 
 The bundled PHP runtime must be PHP 8.4.1 or newer and include at least:
 openssl, pdo_sqlite, sqlite3, mbstring, fileinfo, curl, dom, xml, gd, zip,
@@ -49,6 +50,23 @@ are hidden or blocked in this profile.
 
 The copy step does not run migrations; the existing web installer owns schema
 creation, the internal default stock location and first-administrator setup.
+
+## Back up to a USB drive
+
+1. Insert the USB drive.
+2. Run deployment/windows/Backup-GRAVEL.ps1 from the installed GRAVEL folder.
+3. Enter a destination folder on the USB drive when prompted.
+
+The script asks GRAVEL to create a full application backup, then verifies the
+archive manifest and SQLite database using integrity_check and foreign_key_check.
+It copies the archive to the USB drive, compares SHA-256 hashes and verifies
+the copied archive again. It never deletes older backups or overwrites an
+existing USB backup.
+
+To restore on the same installation, copy the ZIP file back into
+ClientApplication/storage/app/backups and use the administrator's Updates
+page to restore it. Moving a backup to a different Windows computer/profile
+still needs a dedicated path-rebasing migration workflow.
 
 ## Start and stop
 
