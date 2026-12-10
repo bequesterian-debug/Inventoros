@@ -99,10 +99,10 @@ if ($installedMarker) {
     $env:FILESYSTEM_DISK = 'local'
 
     $phpPath = Join-Path $InstallRoot 'runtime\php\php.exe'
-    & $phpPath artisan migrate --force
+    & $phpPath (Join-Path $InstallRoot 'artisan') migrate --force
     $migrationCode = $LASTEXITCODE
     if ($migrationCode -ne 0) {
-        Write-Error 'GRAVEL database migration failed. Restoring the previous application and verified data backup.'
+        Write-Warning 'GRAVEL database migration failed. Restoring the previous application and verified data backup.'
         if ($appBackupPath -and (Test-Path -LiteralPath $appBackupPath)) {
             & $robocopy.Source $appBackupPath $InstallRoot /MIR /R:2 /W:1
             if ($LASTEXITCODE -ge 8) { throw 'Migration failed and the previous application files could not be restored. Keep the data backup folder safe.' }
@@ -113,8 +113,8 @@ if ($installedMarker) {
         throw 'GRAVEL update was rolled back because the database migration failed. The previous version and data were restored.'
     }
 
-    & $phpPath artisan optimize:clear
-    if ($LASTEXITCODE -ne 0) { throw 'GRAVEL was migrated, but its application caches could not be cleared. Do not uninstall; review the local log and retry cache clearing.' }
+    & $phpPath (Join-Path $InstallRoot 'artisan') optimize:clear
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'GRAVEL was migrated, but application caches could not be cleared. Review the local log and clear caches before normal use.' }
 }
 
 $startScript = Join-Path $InstallRoot 'deployment\windows\Start-Gravel.ps1'
