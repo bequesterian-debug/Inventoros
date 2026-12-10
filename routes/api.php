@@ -100,7 +100,7 @@ Route::prefix('v1')->as('api.')->middleware('throttle:api')->group(function () {
             Route::delete('invitations/{invitation}', [OrganizationInvitationController::class, 'destroy'])->whereNumber('invitation')->name('invitations.destroy');
         });
 
-        Route::prefix('variant-replenishment')->name('variant-replenishment.')->group(function () {
+        Route::prefix('variant-replenishment')->name('variant-replenishment.')->middleware('gravel.warehouse')->group(function () {
             Route::get('/', [VariantReplenishmentController::class, 'index'])->name('index')->middleware('api.permission:view_products');
             Route::get('/options', [VariantReplenishmentController::class, 'options'])->name('options')->middleware('api.permission:view_products|edit_products,all');
             Route::post('/', [VariantReplenishmentController::class, 'store'])->name('store')->middleware('api.permission:view_products|edit_products,all');
