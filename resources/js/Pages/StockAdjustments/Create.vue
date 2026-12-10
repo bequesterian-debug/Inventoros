@@ -19,6 +19,8 @@ const props = defineProps({
     products: Array,
     types: Object,
     locations: { type: Array, default: () => [] },
+    singleLocationMode: { type: Boolean, default: false },
+    defaultLocationId: { type: Number, default: null },
     preselectedProductId: { type: Number, default: null },
 });
 
@@ -27,7 +29,7 @@ const form = useForm({
     product_variant_id: null,
     type: 'manual',
     adjustment_quantity: 0,
-    location_id: null,
+    location_id: props.singleLocationMode ? props.defaultLocationId : null,
     reason: '',
     notes: '',
 });
@@ -239,7 +241,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         </div>
 
                         <!-- Location (optional) -->
-                        <div v-if="locations.length">
+                        <div v-if="locations.length && !singleLocationMode">
                             <label :for="fieldIdPrefix + '-2'" :class="fieldLabel">{{ t('stockAdjustments.create.locationOptional') }}</label>
                             <select :id="fieldIdPrefix + '-2'"
                                 v-model="form.location_id"
