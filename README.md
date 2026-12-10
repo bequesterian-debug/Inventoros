@@ -43,9 +43,9 @@ The deployment foundation is in `deployment/windows/`:
 - `Stop-GRAVEL.ps1` — stops the managed local server.
 - `Backup-GRAVEL.ps1` — creates a full backup, verifies the SQLite snapshot and foreign keys, copies it to a selected USB folder, and checks the SHA-256 hash.
 
-The installer expects a packaged PHP 8.4 runtime, Composer dependencies and built frontend assets. The runtime is not yet bundled in this repository, and the scripts have not yet completed clean Windows 10/11 qualification. Do not use this development branch as a production installer.
+The package builder can bundle a PHP 8.4 runtime supplied by the build environment together with production Composer dependencies and built frontend assets. The runtime binary is not committed to this repository, and the resulting package has not yet completed clean Windows 10/11 qualification. Do not use this development branch as a production installer.
 
-For the current technical plan and remaining work, see [GRAVEL architecture and reuse plan](docs/gravel/ARCHITECTURE_AND_REUSE_PLAN.md) and the [Windows deployment notes](deployment/windows/README.md).
+For installation and packaging instructions, see the [Windows deployment notes](deployment/windows/README.md). The internal architecture and reuse plan is maintained separately in the development repository.
 
 ## Technology
 
