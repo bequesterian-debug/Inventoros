@@ -33,11 +33,23 @@ New-Item -ItemType Directory -Force -Path $packageRoot, $OutputDirectory | Out-N
 try {
     # Keep source, production vendor files and the built Vite assets. Exclude
     # developer state, tests, internal planning documents, local data and secrets.
+    $excludedDirectories = @(
+        (Join-Path $SourceRoot '.git'),
+        (Join-Path $SourceRoot 'node_modules'),
+        (Join-Path $SourceRoot 'tests'),
+        (Join-Path $SourceRoot 'e2e'),
+        (Join-Path $SourceRoot '.github'),
+        (Join-Path $SourceRoot 'docs'),
+        (Join-Path $SourceRoot 'storage'),
+        (Join-Path $SourceRoot 'runtime'),
+        (Join-Path $SourceRoot 'artifacts')
+    )
     $copyArgs = @(
         $SourceRoot, $packageRoot,
         '/E', '/COPY:DAT', '/DCOPY:DAT', '/R:2', '/W:1',
         '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
-        '/XD', '.git', 'node_modules', 'tests', 'e2e', '.github', 'docs', 'storage', 'runtime', 'artifacts',
+        '/XD'
+    ) + $excludedDirectories + @(
         '/XF', '.env', '*.sqlite', '*.sqlite3', '*.db', 'phpunit.xml', 'phpunit.xml.dist'
     )
     & robocopy.exe @copyArgs
@@ -56,7 +68,8 @@ try {
         throw "Could not stage the PHP runtime (robocopy exit code $LASTEXITCODE)."
     }
 
-    $phpIni = @'
+    $extensionDirectory = (Join-Path $runtimeTarget 'ext').Replace('\', '/')
+    $phpIni = @"
 [PHP]
 engine = On
 short_open_tag = Off
@@ -76,7 +89,7 @@ file_uploads = On
 upload_max_filesize = 64M
 post_max_size = 64M
 date.timezone = Africa/Nairobi
-extension_dir = "ext"
+extension_dir = "$extensionDirectory"
 
 extension=openssl
 extension=pdo_sqlite
@@ -90,7 +103,7 @@ extension=gd
 extension=zip
 extension=intl
 extension=bcmath
-'@
+"@
 
     [System.IO.File]::WriteAllText(
         (Join-Path $runtimeTarget 'php.ini'),
@@ -110,6 +123,10 @@ extension=bcmath
         if ($LASTEXITCODE -ne 0 -or [int]$phpVersionId -lt 80401) {
             throw "Packaged PHP must be 8.4.1 or newer. Detected PHP_VERSION_ID=$phpVersionId"
         }
+        $phpVersion = & $packagedPhp -c $iniPath -r 'echo PHP_VERSION;'
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Could not read the packaged PHP version.'
+        }
 
         $missingExtensions = @(& $packagedPhp -c $iniPath -r 'foreach (["openssl","pdo_sqlite","sqlite3","mbstring","fileinfo","curl","dom","xml","gd","zip","intl","bcmath","tokenizer"] as $extension) { if (! extension_loaded($extension)) { echo $extension, PHP_EOL; } }')
         if ($LASTEXITCODE -ne 0 -or $missingExtensions.Count -gt 0) {
@@ -126,11 +143,15 @@ extension=bcmath
         version = $version
         profile = 'local-single-location'
         database = 'SQLite'
-        php_version = [string](& $packagedPhp -c $iniPath -r 'echo PHP_VERSION;')
+        php_version = [string]$phpVersion
         built_at_utc = [DateTime]::UtcNow.ToString('o')
     }
-    $packageManifest | ConvertTo-Json -Depth 4 |
-        Set-Content -LiteralPath (Join-Path $packageRoot 'GRAVEL-PACKAGE.json') -Encoding utf8
+    $manifestJson = $packageManifest | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText(
+        (Join-Path $packageRoot 'GRAVEL-PACKAGE.json'),
+        $manifestJson + [Environment]::NewLine,
+        [System.Text.UTF8Encoding]::new($false)
+    )
 
     foreach ($required in @(
         (Join-Path $packageRoot 'artisan'),
