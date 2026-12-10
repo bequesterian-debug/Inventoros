@@ -266,12 +266,14 @@ class OrderController extends Controller
             'canPrintPickList' => app(FulfillmentDocumentService::class)->canPrintPickList($order)
                 && app(WarehouseAccessService::class)->canAccessWarehouse(auth()->user(), $order->warehouse_id),
             'canRecordPayments' => $canViewPayments && auth()->user()->hasPermission(Permission::RECORD_PAYMENTS),
+            'canRefund' => ! config('gravel.offline') && $canViewPayments && auth()->user()->hasPermission(Permission::RECORD_PAYMENTS),
+            'defaultPaymentMethod' => config('gravel.offline') ? PaymentMethod::CASH->value : PaymentMethod::CARD->value,
             'paymentMethods' => $canViewPayments
                 ? array_map(fn (PaymentMethod $method) => ['value' => $method->value, 'label' => $method->label()], PaymentMethod::cases())
                 : [],
             // Shipments and the "Ship" modal data (null without view_shipments).
             ...app(OrderShippingPanel::class)->forOrder($order, auth()->user()),
-            'pluginComponents' => [
+            'pluginComponents' => config('gravel.offline') ? [] : [
                 'header' => get_page_components('orders.show', 'header'),
                 'actions' => get_page_components('orders.show', 'actions'),
                 'sidebar' => get_page_components('orders.show', 'sidebar'),
