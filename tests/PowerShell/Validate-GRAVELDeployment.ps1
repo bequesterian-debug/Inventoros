@@ -39,7 +39,7 @@ foreach ($requiredMarker in @('$PhpIniPath', "'-c'")) {
 }
 
 $installerScript = [System.IO.File]::ReadAllText((Join-Path $DeploymentDirectory 'Install-GRAVEL.ps1'))
-foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED', 'GRAVEL_SINGLE_LOCATION', 'GRAVEL-PACKAGE.json', 'extension_dir', '-c $PhpIniPath')) {
+foreach ($requiredMarker in @('pdo_sqlite', 'vendor\autoload.php', 'public\build\manifest.json', 'INVENTOROS_INSTALLED', 'GRAVEL_SINGLE_LOCATION', 'GRAVEL-PACKAGE.json', 'extension_dir', '-c $PhpIniPath', 'WScript.Shell', 'GRAVEL Backup')) {
     if ($installerScript -notmatch [regex]::Escape($requiredMarker)) {
         throw "The Windows installer is missing required package check: $requiredMarker"
     }
