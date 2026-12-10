@@ -156,5 +156,5 @@ New-GravelShortcut (Join-Path $desktop 'GRAVEL.lnk') $startScript 'Start GRAVEL 
 Write-Host "GRAVEL installed to $InstallRoot"
 Write-Host "Business data remains separate under $dataRoot"
 if ($StartWhenFinished) {
-    & $startScript -AppRoot $InstallRoot
+    & $startScript -AppRoot $InstallRoot -DataRoot $dataRoot
 }
