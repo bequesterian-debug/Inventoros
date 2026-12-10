@@ -9,6 +9,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$AppRootPrefix = $AppRoot.TrimEnd('\\') + '\\'
+if ($DataRoot.TrimEnd('\\') -ieq $AppRoot.TrimEnd('\\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'GRAVEL data must be stored outside the replaceable application directory.'
+}
 $envFile = Join-Path $DataRoot '.env'
 $phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
 
