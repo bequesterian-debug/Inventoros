@@ -88,6 +88,11 @@ try {
     if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
         throw 'The installer did not create the external SQLite database file.'
     }
+    $tokenPath = Join-Path $ApplicationRoot 'storage\app\private\setup-token'
+    if (-not (Test-Path -LiteralPath $tokenPath -PathType Leaf) -or (Get-Item -LiteralPath $tokenPath).Length -lt 40) {
+        throw 'The installer did not create a strong one-time setup token.'
+    }
+    $initialSetupToken = [System.IO.File]::ReadAllText($tokenPath).Trim()
 
     $desktopPath = [Environment]::GetFolderPath('Desktop')
     if (-not [string]::IsNullOrWhiteSpace($desktopPath)) {
@@ -114,6 +119,9 @@ try {
     }
     if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
         throw 'Re-running the installer lost the existing SQLite database.'
+    }
+    if ([System.IO.File]::ReadAllText($tokenPath).Trim() -ne $initialSetupToken) {
+        throw 'Re-running the installer changed or lost the existing one-time setup token.'
     }
     $envText = $reinstalledEnv
 
