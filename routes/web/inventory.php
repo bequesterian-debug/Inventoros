@@ -84,10 +84,10 @@ Route::prefix('products/{product}/qr')->name('products.qr.')->middleware('permis
 });
 Route::get('/locations/qr/bulk-print', [QrCodeController::class, 'bulkPrintLocations'])
     ->name('locations.qr.bulk-print')
-    ->middleware('permission:manage_locations');
+    ->middleware(['permission:manage_locations', 'gravel.warehouse']);
 Route::get('/locations/{location}/qr/print', [QrCodeController::class, 'printLocation'])
     ->name('locations.qr.print')
-    ->middleware('permission:manage_locations');
+    ->middleware(['permission:manage_locations', 'gravel.warehouse']);
 
 // SKU Management
 Route::prefix('sku')->name('sku.')->middleware('permission:view_products')->group(function () {
@@ -132,7 +132,7 @@ Route::resource('categories', ProductCategoryController::class)
 // Locations - Permission based
 Route::resource('locations', ProductLocationController::class)
     ->except(['create', 'show', 'edit'])
-    ->middleware('permission:manage_locations');
+    ->middleware(['permission:manage_locations', 'gravel.warehouse']);
 
 // Warehouse administration and stock transfers are intentionally unavailable
 // in GRAVEL's single-location deployment profile. The default warehouse row
