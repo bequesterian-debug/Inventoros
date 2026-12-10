@@ -35,5 +35,6 @@ return [
         'email' => false,
         'webhooks' => false,
         'shipping' => false,
+        'storage' => false,
     ],
 ];
