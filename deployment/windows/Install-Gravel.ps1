@@ -10,6 +10,10 @@ $ErrorActionPreference = 'Stop'
 $sourceRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$InstallRootPrefix = $InstallRoot.TrimEnd('\\') + '\\'
+if ($DataRoot.TrimEnd('\\') -ieq $InstallRoot.TrimEnd('\\') -or $DataRoot.StartsWith($InstallRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'GRAVEL data must be stored outside the replaceable application directory.'
+}
 
 if ($sourceRoot.TrimEnd('\') -ieq $InstallRoot.TrimEnd('\')) {
     throw 'Run the installer from the extracted USB/download package, not from inside the installed GRAVEL folder.'
