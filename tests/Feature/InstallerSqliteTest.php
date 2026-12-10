@@ -28,7 +28,7 @@ class InstallerSqliteTest extends TestCase
 
     public function test_sqlite_connection_test_accepts_a_file_without_server_credentials(): void
     {
-        $database = storage_path('app/testing/gravel installer.sqlite');
+        $database = storage_path('app/testing/gravel-sqlite/gravel installer.sqlite');
         File::ensureDirectoryExists(dirname($database));
         File::delete($database);
 
@@ -45,7 +45,7 @@ class InstallerSqliteTest extends TestCase
             $this->assertFileExists($database);
         } finally {
             File::delete($database);
-            File::deleteDirectory(storage_path('app/testing'));
+            File::deleteDirectory(storage_path('app/testing/gravel-sqlite'));
         }
     }
 
