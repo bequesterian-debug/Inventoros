@@ -9,6 +9,9 @@ use App\Domains\Organizations\Models\User;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Models\Warehouse;
 use App\Domains\Stock\Services\SingleLocationSetupService;
+use App\Http\Controllers\Install\InstallerController;
+use Illuminate\Support\Facades\File;
+use Tests\Feature\Concerns\UnlocksInstaller;
 use App\Http\Middleware\CheckInstallation;
 use App\Http\Middleware\EnsureActiveOrganizationMatches;
 use App\Http\Middleware\CheckPermission;
@@ -18,6 +21,56 @@ use Tests\TestCase;
 class SingleLocationSetupTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_installer_creates_the_internal_location_and_keeps_local_services_local(): void
+    {
+        config([
+            'gravel.local_mode' => true,
+            'gravel.single_location' => true,
+        ]);
+
+        $envDirectory = storage_path('app/testing');
+        File::ensureDirectoryExists($envDirectory);
+        $envPath = $envDirectory.'/gravel-installer.env';
+        File::put($envPath, "APP_KEY=base64:testing-key\nSESSION_DRIVER=file\nCACHE_STORE=file\nQUEUE_CONNECTION=sync\nINVENTOROS_INSTALLED=false\n");
+
+        $this->app->bind(InstallerController::class, function () use ($envPath) {
+            return new class($envPath) extends InstallerController {
+                public function __construct(private string $testEnvPath)
+                {
+                }
+
+                protected function envFilePath(): string
+                {
+                    return $this->testEnvPath;
+                }
+            };
+        });
+
+        try {
+            $this->unlockInstaller();
+
+            $this->postJson('/install/admin', [
+                'organization_name' => 'GRAVEL Test Shop',
+                'admin_name' => 'Test Administrator',
+                'admin_email' => 'gravel-installer@example.test',
+                'admin_password' => 'StrongTestPassword123!',
+                'admin_password_confirmation' => 'StrongTestPassword123!',
+            ])->assertOk()->assertJson(['success' => true]);
+
+            $organization = Organization::where('name', 'GRAVEL Test Shop')->firstOrFail();
+            $this->assertSame(1, Warehouse::forOrganization($organization->id)->count());
+            $this->assertSame(1, ProductLocation::forOrganization($organization->id)->count());
+
+            $env = File::get($envPath);
+            $this->assertStringContainsString('SESSION_DRIVER="file"', $env);
+            $this->assertStringContainsString('CACHE_STORE="file"', $env);
+            $this->assertStringContainsString('QUEUE_CONNECTION="sync"', $env);
+            $this->assertStringContainsString('INVENTOROS_INSTALLED="true"', $env);
+        } finally {
+            File::deleteDirectory($envDirectory);
+        }
+    }
 
     public function test_warehouse_location_and_transfer_pages_are_hidden_in_single_location_mode(): void
     {
