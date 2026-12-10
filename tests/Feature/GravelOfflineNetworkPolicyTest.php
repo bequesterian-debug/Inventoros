@@ -13,6 +13,7 @@ use App\Domains\Fulfillment\Services\CarrierManager;
 use App\Domains\Fulfillment\Services\Carriers\EasyPostCarrier;
 use App\Domains\Fulfillment\Services\Carriers\ManualCarrier;
 use App\Domains\Notifications\Services\WebhookService;
+use App\Domains\Platform\Services\FileStorageService;
 use App\Domains\Organizations\Services\OrganizationMailer;
 use App\Domains\Platform\Services\Marketplace\MarketplaceClient;
 use App\Domains\Platform\Services\Marketplace\MarketplaceException;
@@ -76,6 +77,27 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         WebhookService::dispatch('order.created', ['order_id' => 1], 1);
 
         $this->assertTrue(true);
+    }
+
+
+    public function test_file_storage_is_forced_to_local_disks_offline(): void
+    {
+        config(['gravel.offline' => true]);
+
+        $storage = app(FileStorageService::class);
+
+        $this->assertSame('public', $storage->uploadsDisk('public'));
+        $this->assertSame('local', $storage->uploadsDisk());
+        $this->assertSame([
+            'products' => 'public',
+            'logos' => 'local',
+            'labels' => 'local',
+            'imports' => 'local',
+            'exports' => 'local',
+        ], $storage->purposes());
+
+        $this->expectException(\\RuntimeException::class);
+        $storage->check('s3');
     }
 
     public function test_only_manual_shipping_is_available_offline(): void
