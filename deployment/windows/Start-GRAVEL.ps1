@@ -10,6 +10,7 @@ Set-StrictMode -Version Latest
 $ApplicationPath = Join-Path $InstallRoot 'ClientApplication'
 $PhpPath = Join-Path $ApplicationPath 'runtime\php\php.exe'
 $Url = 'http://127.0.0.1:8765'
+$InstallUrl = "$Url/install"
 $PidPath = Join-Path $ApplicationPath 'storage\app\gravel-server.pid'
 $LogPath = Join-Path $ApplicationPath 'storage\logs'
 
@@ -47,7 +48,7 @@ try {
         if ($null -eq $knownProcess) {
             throw 'Port 8765 is responding, but its process could not be verified as this GRAVEL installation. No browser was opened.'
         }
-        if (-not $NoBrowser) { Start-Process $Url }
+        if (-not $NoBrowser) { Start-Process $InstallUrl }
         Write-Host "GRAVEL is already running at $Url"
         exit 0
     }
