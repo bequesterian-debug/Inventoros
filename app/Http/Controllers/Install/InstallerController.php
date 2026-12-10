@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Install;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
 use App\Domains\Platform\Models\SystemSetting;
+use App\Domains\Stock\Models\ProductLocation;
 use App\Http\Controllers\Controller;
 use App\Support\AppVersion;
 use App\Support\InstallationState;
@@ -549,6 +550,18 @@ class InstallerController extends Controller
                 'timezone' => config('gravel.default_timezone', config('app.timezone', 'UTC')),
                 'is_active' => true,
             ]);
+
+            // Stock operations need a default bin, but GRAVEL does not expose
+            // warehouse or branch administration. This location is local to
+            // the single business and is not attached to a warehouse.
+            if (config('gravel.offline')) {
+                ProductLocation::create([
+                    'organization_id' => $organization->id,
+                    'name' => config('gravel.default_location_name', 'Main Stock'),
+                    'code' => 'MAIN',
+                    'is_active' => true,
+                ]);
+            }
 
             // Create admin user
             User::create([
