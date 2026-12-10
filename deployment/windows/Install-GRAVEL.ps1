@@ -38,6 +38,17 @@ $envPath = Join-Path $ApplicationPath '.env'
 
 New-Item -ItemType Directory -Force -Path $InstallRoot, $DataPath | Out-Null
 
+# Do not regenerate the APP_KEY around an existing database, and do not let a
+# re-install silently create an empty database when the configured one vanished.
+$hasExistingConfiguration = Test-Path -LiteralPath $envPath -PathType Leaf
+$hasExistingDatabase = Test-Path -LiteralPath $DatabasePath -PathType Leaf
+if ($hasExistingConfiguration -and -not $hasExistingDatabase) {
+    throw 'The configured GRAVEL database is missing. Restore a verified backup before reinstalling; no empty database was created.'
+}
+if (-not $hasExistingConfiguration -and $hasExistingDatabase -and (Get-Item -LiteralPath $DatabasePath).Length -gt 0) {
+    throw 'A GRAVEL database exists without its original .env and APP_KEY. Refusing to generate a new key or risk business data.'
+}
+
 # Never mirror or delete destination files. Existing .env, storage and client
 # data survive a re-run; only application files are refreshed from the package.
 $copyArgs = @(
