@@ -68,7 +68,7 @@ The scripts install the application under %LOCALAPPDATA%\GRAVEL:
 - ClientApplication/ — application files and bundled PHP runtime.
 - Data/gravel.sqlite — the client's SQLite database.
 
-The installer generates an application key per installation, configures KES
+The installer creates desktop shortcuts for GRAVEL, GRAVEL Backup and Stop GRAVEL. It generates an application key per installation, configures KES
 and Africa/Nairobi defaults, enables GRAVEL local/single-location mode, and
 creates a one-time installer token. During first-administrator setup, GRAVEL
 creates one internal Main Location warehouse and General Stock location so
