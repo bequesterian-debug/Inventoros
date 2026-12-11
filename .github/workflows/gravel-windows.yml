@@ -59,7 +59,7 @@ jobs:
         uses: shivammathur/setup-php@2.40.0 # v2.40.0
         with:
           php-version: '8.4'
-          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, sodium
+          extensions: mbstring, xml, ctype, fileinfo, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, sodium
           coverage: none
 
       - name: Set up Node
