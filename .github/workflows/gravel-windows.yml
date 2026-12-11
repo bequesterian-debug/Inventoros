@@ -40,7 +40,7 @@ on:
       - '.github/workflows/gravel-windows.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: gravel-windows-${{ github.event.pull_request.number || github.ref }}
@@ -53,11 +53,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@2.40.0 # v2.40.0
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef3d1a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           extensions: mbstring, xml, ctype, fileinfo, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, sodium
@@ -68,21 +67,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-
-      - name: Resolve patched Laravel and Guzzle dependencies
-        shell: pwsh
-        run: |
-          composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-interaction --prefer-dist --no-progress
-          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the patched PHP dependencies.' }
-          git diff --quiet -- composer.lock
-          if ($LASTEXITCODE -ne 0) {
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add composer.lock
-            git commit -m 'chore(deps): update patched Laravel and Guzzle'
-            git push origin "HEAD:$env:GITHUB_HEAD_REF"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not push the refreshed Composer lock file.' }
-          }
 
       - name: Install development dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
