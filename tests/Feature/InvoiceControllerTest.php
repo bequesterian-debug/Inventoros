@@ -35,6 +35,8 @@ class InvoiceControllerTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('local');
+
         SystemSetting::set('installed', true, 'boolean');
 
         $this->organization = Organization::create([
