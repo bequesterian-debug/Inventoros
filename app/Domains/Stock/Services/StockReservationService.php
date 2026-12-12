@@ -81,7 +81,7 @@ final class StockReservationService
     public function reserve(
         Product $product,
         ?ProductVariant $variant,
-        int $quantity,
+        float $quantity,
         string $owner,
         string $reference,
         ?int $locationId = null,
@@ -94,6 +94,10 @@ final class StockReservationService
 
         if ($quantity <= 0) {
             throw new InvalidArgumentException('A reservation must hold at least one unit.');
+        }
+
+        if (abs($quantity - round($quantity)) > 0.0000001) {
+            throw new InvalidArgumentException('Stock reservations must use whole units.');
         }
 
         if ($expiresAt !== null && ! $expiresAt->isFuture()) {
