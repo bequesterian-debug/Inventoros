@@ -10,6 +10,7 @@ import PluginSlot from '@/Components/PluginSlot.vue';
 import ProductFormActions from '@/Components/Products/ProductFormActions.vue';
 import ProductVariantManager from '@/Components/ProductVariantManager.vue';
 import ProductSupplierManager from '@/Components/ProductSupplierManager.vue';
+import ProductUnitManager from '@/Components/ProductUnitManager.vue';
 import QuickAddModal from '@/Components/QuickAddModal.vue';
 import SKUGeneratorModal from '@/Components/SKUGeneratorModal.vue';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
@@ -43,6 +44,7 @@ const form = useForm({
     sku: '',
     price: '',
     wholesale_price: '',
+    units: [{ name: 'Piece', abbreviation: 'pc', conversion_factor: '1.000', price: '', wholesale_price: '', is_base: true, is_active: true }],
     purchase_price: '',
     tax_rate: '',
     currency: props.defaultCurrency || 'USD',
@@ -585,6 +587,17 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 :product-purchase-price="form.purchase_price"
                                 :currency-symbol="getCurrencySymbol(form.currency)"
                             />
+                        </div>
+                    </Card>
+                </div>
+
+                <!-- Selling units and stock conversion -->
+                <div class="lg:col-span-2">
+                    <Card :padded="false">
+                        <div class="px-5 pt-5"><h2 class="text-balance text-sm font-semibold text-text-primary">Stock and selling units</h2></div>
+                        <div class="p-5">
+                            <ProductUnitManager v-model="form.units" :currency-symbol="getCurrencySymbol(form.currency)" />
+                            <p v-if="form.errors.units" :class="fieldError">{{ form.errors.units }}</p>
                         </div>
                     </Card>
                 </div>
