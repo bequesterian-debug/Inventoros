@@ -16,8 +16,6 @@ return new class extends Migration
         Schema::table('products', function (Blueprint $table): void {
             $table->integer('min_stock')->default(0)->change();
             $table->integer('max_stock')->nullable()->change();
-            $table->integer('reorder_point')->nullable()->change();
-            $table->integer('reorder_quantity')->nullable()->change();
         });
 
         Schema::table('product_variants', function (Blueprint $table): void {
