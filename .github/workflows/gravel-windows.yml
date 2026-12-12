@@ -5,6 +5,7 @@ on:
     paths:
       - 'composer.json'
       - 'composer.lock'
+      - '.env.example'
       - 'app/Http/Controllers/Install/**'
       - 'app/Http/Controllers/Order/OrderController.php'
       - 'app/Console/Commands/UpdateCommand.php'
@@ -31,6 +32,7 @@ on:
       - 'resources/js/Pages/Orders/Show.vue'
       - 'resources/js/Pages/Settings/Index.vue'
       - 'resources/js/Components/**'
+      - 'resources/js/i18n/locales/**'
       - 'resources/views/app.blade.php'
       - 'routes/**'
       - 'tests/Feature/GravelOfflineInstallerTest.php'
