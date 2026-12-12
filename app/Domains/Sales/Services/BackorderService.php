@@ -41,7 +41,7 @@ final class BackorderService
      * Fulfil outstanding backorders for one product (or variant), oldest order
      * first, up to currently available stock. Returns the units fulfilled.
      */
-    public function reconcileForProduct(int $organizationId, int $productId, ?int $variantId = null): int
+    public function reconcileForProduct(int $organizationId, int $productId, ?int $variantId = null): float
     {
         // Cheap guard so every stock increase does not open a transaction.
         if (! $this->hasOpenBackorder($organizationId, $productId, $variantId)) {
