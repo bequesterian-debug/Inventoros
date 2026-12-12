@@ -330,12 +330,12 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                 <div class="space-y-4 xl:col-span-2">
                     <div class="flex items-center justify-between rounded-lg border border-border-subtle bg-surface-panel px-4 py-3">
                         <div>
-                            <p class="text-sm font-medium text-text-primary">Wholesale pricing</p>
-                            <p class="text-xs text-text-tertiary">Use saved wholesale prices for eligible products added to this sale.</p>
+                            <p class="text-sm font-medium text-text-primary">{{ t('orders.create.wholesalePricing.title') }}</p>
+                            <p class="text-xs text-text-tertiary">{{ t('orders.create.wholesalePricing.description') }}</p>
                         </div>
                         <label class="flex items-center gap-2 text-sm font-medium text-text-primary">
                             <input v-model="wholesaleMode" @change="repriceLines" type="checkbox" class="rounded border-border-subtle" />
-                            Wholesale
+                            {{ t('orders.create.wholesalePricing.toggle') }}
                         </label>
                     </div>
                     <!-- Customer info -->
@@ -345,7 +345,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <CustomerPicker :selected="selectedCustomer" @select="selectCustomer" @clear="clearCustomer" />
                             <p v-if="form.errors.customer_id" :class="fieldError" :id="errorId('customer_id')">{{ form.errors.customer_id }}</p>
                             <div>
-                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">(optional)</span></label>
+                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">({{ t('common.optional') }})</span></label>
                                 <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" v-bind="fieldErrorAttrs('customer_name')" />
                                 <p v-if="form.errors.customer_name" :class="fieldError" :id="errorId('customer_name')">{{ form.errors.customer_name }}</p>
                             </div>
