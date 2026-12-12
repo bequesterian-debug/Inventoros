@@ -794,7 +794,7 @@ final class WorkOrderTrackedProductionTest extends TestCase
         ]);
     }
 
-    private function setBin(Product $product, float $quantity): void
+    private function setBin(Product $product, int|float|string $quantity): void
     {
         ProductLocationStock::updateOrCreate(
             ['product_id' => $product->id, 'location_id' => $this->location->id],
