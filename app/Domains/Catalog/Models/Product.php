@@ -248,6 +248,12 @@ class Product extends Model
         return $this->hasMany(ProductLocationStock::class);
     }
 
+    /** Configured selling units and their conversion into base stock units. */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class)->orderBy('position')->orderBy('id');
+    }
+
     /**
      * Per-warehouse stock thresholds for this product.
      *
