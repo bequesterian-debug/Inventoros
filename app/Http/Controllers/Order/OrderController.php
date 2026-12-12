@@ -582,7 +582,7 @@ class OrderController extends Controller
                 }
             })])
             ->orderBy('name')
-            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'wholesale_price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'category_id', 'location_id']);
+            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'wholesale_price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'allow_fractional_sales', 'category_id', 'location_id']);
 
         // A kit's own stock is never sold: it offers how many can be made from
         // its components (0 when it cannot be sold), worked out once for all kits.
@@ -610,6 +610,7 @@ class OrderController extends Controller
                     ? collect($makeable[$product->id]['components'] ?? [])->firstWhere('limiting', true)['name'] ?? null
                     : null,
                 'has_variants' => (bool) $product->has_variants,
+                'allow_fractional_sales' => (bool) $product->allow_fractional_sales,
                 // Selling units are snapshots of the product's configured
                 // base-unit conversions; the order service validates them
                 // again against the locked product before stock is moved.
