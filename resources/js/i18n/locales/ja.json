@@ -682,6 +682,8 @@
       "reorderPointHint": "自動発注のきっかけとなる在庫数",
       "reorderQuantity": "発注数量",
       "reorderQuantityHint": "在庫が発注点に達したときに発注する数量",
+      "allowFractionalSales": "小数数量での販売を許可",
+      "allowFractionalSalesHint": "この商品は 0.50、1.25、2.75 などの数量で販売できます。初期設定では整数数量を使用します。",
       "allowBackorder": "入荷待ち注文を許可",
       "allowBackorderHint": "在庫切れのときもこの商品の注文を受け付け、在庫が入荷したら引き当てます。",
       "releaseDate": "発売日",
