@@ -54,7 +54,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('organization_id', $organizationId)->whereNull('deleted_at')],
             // Blank means the organization's currency (OrderService).
             'currency' => ['nullable', 'string', Rule::in(self::currencyCodes((int) $organizationId))],
-            'customer_name' => 'required|string|max:255',
+            'customer_name' => 'nullable|string|max:255',
             'customer_email' => 'nullable|email|max:255',
             'customer_address' => 'nullable|string',
             'status' => 'required|in:pending,processing,shipped,delivered,cancelled',
