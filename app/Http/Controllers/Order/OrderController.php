@@ -575,7 +575,7 @@ class OrderController extends Controller
     {
         $products = Product::forOrganization($organizationId)
             ->active()
-            ->with(['variants' => fn ($query) => $query->where(function ($q) use ($keepVariantIds) {
+            ->with(['units', 'variants' => fn ($query) => $query->where(function ($q) use ($keepVariantIds) {
                 $q->where('is_active', true);
                 if ($keepVariantIds !== []) {
                     $q->orWhereIn('id', $keepVariantIds);
@@ -610,6 +610,18 @@ class OrderController extends Controller
                     ? collect($makeable[$product->id]['components'] ?? [])->firstWhere('limiting', true)['name'] ?? null
                     : null,
                 'has_variants' => (bool) $product->has_variants,
+                // Selling units are snapshots of the product's configured
+                // base-unit conversions; the order service validates them
+                // again against the locked product before stock is moved.
+                'units' => $product->units->where('is_active', true)->map(fn ($unit) => [
+                    'id' => $unit->id,
+                    'name' => $unit->name,
+                    'abbreviation' => $unit->abbreviation,
+                    'conversion_factor' => $unit->conversion_factor,
+                    'price' => $unit->price,
+                    'wholesale_price' => $unit->wholesale_price,
+                    'is_base' => (bool) $unit->is_base,
+                ])->values()->all(),
                 'variants' => $product->has_variants
                     ? $product->variants->map(fn (ProductVariant $variant) => [
                         'id' => $variant->id,
