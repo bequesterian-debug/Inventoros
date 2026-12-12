@@ -310,7 +310,7 @@
     "createdAt": "Creado",
     "updatedAt": "Última actualización",
     "required": "Obligatorio",
-    "optional": "Opcional",
+    "optional": "opcional",
     "version": "Versión",
     "author": "Autor",
     "items": "elementos",
@@ -553,7 +553,12 @@
       "variantStockHint": "El stock se rastrea por variante cuando las variantes están habilitadas.",
       "notesPlaceholder": "Notas adicionales sobre este producto...",
       "createProduct": "Crear producto",
-      "subtitle": "Crea un producto con precios, stock, variantes e imágenes."
+      "subtitle": "Crea un producto con precios, stock, variantes e imágenes.",
+      "wholesalePrice": {
+        "label": "Precio mayorista",
+        "placeholder": "Déjalo en blanco si no corresponde",
+        "hint": "Precio mayorista por unidad en la moneda del producto. Selecciona precios mayoristas al crear una venta."
+      }
     },
     "edit": {
       "title": "Editar producto",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Vinculado al cliente guardado {name}",
       "clearCustomer": "Usar un cliente ocasional",
       "description": "Agrega un pedido de cliente y sus líneas.",
-      "addAtLeastOneProduct": "Agrega al menos un producto al pedido."
+      "addAtLeastOneProduct": "Agrega al menos un producto al pedido.",
+      "wholesalePricing": {
+        "title": "Precios al por mayor",
+        "description": "Usa los precios mayoristas guardados para los productos aplicables de esta venta.",
+        "toggle": "Mayorista"
+      }
     },
     "show": {
       "kitContains": "Contiene",
