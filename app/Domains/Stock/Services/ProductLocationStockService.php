@@ -83,7 +83,7 @@ final class ProductLocationStockService
      */
     public function totalAssigned(Product|ProductVariant $product): int
     {
-        return (int) $this->bins($product)
+        return (float) $this->bins($product)
             ->sum('quantity');
     }
 
@@ -246,12 +246,12 @@ final class ProductLocationStockService
                 break;
             }
 
-            $take = min($remaining, (int) $bin->quantity);
+            $take = min($remaining, (float) $bin->quantity);
 
             if ($take > 0) {
                 $bin->decrement('quantity', $take);
                 $remaining -= $take;
-                $this->reservations()->reportShortfall($product instanceof ProductVariant ? $product->product : $product, $product instanceof ProductVariant ? $product : null, (int) $bin->location_id, (int) $bin->quantity);
+                $this->reservations()->reportShortfall($product instanceof ProductVariant ? $product->product : $product, $product instanceof ProductVariant ? $product : null, (int) $bin->location_id, (float) $bin->quantity);
             }
         }
     }
@@ -289,7 +289,7 @@ final class ProductLocationStockService
         }
 
         $this->assertLocation($product, $locationId);
-        $onHand = (int) $product->newQueryWithoutScopes()->whereKey($product->id)->value('stock');
+        $onHand = (float) $product->newQueryWithoutScopes()->whereKey($product->id)->value('stock');
         $this->ensureBinned($product, max(0, $onHand - $quantity));
 
         $this->bins($product)->firstOrCreate(
@@ -315,7 +315,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function applyDelta(Product|ProductVariant $product, int $locationId, float $delta, bool $allowNegativeBin = false, bool $respectHolds = true): int
+    public function applyDelta(Product|ProductVariant $product, int $locationId, float $delta, bool $allowNegativeBin = false, bool $respectHolds = true): float
     {
         $this->assertLocation($product, $locationId);
         $this->ensureBinned($product);
@@ -325,7 +325,7 @@ final class ProductLocationStockService
             ['organization_id' => $product->organization_id, 'quantity' => 0],
         );
 
-        $after = (int) $row->quantity + $delta;
+        $after = (float) $row->quantity + $delta;
 
         if (! $allowNegativeBin && $after < 0) {
             throw new InsufficientStockException(
@@ -339,7 +339,7 @@ final class ProductLocationStockService
             if ($respectHolds && $held > 0 && $after < $held) {
                 throw new InsufficientStockException(
                     'Cannot remove '.abs($delta)." units from that location for {$product->name}: only "
-                    .max(0, (int) $row->quantity - $held)." available there ({$row->quantity} on hand, {$held} reserved)."
+                    .max(0, (float) $row->quantity - $held)." available there ({$row->quantity} on hand, {$held} reserved)."
                 );
             }
         }
@@ -362,7 +362,7 @@ final class ProductLocationStockService
      * moved products.stock (receive(), opening stock); by default the
      * product's current stock is seeded.
      */
-    public function ensureBinned(Product|ProductVariant $product, ?int $seedQuantity = null): void
+    public function ensureBinned(Product|ProductVariant $product, ?float $seedQuantity = null): void
     {
         if ($this->primaryLocation($product) === null) {
             return;
@@ -422,7 +422,7 @@ final class ProductLocationStockService
                         'organization_id' => $product->organization_id,
                         'product_id' => $product->id,
                         'location_id' => $product->location_id,
-                        'quantity' => (int) $product->stock,
+                        'quantity' => (float) $product->stock,
                     ]);
 
                     $created++;
