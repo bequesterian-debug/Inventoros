@@ -312,7 +312,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): int
+    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): float
     {
         return $this->onHand($product, $variant, $locationId) - $this->reserved($product, $variant, $locationId);
     }
@@ -322,7 +322,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function reserved(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): int
+    public function reserved(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): float
     {
         if ($locationId !== null) {
             return $this->reservedAtLocation((int) $product->id, $locationId, $variant?->id);
@@ -492,7 +492,7 @@ final class StockReservationService
      *
      * @param  array<int, int>  $exceptIds
      */
-    public function reservedTotal(int $productId, ?int $variantId, array $exceptIds = []): int
+    public function reservedTotal(int $productId, ?int $variantId, array $exceptIds = []): float
     {
         return (int) $this->activeQuery()
             ->where('product_id', $productId)
@@ -530,7 +530,7 @@ final class StockReservationService
     /**
      * Units held in one location bin of a product.
      */
-    public function reservedAtLocation(int $productId, int $locationId, ?int $variantId = null): int
+    public function reservedAtLocation(int $productId, int $locationId, ?int $variantId = null): float
     {
         return (int) $this->activeQuery()
             ->where('product_id', $productId)
