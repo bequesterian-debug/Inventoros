@@ -93,9 +93,13 @@ final class TrackedStockAllocationService
      *
      * @api
      */
-    public function releaseForOrderItem(OrderItem $orderItem, ?int $limit = null): int
+    public function releaseForOrderItem(OrderItem $orderItem, ?float $limit = null): int
     {
-        return $this->releaseSerials($orderItem, $limit) + $this->releaseBatches($orderItem, $limit);
+        // Tracked serials and batch records are indivisible whole units.
+        // Fractional untracked order quantities have no tracked allocations.
+        $trackedLimit = $limit === null ? null : max(0, (int) floor($limit));
+
+        return $this->releaseSerials($orderItem, $trackedLimit) + $this->releaseBatches($orderItem, $trackedLimit);
     }
 
     /**
