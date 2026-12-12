@@ -27,9 +27,9 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $product_variant_id
  * @property int|null $user_id
  * @property string $type
- * @property int $quantity_before
- * @property int $quantity_after
- * @property int $adjustment_quantity
+ * @property string $quantity_before
+ * @property string $quantity_after
+ * @property string $adjustment_quantity
  * @property string|null $reason
  * @property string|null $notes
  * @property string|null $reference_type
