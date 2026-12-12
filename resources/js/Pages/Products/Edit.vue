@@ -619,7 +619,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
 
                 <!-- Selling units and stock conversion -->
                 <Card :padded="false" class="lg:col-span-2">
-                    <div class="px-5 pt-5"><h2 class="text-balance text-sm font-semibold text-text-primary">Stock and selling units</h2></div>
+                    <div class="px-5 pt-5"><h2 class="text-balance text-sm font-semibold text-text-primary">{{ t('productUnits.title') }}</h2></div>
                     <div class="p-5">
                         <ProductUnitManager v-model="form.units" :currency-symbol="getCurrencySymbol(product.currency || defaultCurrency)" />
                         <p v-if="form.errors.units" class="mt-1 text-xs text-status-danger">{{ form.errors.units }}</p>
