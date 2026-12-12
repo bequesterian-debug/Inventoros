@@ -362,4 +362,43 @@ final class OrderFormVariantAndCustomerTest extends TestCase
                 ->where('customer.orders.1.order_number', 'ORD-OLD')
             );
     }
+
+    public function test_create_form_exposes_the_saved_wholesale_price(): void
+    {
+        $this->plain->update(['wholesale_price' => 6.5]);
+
+        $this->actingAs($this->admin)
+            ->get(route('orders.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Orders/Create')
+                ->where('products', function ($products) {
+                    $mug = collect($products)->firstWhere('sku', 'MUG');
+
+                    return (float) $mug['wholesale_price'] === 6.5;
+                })
+            );
+    }
+
+    public function test_walk_in_order_can_use_a_wholesale_unit_price(): void
+    {
+        $this->plain->update(['wholesale_price' => 6.5]);
+
+        $this->actingAs($this->admin)
+            ->post(route('orders.store'), $this->payload([[
+                'product_id' => $this->plain->id,
+                'quantity' => 2,
+                'unit_price' => 6.5,
+            ]], ['customer_name' => null]))
+            ->assertRedirect(route('orders.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('order_items', [
+            'product_id' => $this->plain->id,
+            'quantity' => 2,
+            'unit_price' => '6.50',
+        ]);
+    }
+
+
 }
