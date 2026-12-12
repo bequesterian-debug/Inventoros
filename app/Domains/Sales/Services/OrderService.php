@@ -206,6 +206,23 @@ final class OrderService
                     throw new \Exception("Product not found: {$pid}");
                 }
                 $product = $products[$pid];
+                $requestedQuantity = (float) $item['quantity'];
+                $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001;
+                if ($hasFraction && (
+                    ! $product->allow_fractional_sales
+                    || $product->has_variants
+                    || $product->isKit()
+                    || $product->tracking_type !== TrackingType::NONE
+                )) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => "Fractional quantities are not enabled for {$product->name}. Enable fractional sales only for standard, untracked products.",
+                    ]);
+                }
+                if ($hasFraction && abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => "Fractional quantities can have no more than two decimal places.",
+                    ]);
+                }
                 if ($adjustStock) {
                     $this->authorizeTrackedStock($product, $creator);
                 }
