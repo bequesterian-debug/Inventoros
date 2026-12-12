@@ -682,6 +682,8 @@
       "reorderPointHint": "Otomatik yeniden siparişi tetikleyen stok seviyesi",
       "reorderQuantity": "Yeniden Sipariş Miktarı",
       "reorderQuantityHint": "Stok yeniden sipariş noktasına ulaştığında sipariş edilecek miktar",
+      "allowFractionalSales": "Kesirli satışlara izin ver",
+      "allowFractionalSalesHint": "Bu ürün 0,50, 1,25 veya 2,75 gibi miktarlarda satılabilir. Varsayılan olarak tam sayılı miktarlar kullanılır.",
       "allowBackorder": "Bekleyen siparişe izin ver",
       "allowBackorderHint": "Stokta olmadığında bu ürün için sipariş kabul et ve stok geldiğinde karşıla.",
       "releaseDate": "Çıkış tarihi",
