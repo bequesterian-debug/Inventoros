@@ -59,7 +59,7 @@ class ReturnOrderItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:3',
+            'quantity' => 'decimal:2',
             'refund_amount' => 'decimal:2',
             'restock' => 'boolean',
         ];
