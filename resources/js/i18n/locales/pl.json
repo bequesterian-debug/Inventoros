@@ -1674,7 +1674,7 @@
       "marketplace": "Marketplace"
     },
     "marketplace": {
-      "intro": "Wtyczki z marketplace Inventoros są podpisane. Każde pobranie jest weryfikowane kluczem marketplace przed instalacją, nawet gdy przesyłanie plików ZIP jest wyłączone.",
+      "intro": "Wtyczki z marketplace GRAVEL są podpisane. Każde pobranie jest weryfikowane kluczem marketplace przed instalacją, nawet gdy przesyłanie plików ZIP jest wyłączone.",
       "notConfigured": "Instalacje z marketplace są wyłączone, ponieważ nie skonfigurowano klucza podpisu marketplace. Ustaw INVENTOROS_MARKETPLACE_PUBLIC_KEY, aby je włączyć.",
       "unavailable": "Nie udało się załadować marketplace.",
       "empty": "W marketplace nie ma jeszcze dostępnych wtyczek.",
@@ -2687,7 +2687,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros jest już zainstalowany.",
+      "alreadyInstalled": "GRAVEL jest już zainstalowany.",
       "connectionSuccessful": "Połączono z bazą danych.",
       "connectionFailed": "Nie udało się połączyć z bazą danych. Sprawdź host, port, nazwę bazy danych, użytkownika i hasło.",
       "databaseInstalled": "Baza danych zainstalowana.",
@@ -2698,10 +2698,10 @@
       "unlocked": "Instalator odblokowany."
     },
     "welcome": {
-      "title": "Witamy w Inventoros",
+      "title": "Witamy w GRAVEL",
       "subtitle": "Zarządzanie magazynem dla każdego",
       "wizard": "Kreator instalacji",
-      "description": "Dziękujemy za wybór Inventoros! Ten kreator instalacji przeprowadzi Cię przez proces konfiguracji.",
+      "description": "Dziękujemy za wybór GRAVEL! Ten kreator instalacji przeprowadzi Cię przez proces konfiguracji.",
       "includes": "Proces instalacji obejmuje",
       "step1": "Sprawdzenie wymagań systemowych",
       "step1Desc": "Weryfikacja, czy serwer spełnia wszystkie wymagania",
@@ -2710,7 +2710,7 @@
       "step3": "Utworzenie konta administratora",
       "step3Desc": "Utworzenie organizacji i konta administratora",
       "step4": "Zakończenie konfiguracji",
-      "step4Desc": "Zakończenie instalacji i rozpoczęcie korzystania z Inventoros",
+      "step4Desc": "Zakończenie instalacji i rozpoczęcie korzystania z GRAVEL",
       "beforeBegin": "Zanim zaczniesz",
       "beforeBeginDesc": "Upewnij się, że masz zainstalowane PHP 8.4.1+, MySQL/PostgreSQL i wymagane rozszerzenia PHP.",
       "startInstallation": "Rozpocznij instalację",
@@ -2718,7 +2718,7 @@
       "unlockTitle": "Odblokuj instalator",
       "unlockDesc": "Wpisz token instalacyjny, aby kontynuować. Dzięki temu instalację może dokończyć tylko osoba z dostępem do serwera.",
       "tokenEnv": "Instalacja skryptem instalacyjnym lub przez Docker: to INVENTOROS_SETUP_TOKEN w pliku .env.",
-      "tokenFile": "W pozostałych przypadkach (cPanel lub instalacja ręczna): znajduje się w pliku storage/app/private/setup-token w folderze Inventoros na serwerze.",
+      "tokenFile": "W pozostałych przypadkach (cPanel lub instalacja ręczna): znajduje się w pliku storage/app/private/setup-token w folderze GRAVEL na serwerze.",
       "tokenLabel": "Token instalacyjny",
       "unlock": "Odblokuj",
       "unlocking": "Odblokowywanie...",
@@ -2731,7 +2731,7 @@
       "title": "Wymagania systemowe",
       "subtitle": "Sprawdzanie konfiguracji serwera",
       "allMet": "Wszystkie wymagania spełnione!",
-      "allMetDesc": "Twój serwer spełnia wszystkie wymagania do uruchomienia Inventoros.",
+      "allMetDesc": "Twój serwer spełnia wszystkie wymagania do uruchomienia GRAVEL.",
       "notMet": "Niektóre wymagania nie są spełnione",
       "notMetDesc": "Napraw poniższe problemy przed kontynuowaniem.",
       "current": "Aktualna",
@@ -2757,7 +2757,7 @@
       "testing": "Testowanie połączenia...",
       "dbExistsHint": "Upewnij się, że baza danych istnieje. Instalator utworzy niezbędne tabele.",
       "resetTitle": "Ta baza danych zawiera tabele z niedokończonej instalacji",
-      "resetWarning": "Zresetowanie usuwa wszystkie tabele w tej bazie danych, również te, które nie należą do Inventoros, a następnie instaluje ponownie. Kontynuuj tylko wtedy, gdy ta baza danych służy wyłącznie Inventoros.",
+      "resetWarning": "Zresetowanie usuwa wszystkie tabele w tej bazie danych, również te, które nie należą do GRAVEL, a następnie instaluje ponownie. Kontynuuj tylko wtedy, gdy ta baza danych służy wyłącznie GRAVEL.",
       "resetConfirm": "Rozumiem, że wszystkie tabele w tej bazie danych zostaną usunięte",
       "resetAndInstall": "Zresetuj bazę danych i zainstaluj",
       "installDatabase": "Zainstaluj bazę danych",
@@ -2777,7 +2777,7 @@
       "passwordHint": "Minimum 8 znaków",
       "confirmPassword": "Potwierdź hasło",
       "confirmPasswordHint": "Potwierdź swoje hasło",
-      "accessNote": "To konto administratora będzie miało pełny dostęp do instalacji Inventoros.",
+      "accessNote": "To konto administratora będzie miało pełny dostęp do instalacji GRAVEL.",
       "completeInstallation": "Zakończ instalację",
       "creatingAccount": "Tworzenie konta...",
       "orgNamePlaceholder": "Przykładowa Firma Sp. z o.o.",
@@ -2786,7 +2786,7 @@
     },
     "complete": {
       "title": "Instalacja zakończona!",
-      "description": "Inventoros został pomyślnie zainstalowany i skonfigurowany.",
+      "description": "GRAVEL został pomyślnie zainstalowany i skonfigurowany.",
       "whatsNext": "Co dalej?",
       "step1": "Zaloguj się kontem administratora",
       "step2": "Skonfiguruj kategorie produktów i lokalizacje",
@@ -2797,7 +2797,7 @@
       "community": "Dyskusje społeczności",
       "issues": "Zgłoś problemy",
       "goToLogin": "Przejdź do logowania",
-      "thankYou": "Dziękujemy za wybór Inventoros!"
+      "thankYou": "Dziękujemy za wybór GRAVEL!"
     }
   },
   "errors": {
@@ -4394,7 +4394,7 @@
       "providerMissing": "Wybrane źródło \"{provider}\" jest niedostępne, więc zamówienia zakupu nie otrzymują nowych kursów. Jego wtyczka może być nieaktywna. Wybierz inne źródło.",
       "fallbackMissing": "Źródło zapasowe \"{provider}\" jest niedostępne. Wybierz inne lub żadne.",
       "provider": "Źródło kursów",
-      "providerHelp": "Skąd pochodzą kursy. Inventoros nigdy sam nie przełącza się na inne źródło.",
+      "providerHelp": "Skąd pochodzą kursy. GRAVEL nigdy sam nie przełącza się na inne źródło.",
       "defaultProvider": "Domyślne źródło",
       "fromPlugin": "Wtyczka: {plugin}",
       "capability": {
