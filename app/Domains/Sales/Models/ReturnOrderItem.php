@@ -59,7 +59,7 @@ class ReturnOrderItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:2',
+            'quantity' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
             'refund_amount' => 'decimal:2',
             'restock' => 'boolean',
         ];
