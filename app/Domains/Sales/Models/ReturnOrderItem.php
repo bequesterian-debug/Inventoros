@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $product_id
  * @property int|null $product_variant_id
  * @property string|null $refund_amount
- * @property int $quantity
+ * @property float $quantity
  * @property string $condition
  * @property bool $restock
  * @property Carbon|null $created_at
@@ -59,7 +59,7 @@ class ReturnOrderItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'integer',
+            'quantity' => 'decimal:3',
             'refund_amount' => 'decimal:2',
             'restock' => 'boolean',
         ];
