@@ -27,7 +27,7 @@ class ShipmentItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
+            'quantity' => \App\Domains\Stock\Casts\Quantity::class,
         ];
     }
 
