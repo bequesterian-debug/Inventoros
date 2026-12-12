@@ -26,7 +26,7 @@ trait HasStockReservations
     /**
      * Reserved units set by a preload, or null to query on demand.
      */
-    protected ?float $preloadedReservedStock = null;
+    protected ?int $preloadedReservedStock = null;
 
     /**
      * @return HasMany<StockReservation, $this>
@@ -36,7 +36,7 @@ trait HasStockReservations
         return $this->hasMany(StockReservation::class, $this->reservationForeignKey());
     }
 
-    public function setPreloadedReservedStock(float $reserved): void
+    public function setPreloadedReservedStock(int $reserved): void
     {
         $this->preloadedReservedStock = $reserved;
     }
@@ -44,7 +44,7 @@ trait HasStockReservations
     /**
      * Units held by active stock reservations.
      */
-    public function getReservedStockAttribute(): float
+    public function getReservedStockAttribute(): int
     {
         if ($this->preloadedReservedStock !== null) {
             return $this->preloadedReservedStock;
@@ -77,7 +77,7 @@ trait HasStockReservations
     /**
      * The reservation figures a page or payload shows.
      *
-     * @return array{on_hand: float, reserved: float, available: float}
+     * @return array{on_hand: float, reserved: int, available: float}
      */
     public function stockAvailability(): array
     {
