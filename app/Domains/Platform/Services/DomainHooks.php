@@ -129,7 +129,7 @@ final class DomainHooks
      * `reserved` => [before, after], so channel syncs can publish available
      * stock.
      */
-    public function reservedChanged(Model $subject, int $productId, ?int $variantId, int $before, int $after): void
+    public function reservedChanged(Model $subject, int $productId, ?int $variantId, float $before, float $after): void
     {
         $key = $this->stockKey($productId, $variantId);
         $new = ! isset($this->stock[$key]);
