@@ -81,7 +81,7 @@ final class StockReservationService
     public function reserve(
         Product $product,
         ?ProductVariant $variant,
-        int $quantity,
+        float $quantity,
         string $owner,
         string $reference,
         ?int $locationId = null,
@@ -179,7 +179,7 @@ final class StockReservationService
             }
 
             if ($existing !== null && $existing->isActive()) {
-                if ((int) $existing->quantity === $quantity) {
+                if ((float) $existing->quantity === $quantity) {
                     return $existing; // a retried call: hold once
                 }
 
@@ -259,7 +259,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function release(string $owner, string $reference, ?int $organizationId = null): int
+    public function release(string $owner, string $reference, ?int $organizationId = null): float
     {
         return $this->finish(
             fn (Builder $query) => $query->where('owner_type', $owner)->where('owner_reference', $reference),
