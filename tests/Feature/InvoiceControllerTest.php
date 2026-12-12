@@ -257,7 +257,9 @@ class InvoiceControllerTest extends TestCase
         // The first generation assigns the order its invoice number.
         $this->assertStringContainsString($order->fresh()->invoice_number, $response->headers->get('content-disposition'));
         $this->assertStringStartsWith('INV-', $order->fresh()->invoice_number);
-        Storage::disk('local')->assertExists('invoices/'.$this->organization->id.'/'.$order->fresh()->invoice_number.'.pdf');
+        $invoiceFiles = Storage::disk('local')->allFiles('invoices/'.$this->organization->id.'/'.$order->fresh()->invoice_number);
+        $this->assertCount(1, $invoiceFiles);
+        $this->assertStringEndsWith('.pdf', $invoiceFiles[0]);
     }
 
     public function test_viewer_can_download_order_invoice(): void
