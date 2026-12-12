@@ -7,7 +7,7 @@
         <meta name="application-name" content="{{ config('app.name', 'GRAVEL') }}">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title data-inertia>{{ config('app.name', 'Inventoros') }}</title>
+        <title data-inertia>{{ config('app.name', 'GRAVEL') }}</title>
 
         @php
             $iconUrl = static function (string $path): string {
