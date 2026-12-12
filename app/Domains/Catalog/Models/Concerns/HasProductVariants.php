@@ -54,7 +54,7 @@ trait HasProductVariants
     public function getTotalStockAttribute(): int|float
     {
         if (array_key_exists('effective_stock', $this->attributes) && $this->attributes['effective_stock'] !== null) {
-            return \\App\\Domains\\Stock\\Casts\\Quantity::normalize($this->attributes['effective_stock']) ?? 0;
+            return \App\Domains\Stock\Casts\Quantity::normalize($this->attributes['effective_stock']) ?? 0;
         }
 
         if ($this->has_variants && $this->variants()->exists()) {
@@ -62,7 +62,7 @@ trait HasProductVariants
             return (int) $this->variants()->where('is_active', true)->sum('stock');
         }
 
-        return \\App\\Domains\\Stock\\Casts\\Quantity::normalize($this->stock) ?? 0;
+        return \App\Domains\Stock\Casts\Quantity::normalize($this->stock) ?? 0;
     }
 
     /**
