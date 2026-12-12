@@ -42,6 +42,7 @@ const form = useForm({
     description: '',
     sku: '',
     price: '',
+    wholesale_price: '',
     purchase_price: '',
     tax_rate: '',
     currency: props.defaultCurrency || 'USD',
@@ -369,6 +370,13 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <p class="mt-1 text-xs text-text-tertiary">{{ t('products.create.sellingPriceHint') }}</p>
                                 <p v-if="form.errors.price" :class="fieldError">{{ form.errors.price }}</p>
                             </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <label for="wholesale_price" :class="fieldLabel">Wholesale price (optional)</label>
+                            <input id="wholesale_price" v-model="form.wholesale_price" type="number" step="0.01" min="0" :class="fieldInput" placeholder="Leave blank if not applicable" />
+                            <p v-if="form.errors.wholesale_price" :class="fieldError">{{ form.errors.wholesale_price }}</p>
+                            <p class="mt-1 text-xs text-text-tertiary">Per-unit wholesale price in the product's currency. Select wholesale pricing when creating a sale.</p>
                         </div>
 
                         <ProductTaxFields
