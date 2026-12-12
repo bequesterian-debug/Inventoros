@@ -61,9 +61,9 @@ class StockAdjustment extends Model
     ];
 
     protected $casts = [
-        'quantity_before' => 'decimal:2',
-        'quantity_after' => 'decimal:2',
-        'adjustment_quantity' => 'decimal:2',
+        'quantity_before' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
+        'quantity_after' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
+        'adjustment_quantity' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
