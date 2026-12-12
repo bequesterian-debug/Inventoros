@@ -164,9 +164,9 @@ class Product extends Model
             'selling_price' => 'decimal:2',
             'purchase_price' => 'decimal:2',
             'tax_rate' => 'decimal:3',
-            'stock' => 'decimal:2',
+            'stock' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
             // Selected by withEffectiveStock(); SUM() is a string on MySQL.
-            'effective_stock' => 'decimal:2',
+            'effective_stock' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
             'min_stock' => 'integer',
             'max_stock' => 'integer',
             'reorder_point' => 'integer',
