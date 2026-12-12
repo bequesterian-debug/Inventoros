@@ -197,7 +197,7 @@ class StockAdjustment extends Model
      */
     public static function adjust(
         Product $product,
-        float $quantity,
+        int|float|string $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -207,6 +207,8 @@ class StockAdjustment extends Model
         ?int $locationId = null,
         bool $syncBins = true,
     ): self {
+        $quantity = (float) $quantity;
+
         return DB::transaction(function () use ($product, $quantity, $type, $reason, $notes, $reference, $allowNegative, $actor, $locationId, $syncBins) {
             // Re-fetch the product with a row lock so concurrent adjustments
             // serialize on this row; otherwise two callers can both read
@@ -326,7 +328,7 @@ class StockAdjustment extends Model
      */
     public static function adjustVariant(
         ProductVariant $variant,
-        int $quantity,
+        int|float|string $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -337,6 +339,8 @@ class StockAdjustment extends Model
         bool $syncBins = true,
         ?int $preferWarehouseId = null,
     ): self {
+        $quantity = (float) $quantity;
+
         return DB::transaction(function () use ($variant, $quantity, $type, $reason, $notes, $reference, $allowNegative, $actor, $locationId, $syncBins, $preferWarehouseId) {
             Product::withTrashed()->whereKey($variant->product_id)->lockForUpdate()->firstOrFail();
 
