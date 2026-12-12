@@ -207,7 +207,7 @@ onMounted(() => window.addEventListener('keydown', handleHotkey));
 
 // Requests waiting for this user's decision, shown on the Approvals item.
 const pendingApprovalsCount = computed(() => Number(page.props.pendingApprovalsCount || 0));
-const workspaceName = computed(() => page.props.auth?.organization?.name || 'Inventoros');
+const workspaceName = computed(() => page.props.auth?.organization?.name || 'GRAVEL');
 const workspaceLogo = computed(() => page.props.auth?.organization?.logo_url);
 const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
 
@@ -439,7 +439,7 @@ const searchKeys = isMac ? 'Meta+K' : 'Control+K';
                 @pointerleave="tooltipsHidden = false"
             >
                 <div class="workspace-rail-logo">
-                    <img src="/images/brand/inventoros_icon_transparent_512.png" alt="" />
+                    <img src="/images/brand/gravel.svg" alt="GRAVEL" />
                 </div>
                 <nav class="workspace-rail-sections" :aria-label="t('nav.sectionSwitcher')">
                     <button
@@ -466,7 +466,7 @@ const searchKeys = isMac ? 'Meta+K' : 'Control+K';
 
             <div v-show="panelVisible" id="workspace-panel" ref="panelRef" class="workspace-panel">
                 <div class="workspace-brand flex shrink-0 items-center gap-1 ps-5 pe-2">
-                    <Link :href="route('dashboard')" class="flex-1 min-w-0 truncate text-lg font-semibold tracking-tight rounded-md ds-focus-ring">Inventoros</Link>
+                    <Link :href="route('dashboard')" class="flex-1 min-w-0 truncate text-lg font-semibold tracking-tight rounded-md ds-focus-ring">GRAVEL</Link>
                     <button
                         v-if="!isMobile && isWide"
                         type="button"
