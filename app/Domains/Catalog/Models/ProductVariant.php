@@ -28,8 +28,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $price
  * @property string|null $purchase_price
  * @property string|null $compare_at_price
- * @property int $stock
- * @property int|null $min_stock
+ * @property string $stock
+ * @property string|null $min_stock
  * @property string|null $image
  * @property string|null $weight
  * @property string|null $weight_unit
