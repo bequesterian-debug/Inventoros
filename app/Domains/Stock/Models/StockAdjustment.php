@@ -232,7 +232,7 @@ class StockAdjustment extends Model
             $respectHolds = ! $allowNegative && ! $reservations->isPhysicalCorrection($type);
 
             if ($quantity < 0 && $respectHolds) {
-                self::assertWithinAvailable($quantity, (int) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
+                self::assertWithinAvailable($quantity, (float) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
             }
 
             $adjustment = self::create([
@@ -274,7 +274,7 @@ class StockAdjustment extends Model
 
             if ($quantity < 0) {
                 // A correction that left fewer units than are promised.
-                $reservations->reportShortfall($locked, null, null, (int) $quantityAfter);
+                $reservations->reportShortfall($locked, null, null, (float) $quantityAfter);
             }
 
             if ($locationId === null && $syncBins && $quantity > 0) {
