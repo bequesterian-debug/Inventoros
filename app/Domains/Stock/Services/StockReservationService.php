@@ -712,7 +712,7 @@ final class StockReservationService
         return StockReservation::withoutGlobalScopes()->active();
     }
 
-    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): int
+    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): float
     {
         if ($locationId !== null) {
             return app(ProductLocationStockService::class)->onHandAt($variant ?? $product, $locationId);
