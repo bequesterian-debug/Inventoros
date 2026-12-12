@@ -40,6 +40,8 @@ final class UpdateProductRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
+            // Optional per-unit wholesale price, in the product's base currency.
+            'wholesale_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99',
             'purchase_price' => 'nullable|numeric|min:0',
             // Percent the product is sold at; the price stays net of it.
             'tax_rate' => 'nullable|numeric|decimal:0,3|min:0|max:100',
