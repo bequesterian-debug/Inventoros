@@ -100,7 +100,7 @@ final class StockReservationService
             throw new InvalidArgumentException('A reservation cannot expire in the past.');
         }
 
-        if ($serial !== null && $quantity !== 1) {
+        if ($serial !== null && (float) $quantity !== 1.0) {
             throw new InvalidArgumentException('A serial reservation holds exactly one unit.');
         }
 
