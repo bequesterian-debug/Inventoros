@@ -553,6 +553,8 @@
       "reorderPointHint": "Stock level that triggers automatic reorder",
       "reorderQuantity": "Reorder Quantity",
       "reorderQuantityHint": "Quantity to order when stock reaches reorder point",
+      "allowFractionalSales": "Allow fractional sales",
+      "allowFractionalSalesHint": "Allow this product to be sold in quantities such as 0.50, 1.25 or 2.75. Whole quantities remain the default.",
       "allowBackorder": "Allow backorder",
       "allowBackorderHint": "Accept orders for this product when it is out of stock, and fulfil them once stock arrives.",
       "releaseDate": "Release date",
