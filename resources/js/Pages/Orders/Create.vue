@@ -334,7 +334,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <p class="text-xs text-text-tertiary">Use saved wholesale prices for eligible products added to this sale.</p>
                         </div>
                         <label class="flex items-center gap-2 text-sm font-medium text-text-primary">
-                            <input v-model="wholesaleMode" type="checkbox" class="rounded border-border-subtle" />
+                            <input v-model="wholesaleMode" @change="repriceLines" type="checkbox" class="rounded border-border-subtle" />
                             Wholesale
                         </label>
                     </div>
