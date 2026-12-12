@@ -249,7 +249,7 @@ const removeItem = (index) => {
 };
 
 const updateItemQuantity = (index, newQuantity) => {
-    if (newQuantity < 1) {
+    if (!Number.isFinite(newQuantity) || newQuantity <= 0) {
         removeItem(index);
     } else {
         form.items[index].quantity = newQuantity;
