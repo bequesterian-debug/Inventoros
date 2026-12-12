@@ -2264,7 +2264,7 @@ final class OrderService
         foreach ($line['draws'] as $d) {
             $available[$d['key']] ??= (float) $d['target']->stock - $this->reservedFor($reservations, $d['target']);
             $balance = $running[$d['key']] ?? $available[$d['key']];
-            $covers = intdiv(max(0, $balance), $d['per']);
+            $covers = max(0, $balance / $d['per']);
             if ($scarcest === null || $covers < $scarcest[1]) {
                 $scarcest = [$d['target'], $covers];
             }
@@ -2289,7 +2289,7 @@ final class OrderService
      * Units of a stock target held by active reservations: a variant's holds,
      * or a product's.
      */
-    private function reservedFor(StockReservationService $reservations, Product|ProductVariant $target): int
+    private function reservedFor(StockReservationService $reservations, Product|ProductVariant $target): float
     {
         return $target instanceof ProductVariant
             ? $reservations->reservedTotal((int) $target->product_id, (int) $target->id)
