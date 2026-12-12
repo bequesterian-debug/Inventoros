@@ -682,6 +682,8 @@
       "reorderPointHint": "Nível de estoque que aciona a reposição automática",
       "reorderQuantity": "Quantidade de Reposição",
       "reorderQuantityHint": "Quantidade a pedir quando o estoque atingir o ponto de reposição",
+      "allowFractionalSales": "Permitir vendas fracionadas",
+      "allowFractionalSalesHint": "Este produto pode ser vendido em quantidades como 0,50, 1,25 ou 2,75. Quantidades inteiras continuam sendo o padrão.",
       "allowBackorder": "Permitir pedidos em espera",
       "allowBackorderHint": "Aceitar pedidos deste produto quando estiver sem estoque e atendê-los quando o estoque chegar.",
       "releaseDate": "Data de lançamento",
