@@ -82,8 +82,8 @@ class OrderItem extends Model
     {
         return [
             'product_variant_id' => 'integer',
-            'quantity' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
-            'quantity_backordered' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
+            'quantity' => \App\Domains\Stock\Casts\Quantity::class,
+            'quantity_backordered' => \App\Domains\Stock\Casts\Quantity::class,
             'unit_price' => 'decimal:2',
             'unit_cost' => 'decimal:2',
             'unit_cost_backfilled_at' => 'datetime',
