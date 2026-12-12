@@ -81,7 +81,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function totalAssigned(Product|ProductVariant $product): int
+    public function totalAssigned(Product|ProductVariant $product): float
     {
         return (float) $this->bins($product)
             ->sum('quantity');
