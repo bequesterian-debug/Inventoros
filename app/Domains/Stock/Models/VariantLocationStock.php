@@ -16,7 +16,7 @@ class VariantLocationStock extends Model
 
     protected $fillable = ['organization_id', 'product_variant_id', 'location_id', 'quantity'];
 
-    protected $casts = ['quantity' => 'integer'];
+    protected $casts = ['quantity' => 'decimal:3'];
 
     public function variant(): BelongsTo
     {
