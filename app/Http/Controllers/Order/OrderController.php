@@ -582,7 +582,7 @@ class OrderController extends Controller
                 }
             })])
             ->orderBy('name')
-            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'category_id', 'location_id']);
+            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'wholesale_price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'category_id', 'location_id']);
 
         // A kit's own stock is never sold: it offers how many can be made from
         // its components (0 when it cannot be sold), worked out once for all kits.
@@ -596,6 +596,7 @@ class OrderController extends Controller
                 'sku' => $product->sku,
                 'barcode' => $product->barcode,
                 'price' => $product->price,
+                'wholesale_price' => $product->wholesale_price,
                 // A line in another currency is prefilled from these, as
                 // OrderService prices a line sent without a unit price.
                 'currency' => filled($product->currency) ? strtoupper(trim((string) $product->currency)) : Organization::currencyFor($organizationId),
