@@ -51,11 +51,11 @@ use Illuminate\Support\Carbon;
  * @property array|null $price_in_currencies
  * @property string|null $purchase_price
  * @property string|null $tax_rate Percent the product is sold at; its price stays net of it (null = no rate)
- * @property int $stock
- * @property int|null $min_stock
- * @property int|null $max_stock
+ * @property string $stock
+ * @property string|null $min_stock
+ * @property string|null $max_stock
  * @property int|null $reorder_point
- * @property int|null $reorder_quantity
+ * @property string|null $reorder_quantity
  * @property string|null $barcode
  * @property string|null $barcode_type
  * @property string|null $notes
