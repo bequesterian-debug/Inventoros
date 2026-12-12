@@ -461,7 +461,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <label for="stock" :class="fieldLabel">
                                     {{ t('products.create.currentStock') }}
                                 </label>
-                                <input id="stock" :value="product.stock" type="number" :class="[fieldInput, 'cursor-not-allowed text-text-secondary']" readonly aria-describedby="stock-hint" />
+                                <input id="stock" :value="Number(product.stock ?? 0)" type="number" :class="[fieldInput, 'cursor-not-allowed text-text-secondary']" readonly aria-describedby="stock-hint" />
                                 <p id="stock-hint" class="mt-1 text-xs text-text-tertiary">
                                     {{ t('products.edit.stockReadOnlyHint') }}
                                     <Link
