@@ -63,6 +63,8 @@ return new class extends Migration
         // Reverting to integers can truncate fractional stock. This rollback
         // is intentionally explicit; take a database backup before downgrading.
         Schema::table('stock_reservations', fn (Blueprint $table) => $table->unsignedInteger('quantity')->change());
+        Schema::table('return_order_items', fn (Blueprint $table) => $table->integer('quantity')->change());
+        Schema::table('shipment_items', fn (Blueprint $table) => $table->unsignedInteger('quantity')->change());
         Schema::table('variant_location_stocks', fn (Blueprint $table) => $table->integer('quantity')->default(0)->change());
         Schema::table('product_location_stocks', fn (Blueprint $table) => $table->integer('quantity')->default(0)->change());
         Schema::table('stock_adjustments', function (Blueprint $table): void {
