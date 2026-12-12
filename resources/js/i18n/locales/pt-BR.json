@@ -553,7 +553,12 @@
       "variantStockHint": "O estoque é rastreado por variante quando as variantes estão habilitadas.",
       "notesPlaceholder": "Observações adicionais sobre este produto...",
       "createProduct": "Criar Produto",
-      "subtitle": "Crie um produto com preços, estoque, variantes e imagens."
+      "subtitle": "Crie um produto com preços, estoque, variantes e imagens.",
+      "wholesalePrice": {
+        "label": "Preço de atacado",
+        "placeholder": "Deixe em branco se não se aplicar",
+        "hint": "Preço de atacado por unidade na moeda do produto. Selecione preços de atacado ao criar uma venda."
+      }
     },
     "edit": {
       "title": "Editar Produto",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Vinculado ao cliente salvo {name}",
       "clearCustomer": "Usar um cliente avulso",
       "description": "Adicione um pedido de cliente e seus itens.",
-      "addAtLeastOneProduct": "Adicione pelo menos um produto ao pedido."
+      "addAtLeastOneProduct": "Adicione pelo menos um produto ao pedido.",
+      "wholesalePricing": {
+        "title": "Preços de atacado",
+        "description": "Use os preços de atacado salvos para os produtos elegíveis adicionados a esta venda.",
+        "toggle": "Atacado"
+      }
     },
     "show": {
       "kitContains": "Contém",
