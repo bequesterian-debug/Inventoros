@@ -125,7 +125,7 @@ const onProductChange = () => {
 
 const addItem = () => {
     const product = chosenProduct.value;
-    if (!product || quantity.value < 1) return;
+    if (!product || quantity.value <= 0) return;
 
     let variant = null;
     if (product.has_variants) {
@@ -410,7 +410,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                     </div>
                                     <div class="@lg:col-span-3">
                                         <label :for="fieldIdPrefix + '-1'" :class="fieldLabel">{{ t('common.quantity') }}</label>
-                                        <input :id="fieldIdPrefix + '-1'" v-model.number="quantity" type="number" min="1" :class="fieldInput" />
+                                        <input :id="fieldIdPrefix + '-1'" v-model.number="quantity" type="number" min="0.001" step="0.001" :class="fieldInput" />
                                     </div>
                                     <div class="flex items-end @lg:col-span-2">
                                         <Button type="button" variant="default" class="w-full" @click="addItem">
@@ -439,7 +439,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <div class="mt-3 grid grid-cols-2 gap-3 @sm:grid-cols-3 @3xl:grid-cols-6">
                                     <div>
                                         <label :for="fieldIdPrefix + '-repeat-1-' + index" class="mb-1 block text-[11px] text-text-tertiary">{{ t('orders.edit.qty') }}</label>
-                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseInt($event.target.value))" type="number" min="1" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`)" />
+                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseFloat($event.target.value))" type="number" min="0.001" step="0.001" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`)" />
                                 <p v-if="form.errors[`items.${index}.quantity`]" :id="errorId(`items.${index}.quantity`)" :class="fieldError">{{ form.errors[`items.${index}.quantity`] }}</p>
                                     </div>
                                     <div>
