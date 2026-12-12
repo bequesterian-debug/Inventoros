@@ -310,7 +310,7 @@
     "createdAt": "Erstellt am",
     "updatedAt": "Zuletzt aktualisiert",
     "required": "Erforderlich",
-    "optional": "Optional",
+    "optional": "optional",
     "version": "Version",
     "author": "Autor",
     "items": "Artikel",
@@ -553,7 +553,12 @@
       "variantStockHint": "Der Bestand wird pro Variante verfolgt, wenn Varianten aktiviert sind.",
       "notesPlaceholder": "Zusätzliche Notizen zu diesem Produkt...",
       "createProduct": "Produkt erstellen",
-      "subtitle": "Erstellen Sie ein Produkt mit Preisen, Bestand, Varianten und Bildern."
+      "subtitle": "Erstellen Sie ein Produkt mit Preisen, Bestand, Varianten und Bildern.",
+      "wholesalePrice": {
+        "label": "Großhandelspreis",
+        "placeholder": "Leer lassen, wenn nicht zutreffend",
+        "hint": "Großhandelspreis pro Einheit in der Produktwährung. Wähle beim Erstellen eines Verkaufs die Großhandelspreise aus."
+      }
     },
     "edit": {
       "title": "Produkt bearbeiten",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Verknüpft mit gespeichertem Kunden {name}",
       "clearCustomer": "Einmaligen Kunden verwenden",
       "description": "Fügen Sie eine Kundenbestellung mit ihren Positionen hinzu.",
-      "addAtLeastOneProduct": "Bitte fügen Sie der Bestellung mindestens ein Produkt hinzu."
+      "addAtLeastOneProduct": "Bitte fügen Sie der Bestellung mindestens ein Produkt hinzu.",
+      "wholesalePricing": {
+        "title": "Großhandelspreise",
+        "description": "Verwende die gespeicherten Großhandelspreise für geeignete Produkte in diesem Verkauf.",
+        "toggle": "Großhandel"
+      }
     },
     "show": {
       "kitContains": "Enthält",
