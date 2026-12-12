@@ -24,9 +24,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $product_id
  * @property string $product_name
  * @property string|null $sku
- * @property int $quantity
- * @property int $quantity_backordered Units on this line not yet fulfilled from stock (0 unless backordered)
- * @property-read int $quantity_fulfilled quantity − quantity_backordered: the units that left stock
+ * @property string $quantity
+ * @property string $quantity_backordered Units on this line not yet fulfilled from stock (0 unless backordered)
+ * @property-read float $quantity_fulfilled quantity − quantity_backordered: the units that left stock
  * @property string $unit_price
  * @property string|null $unit_cost Unit cost at the time of sale (null when unknown)
  * @property Carbon|null $unit_cost_backfilled_at Set when unit_cost was estimated from current cost by the backfill
@@ -107,7 +107,7 @@ class OrderItem extends Model
     protected function quantityFulfilled(): Attribute
     {
         return Attribute::make(
-            get: fn (): int => (int) $this->quantity - (int) $this->quantity_backordered,
+            get: fn (): float => (float) $this->quantity - (float) $this->quantity_backordered,
         );
     }
 
