@@ -10,6 +10,7 @@ import PluginSlot from '@/Components/PluginSlot.vue';
 import ProductFormActions from '@/Components/Products/ProductFormActions.vue';
 import ProductVariantManager from '@/Components/ProductVariantManager.vue';
 import ProductSupplierManager from '@/Components/ProductSupplierManager.vue';
+import ProductUnitManager from '@/Components/ProductUnitManager.vue';
 import QuickAddModal from '@/Components/QuickAddModal.vue';
 import SKUGeneratorModal from '@/Components/SKUGeneratorModal.vue';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
@@ -65,6 +66,23 @@ const prepareExistingVariants = () => {
 };
 
 // Existing supplier links, primary first, in the shape the form submits
+const prepareExistingUnits = () => {
+    const units = (props.product.units || []).map(unit => ({
+        id: unit.id,
+        name: unit.name,
+        abbreviation: unit.abbreviation || '',
+        conversion_factor: unit.conversion_factor,
+        price: unit.price ?? '',
+        wholesale_price: unit.wholesale_price ?? '',
+        is_base: !!unit.is_base,
+        is_active: unit.is_active ?? true,
+    }));
+    return units.length ? units : [{
+        name: 'Unit', abbreviation: '', conversion_factor: '1.000',
+        price: '', wholesale_price: '', is_base: true, is_active: true,
+    }];
+};
+
 const prepareExistingSuppliers = () => {
     return [...(props.product.suppliers || [])]
         .sort((a, b) => Number(b.pivot?.is_primary) - Number(a.pivot?.is_primary))
@@ -85,6 +103,7 @@ const form = useForm({
     sku: props.product.sku,
     price: props.product.price,
     wholesale_price: props.product.wholesale_price || '',
+    units: prepareExistingUnits(),
     purchase_price: props.product.purchase_price || '',
     tax_rate: props.product.tax_rate != null ? parseFloat(props.product.tax_rate) : '',
     // No `stock`: on-hand changes only through stock adjustments.
@@ -595,6 +614,15 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             lock-existing-stock
                             :lock-new-stock="!hasPermission('manage_stock')"
                         />
+                    </div>
+                </Card>
+
+                <!-- Selling units and stock conversion -->
+                <Card :padded="false" class="lg:col-span-2">
+                    <div class="px-5 pt-5"><h2 class="text-balance text-sm font-semibold text-text-primary">Stock and selling units</h2></div>
+                    <div class="p-5">
+                        <ProductUnitManager v-model="form.units" :currency-symbol="getCurrencySymbol(product.currency || defaultCurrency)" />
+                        <p v-if="form.errors.units" class="mt-1 text-xs text-status-danger">{{ form.errors.units }}</p>
                     </div>
                 </Card>
 
