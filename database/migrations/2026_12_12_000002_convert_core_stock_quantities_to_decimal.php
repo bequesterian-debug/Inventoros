@@ -46,6 +46,16 @@ return new class extends Migration
         Schema::table('stock_reservations', function (Blueprint $table): void {
             $table->decimal('quantity', 14, 3)->change();
         });
+
+        // Fulfilment and returns carry the same base-unit quantities as the
+        // order line; keep them fractional end-to-end as well.
+        Schema::table('shipment_items', function (Blueprint $table): void {
+            $table->decimal('quantity', 14, 3)->change();
+        });
+
+        Schema::table('return_order_items', function (Blueprint $table): void {
+            $table->decimal('quantity', 14, 3)->change();
+        });
     }
 
     public function down(): void
