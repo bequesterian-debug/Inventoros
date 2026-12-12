@@ -682,6 +682,8 @@
       "reorderPointHint": "Bestand, der eine automatische Nachbestellung auslöst",
       "reorderQuantity": "Nachbestellmenge",
       "reorderQuantityHint": "Zu bestellende Menge, wenn der Bestand den Meldebestand erreicht",
+      "allowFractionalSales": "Teilmenge-Verkäufe erlauben",
+      "allowFractionalSalesHint": "Dieses Produkt kann in Mengen wie 0,50, 1,25 oder 2,75 verkauft werden. Ganze Mengen bleiben die Standardeinstellung.",
       "allowBackorder": "Rückstand zulassen",
       "allowBackorderHint": "Bestellungen für dieses Produkt annehmen, wenn es nicht vorrätig ist, und sie ausführen, sobald Bestand eintrifft.",
       "releaseDate": "Erscheinungsdatum",
