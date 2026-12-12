@@ -45,6 +45,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property string $price
+ * @property string|null $wholesale_price
  * @property string|null $selling_price
  * @property string|null $currency
  * @property array|null $price_in_currencies
