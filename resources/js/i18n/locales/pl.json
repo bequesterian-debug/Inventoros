@@ -682,6 +682,8 @@
       "reorderPointHint": "Poziom stanu, który uruchamia automatyczne ponowne zamówienie",
       "reorderQuantity": "Ilość do zamówienia",
       "reorderQuantityHint": "Ilość zamawiana, gdy stan osiągnie punkt ponownego zamówienia",
+      "allowFractionalSales": "Zezwalaj na sprzedaż ułamkową",
+      "allowFractionalSalesHint": "Ten produkt można sprzedawać w ilościach takich jak 0,50, 1,25 lub 2,75. Domyślnie nadal obowiązują pełne ilości.",
       "allowBackorder": "Zezwalaj na zamówienia oczekujące",
       "allowBackorderHint": "Przyjmuj zamówienia na ten produkt, gdy go brakuje, i realizuj je po dostawie towaru.",
       "releaseDate": "Data premiery",
