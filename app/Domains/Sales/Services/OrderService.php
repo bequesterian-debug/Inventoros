@@ -244,7 +244,7 @@ final class OrderService
                 }
 
                 $lines[] = compact('item', 'product', 'variant', 'target', 'key', 'index', 'draws', 'isKit')
-                    + ['qty' => (int) $item['quantity'], 'fulfillQty' => (int) $item['quantity'], 'backorderedQty' => 0];
+                    + ['qty' => (float) $item['quantity'], 'fulfillQty' => (int) $item['quantity'], 'backorderedQty' => 0];
             }
 
             // An order fulfilling a reservation consumes its holds first, so
@@ -732,7 +732,7 @@ final class OrderService
      * The caller must have loaded the item's `product` (and `variant` for
      * variant lines).
      */
-    private function restockItem(OrderItem $item, string $reason, Order $order, int $quantity, ?User $actor = null): void
+    private function restockItem(OrderItem $item, string $reason, Order $order, float $quantity, ?User $actor = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -1327,7 +1327,7 @@ final class OrderService
         Product $product,
         ?ProductVariant $variant,
         OrderItem $orderItem,
-        int $qty,
+        float $qty,
         string $reason,
         ?User $actor = null,
         ?User $viewer = null,
@@ -1772,7 +1772,7 @@ final class OrderService
      *
      * @throws ValidationException when the discount is invalid for this line
      */
-    private function priceLine(mixed $unitPrice, int $quantity, array $item, int $index): array
+    private function priceLine(mixed $unitPrice, float $quantity, array $item, int $index): array
     {
         $gross = Money::multiply($unitPrice, $quantity);
 
@@ -2257,7 +2257,7 @@ final class OrderService
      *
      * @throws InsufficientStockException When a kit line is short.
      */
-    private function drawFromBalances(array $line, array &$running, array &$available, StockReservationService $reservations): int
+    private function drawFromBalances(array $line, array &$running, array &$available, StockReservationService $reservations): float
     {
         $fulfillQty = $line['qty'];
         $scarcest = null;
