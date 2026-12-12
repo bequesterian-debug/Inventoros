@@ -14,13 +14,16 @@ const serverMessage = (data) => (data?.message_key
 
 const props = defineProps({
     currentConfig: Object,
+    isGravelOffline: { type: Boolean, default: false },
 });
 
 // Default port per driver — used when switching drivers and when the
 // current value matches the other driver's default (issue #50).
 const DEFAULT_PORTS = { mysql: 3306, pgsql: 5432 };
 
-const initialDriver = props.currentConfig.driver === 'pgsql' ? 'pgsql' : 'mysql';
+const initialDriver = props.isGravelOffline
+    ? 'sqlite'
+    : (props.currentConfig.driver === 'pgsql' ? 'pgsql' : 'mysql');
 
 const form = useForm({
     driver: initialDriver,
@@ -177,8 +180,14 @@ const install = async (reset = false) => {
                 </div>
 
                 <form @submit.prevent="install()" class="space-y-6">
+                    <!-- GRAVEL's packaged profile uses one local SQLite file. -->
+                    <div v-if="isGravelOffline" class="rounded-lg border border-border-subtle bg-surface-canvas p-4">
+                        <p class="text-sm font-semibold text-text-primary">Local offline database</p>
+                        <p class="mt-1 text-sm text-text-secondary">GRAVEL stores this business's records on this computer. No database server or internet connection is required.</p>
+                    </div>
+
                     <!-- Database Driver (issue #50) -->
-                    <div>
+                    <div v-if="!isGravelOffline">
                         <label for="driver" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.driver') }}
                         </label>
@@ -194,7 +203,7 @@ const install = async (reset = false) => {
                     </div>
 
                     <!-- Database Host -->
-                    <div>
+                    <div v-if="!isGravelOffline">
                         <label for="host" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.host') }}
                         </label>
@@ -209,7 +218,7 @@ const install = async (reset = false) => {
                     </div>
 
                     <!-- Database Port -->
-                    <div>
+                    <div v-if="!isGravelOffline">
                         <label for="port" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.port') }}
                         </label>
@@ -226,20 +235,21 @@ const install = async (reset = false) => {
                     <!-- Database Name -->
                     <div>
                         <label for="database" class="block text-sm font-medium text-text-secondary mb-2">
-                            {{ t('install.database.name') }}
+                            {{ isGravelOffline ? 'Local database file' : t('install.database.name') }}
                         </label>
                         <input
                             id="database"
                             v-model="form.database"
                             type="text"
                             required
+                            :readonly="isGravelOffline"
                             class="w-full px-4 py-2 border border-border-subtle rounded-lg bg-surface-canvas text-text-primary placeholder:text-text-tertiary focus:ring-2 focus:ring-brand focus:border-transparent"
-                            placeholder="inventoros"
+                            :placeholder="isGravelOffline ? 'GRAVEL data folder' : 'inventoros'"
                         />
                     </div>
 
                     <!-- Database Username -->
-                    <div>
+                    <div v-if="!isGravelOffline">
                         <label for="username" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.username') }}
                         </label>
@@ -254,7 +264,7 @@ const install = async (reset = false) => {
                     </div>
 
                     <!-- Database Password -->
-                    <div>
+                    <div v-if="!isGravelOffline">
                         <label for="password" class="block text-sm font-medium text-text-secondary mb-2">
                             {{ t('install.database.password') }}
                         </label>

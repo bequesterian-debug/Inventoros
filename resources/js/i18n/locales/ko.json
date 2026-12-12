@@ -553,7 +553,12 @@
       "variantStockHint": "옵션이 활성화되면 재고가 옵션별로 추적됩니다.",
       "notesPlaceholder": "이 제품에 대한 추가 메모...",
       "createProduct": "제품 생성",
-      "subtitle": "가격, 재고, 옵션, 이미지와 함께 제품을 생성합니다."
+      "subtitle": "가격, 재고, 옵션, 이미지와 함께 제품을 생성합니다.",
+      "wholesalePrice": {
+        "label": "도매 가격",
+        "placeholder": "해당하지 않으면 비워 두세요",
+        "hint": "상품 통화 기준 단위당 도매 가격입니다. 판매를 생성할 때 도매 가격을 선택하세요."
+      }
     },
     "edit": {
       "title": "제품 편집",
@@ -778,7 +783,12 @@
       "linkedCustomer": "저장된 고객 {name}에 연결됨",
       "clearCustomer": "일회성 고객 사용",
       "description": "고객 주문과 주문 품목을 추가합니다.",
-      "addAtLeastOneProduct": "주문에 제품을 하나 이상 추가해 주세요."
+      "addAtLeastOneProduct": "주문에 제품을 하나 이상 추가해 주세요.",
+      "wholesalePricing": {
+        "title": "도매 가격",
+        "description": "이번 판매에 추가되는 해당 상품에 저장된 도매 가격을 사용합니다.",
+        "toggle": "도매"
+      }
     },
     "show": {
       "kitContains": "구성품",
@@ -4438,5 +4448,24 @@
       "noManualRates": "직접 입력한 환율이 없습니다.",
       "confirmDeleteRate": "{date}의 {currency} 환율을 삭제할까요? 이 환율을 사용한 구매 주문은 환율이 유지됩니다."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

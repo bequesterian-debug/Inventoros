@@ -10,6 +10,7 @@ import PluginSlot from '@/Components/PluginSlot.vue';
 import ProductFormActions from '@/Components/Products/ProductFormActions.vue';
 import ProductVariantManager from '@/Components/ProductVariantManager.vue';
 import ProductSupplierManager from '@/Components/ProductSupplierManager.vue';
+import ProductUnitManager from '@/Components/ProductUnitManager.vue';
 import QuickAddModal from '@/Components/QuickAddModal.vue';
 import SKUGeneratorModal from '@/Components/SKUGeneratorModal.vue';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
@@ -42,6 +43,8 @@ const form = useForm({
     description: '',
     sku: '',
     price: '',
+    wholesale_price: '',
+    units: [{ name: 'Piece', abbreviation: 'pc', conversion_factor: '1.000', price: '', wholesale_price: '', is_base: true, is_active: true }],
     purchase_price: '',
     tax_rate: '',
     currency: props.defaultCurrency || 'USD',
@@ -371,6 +374,13 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             </div>
                         </div>
 
+                        <div class="mt-3">
+                            <label for="wholesale_price" :class="fieldLabel">{{ t('products.create.wholesalePrice.label') }}</label>
+                            <input id="wholesale_price" v-model="form.wholesale_price" type="number" step="0.01" min="0" :class="fieldInput" :placeholder="t('products.create.wholesalePrice.placeholder')" />
+                            <p v-if="form.errors.wholesale_price" :class="fieldError">{{ form.errors.wholesale_price }}</p>
+                            <p class="mt-1 text-xs text-text-tertiary">{{ t('products.create.wholesalePrice.hint') }}</p>
+                        </div>
+
                         <ProductTaxFields
                             v-model:price="form.price"
                             v-model:tax-rate="form.tax_rate"
@@ -445,7 +455,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <label for="stock" :class="fieldLabel">
                                     {{ t('products.create.currentStock') }} <span class="text-status-danger">*</span>
                                 </label>
-                                <input id="stock" v-model="form.stock" type="number" min="0" :class="fieldInput" required />
+                                <input id="stock" v-model="form.stock" type="number" min="0" step="0.001" :class="fieldInput" required />
                                 <p v-if="form.errors.stock" :class="fieldError">{{ form.errors.stock }}</p>
                             </div>
 
@@ -577,6 +587,17 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 :product-purchase-price="form.purchase_price"
                                 :currency-symbol="getCurrencySymbol(form.currency)"
                             />
+                        </div>
+                    </Card>
+                </div>
+
+                <!-- Selling units and stock conversion -->
+                <div class="lg:col-span-2">
+                    <Card :padded="false">
+                        <div class="px-5 pt-5"><h2 class="text-balance text-sm font-semibold text-text-primary">{{ t('productUnits.title') }}</h2></div>
+                        <div class="p-5">
+                            <ProductUnitManager v-model="form.units" :currency-symbol="getCurrencySymbol(form.currency)" />
+                            <p v-if="form.errors.units" :class="fieldError">{{ form.errors.units }}</p>
                         </div>
                     </Card>
                 </div>

@@ -553,7 +553,12 @@
       "variantStockHint": "يتم تتبع المخزون لكل متغير عند تفعيل المتغيرات.",
       "notesPlaceholder": "ملاحظات إضافية حول هذا المنتج...",
       "createProduct": "إنشاء المنتج",
-      "subtitle": "أنشئ منتجاً مع التسعير والمخزون والمتغيرات والصور."
+      "subtitle": "أنشئ منتجاً مع التسعير والمخزون والمتغيرات والصور.",
+      "wholesalePrice": {
+        "label": "سعر الجملة",
+        "placeholder": "اتركه فارغًا إذا لم ينطبق",
+        "hint": "سعر الجملة للوحدة بعملة المنتج. اختر تسعير الجملة عند إنشاء عملية بيع."
+      }
     },
     "edit": {
       "title": "تعديل المنتج",
@@ -778,7 +783,12 @@
       "linkedCustomer": "مرتبط بالعميل المحفوظ {name}",
       "clearCustomer": "استخدام عميل لمرة واحدة",
       "description": "أضف طلب عميل وبنوده.",
-      "addAtLeastOneProduct": "يرجى إضافة منتج واحد على الأقل إلى الطلب."
+      "addAtLeastOneProduct": "يرجى إضافة منتج واحد على الأقل إلى الطلب.",
+      "wholesalePricing": {
+        "title": "تسعير الجملة",
+        "description": "استخدم أسعار الجملة المحفوظة للمنتجات المؤهلة المضافة إلى هذه العملية.",
+        "toggle": "الجملة"
+      }
     },
     "show": {
       "kitContains": "تحتوي على",
@@ -4438,5 +4448,24 @@
       "noManualRates": "لم تُدخل أسعار يدوية.",
       "confirmDeleteRate": "حذف سعر {currency} ليوم {date}؟ تحتفظ أوامر الشراء التي استخدمته بسعرها."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

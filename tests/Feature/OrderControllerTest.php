@@ -541,7 +541,7 @@ class OrderControllerTest extends TestCase
         $this->assertDatabaseMissing('orders', ['customer_name' => 'Unauthorized Customer']);
     }
 
-    public function test_order_creation_validates_required_fields(): void
+    public function test_order_creation_does_not_require_a_customer_name(): void
     {
         $response = $this->actingAs($this->admin)
             ->post(route('orders.store'), [
@@ -551,7 +551,8 @@ class OrderControllerTest extends TestCase
                 'items' => [],
             ]);
 
-        $response->assertSessionHasErrors(['customer_name', 'status', 'order_date', 'items']);
+        $response->assertSessionHasErrors(['status', 'order_date', 'items']);
+        $response->assertSessionDoesntHaveErrors(['customer_name']);
     }
 
     public function test_order_creation_validates_valid_status(): void

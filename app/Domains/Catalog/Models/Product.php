@@ -45,6 +45,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property string $price
+ * @property string|null $wholesale_price
  * @property string|null $selling_price
  * @property string|null $currency
  * @property array|null $price_in_currencies
@@ -109,6 +110,7 @@ class Product extends Model
         'name',
         'description',
         'price',
+        'wholesale_price',
         'selling_price',
         'currency',
         'price_in_currencies',
@@ -157,16 +159,17 @@ class Product extends Model
     {
         return [
             'price' => 'decimal:2',
+            'wholesale_price' => 'decimal:2',
             'selling_price' => 'decimal:2',
             'purchase_price' => 'decimal:2',
             'tax_rate' => 'decimal:3',
-            'stock' => 'integer',
+            'stock' => 'decimal:3',
             // Selected by withEffectiveStock(); SUM() is a string on MySQL.
-            'effective_stock' => 'integer',
-            'min_stock' => 'integer',
-            'max_stock' => 'integer',
-            'reorder_point' => 'integer',
-            'reorder_quantity' => 'integer',
+            'effective_stock' => 'decimal:3',
+            'min_stock' => 'decimal:3',
+            'max_stock' => 'decimal:3',
+            'reorder_point' => 'decimal:3',
+            'reorder_quantity' => 'decimal:3',
             'allow_backorder' => 'boolean',
             'release_date' => 'date:Y-m-d',
             'is_active' => 'boolean',
@@ -243,6 +246,12 @@ class Product extends Model
     public function locationStocks(): HasMany
     {
         return $this->hasMany(ProductLocationStock::class);
+    }
+
+    /** Configured selling units and their conversion into base stock units. */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class)->orderBy('position')->orderBy('id');
     }
 
     /**

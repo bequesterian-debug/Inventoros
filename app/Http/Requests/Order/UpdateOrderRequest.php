@@ -30,7 +30,7 @@ final class UpdateOrderRequest extends FormRequest
 
         return [
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('organization_id', $organizationId)->whereNull('deleted_at')],
-            'customer_name' => 'required|string|max:255',
+            'customer_name' => 'nullable|string|max:255',
             'customer_email' => 'nullable|email|max:255',
             'customer_address' => 'nullable|string',
             'status' => 'required|in:pending,processing,shipped,delivered,cancelled',
@@ -44,7 +44,7 @@ final class UpdateOrderRequest extends FormRequest
             'items.*.id' => 'nullable|exists:order_items,id',
             'items.*.product_id' => ['required', Rule::exists('products', 'id')->where('organization_id', $organizationId)],
             'items.*.product_variant_id' => ['nullable', 'integer', Rule::exists('product_variants', 'id')->where('organization_id', $organizationId)],
-            'items.*.quantity' => 'required|integer|min:1|max:2147483647',
+            'items.*.quantity' => 'required|numeric|decimal:0,3|gt:0|max:2147483647',
             'items.*.unit_price' => 'required|numeric|decimal:0,2|min:0|max:99999999.99',
             'items.*.discount_type' => ['nullable', Rule::in(DiscountType::values())],
             'items.*.discount_value' => 'nullable|numeric|decimal:0,2|min:0|max:99999999',

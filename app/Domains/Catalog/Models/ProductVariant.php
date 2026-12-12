@@ -91,8 +91,8 @@ class ProductVariant extends Model
             'price' => 'decimal:2',
             'purchase_price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
-            'stock' => 'integer',
-            'min_stock' => 'integer',
+            'stock' => 'decimal:3',
+            'min_stock' => 'decimal:3',
             'weight' => 'decimal:3',
             'is_active' => 'boolean',
             'requires_shipping' => 'boolean',
@@ -198,7 +198,7 @@ class ProductVariant extends Model
      */
     public function isLowStock(): bool
     {
-        return Product::isAtOrBelowMinimum((int) $this->stock, $this->min_stock === null ? null : (int) $this->min_stock);
+        return Product::isAtOrBelowMinimum((float) $this->stock, $this->min_stock === null ? null : (float) $this->min_stock);
     }
 
     /**

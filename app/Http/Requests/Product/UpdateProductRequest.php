@@ -40,14 +40,25 @@ final class UpdateProductRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
+            // Optional per-unit wholesale price, in the product's base currency.
+            'wholesale_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99',
+            'units' => 'sometimes|array|max:30',
+            'units.*.id' => 'nullable|integer',
+            'units.*.name' => 'required_with:units|string|max:80',
+            'units.*.abbreviation' => 'nullable|string|max:24',
+            'units.*.conversion_factor' => 'required_with:units|numeric|decimal:0,3|gt:0|max:999999999.999',
+            'units.*.price' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999.99',
+            'units.*.wholesale_price' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999.99',
+            'units.*.is_base' => 'required_with:units|boolean',
+            'units.*.is_active' => 'sometimes|boolean',
             'purchase_price' => 'nullable|numeric|min:0',
             // Percent the product is sold at; the price stays net of it.
             'tax_rate' => 'nullable|numeric|decimal:0,3|min:0|max:100',
             // No `stock`: on-hand only moves through stock adjustments, so a
             // stale edit form cannot put sold units back. A submitted value is
             // dropped (ProductService::update ignores it too).
-            'min_stock' => 'required|integer|min:0',
-            'max_stock' => 'nullable|integer|min:0',
+            'min_stock' => 'required|numeric|decimal:0,3|min:0',
+            'max_stock' => 'nullable|numeric|decimal:0,3|min:0',
             'reorder_point' => 'nullable|integer|min:0',
             'reorder_quantity' => 'nullable|integer|min:0',
             'allow_backorder' => 'boolean',

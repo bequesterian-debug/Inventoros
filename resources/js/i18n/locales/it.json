@@ -310,7 +310,7 @@
     "createdAt": "Creato il",
     "updatedAt": "Ultimo aggiornamento",
     "required": "Obbligatorio",
-    "optional": "Facoltativo",
+    "optional": "facoltativo",
     "version": "Versione",
     "author": "Autore",
     "items": "articoli",
@@ -553,7 +553,12 @@
       "variantStockHint": "Le scorte vengono tracciate per variante quando le varianti sono attivate.",
       "notesPlaceholder": "Note aggiuntive su questo prodotto...",
       "createProduct": "Crea prodotto",
-      "subtitle": "Crea un prodotto con prezzi, scorte, varianti e immagini."
+      "subtitle": "Crea un prodotto con prezzi, scorte, varianti e immagini.",
+      "wholesalePrice": {
+        "label": "Prezzo all'ingrosso",
+        "placeholder": "Lascia vuoto se non applicabile",
+        "hint": "Prezzo all'ingrosso per unità nella valuta del prodotto. Seleziona i prezzi all'ingrosso quando crei una vendita."
+      }
     },
     "edit": {
       "title": "Modifica prodotto",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Collegato al cliente salvato {name}",
       "clearCustomer": "Usa un cliente occasionale",
       "description": "Aggiungi un ordine cliente e le relative righe.",
-      "addAtLeastOneProduct": "Aggiungi almeno un prodotto all'ordine."
+      "addAtLeastOneProduct": "Aggiungi almeno un prodotto all'ordine.",
+      "wholesalePricing": {
+        "title": "Prezzi all'ingrosso",
+        "description": "Usa i prezzi all'ingrosso salvati per i prodotti idonei aggiunti a questa vendita.",
+        "toggle": "Ingrosso"
+      }
     },
     "show": {
       "kitContains": "Contiene",
@@ -4438,5 +4448,24 @@
       "noManualRates": "Nessun cambio manuale inserito.",
       "confirmDeleteRate": "Eliminare il cambio {currency} del {date}? Gli ordini di acquisto che lo hanno usato mantengono il loro cambio."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

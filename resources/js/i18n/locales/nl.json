@@ -553,7 +553,12 @@
       "variantStockHint": "Wanneer varianten zijn ingeschakeld, wordt de voorraad per variant bijgehouden.",
       "notesPlaceholder": "Aanvullende opmerkingen over dit product...",
       "createProduct": "Product aanmaken",
-      "subtitle": "Maak een product aan met prijzen, voorraad, varianten en afbeeldingen."
+      "subtitle": "Maak een product aan met prijzen, voorraad, varianten en afbeeldingen.",
+      "wholesalePrice": {
+        "label": "Groothandelsprijs",
+        "placeholder": "Leeg laten indien niet van toepassing",
+        "hint": "Groothandelsprijs per eenheid in de valuta van het product. Selecteer groothandelsprijzen bij het aanmaken van een verkoop."
+      }
     },
     "edit": {
       "title": "Product bewerken",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Gekoppeld aan opgeslagen klant {name}",
       "clearCustomer": "Eenmalige klant gebruiken",
       "description": "Voeg een klantbestelling en de bijbehorende artikelen toe.",
-      "addAtLeastOneProduct": "Voeg ten minste één product toe aan de bestelling."
+      "addAtLeastOneProduct": "Voeg ten minste één product toe aan de bestelling.",
+      "wholesalePricing": {
+        "title": "Groothandelsprijzen",
+        "description": "Gebruik opgeslagen groothandelsprijzen voor geschikte producten in deze verkoop.",
+        "toggle": "Groothandel"
+      }
     },
     "show": {
       "kitContains": "Bevat",
@@ -4438,5 +4448,24 @@
       "noManualRates": "Geen handmatige koersen ingevoerd.",
       "confirmDeleteRate": "De koers voor {currency} van {date} verwijderen? Inkooporders die hem gebruikten behouden hun koers."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

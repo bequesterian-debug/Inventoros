@@ -61,9 +61,9 @@ class StockAdjustment extends Model
     ];
 
     protected $casts = [
-        'quantity_before' => 'integer',
-        'quantity_after' => 'integer',
-        'adjustment_quantity' => 'integer',
+        'quantity_before' => 'decimal:3',
+        'quantity_after' => 'decimal:3',
+        'adjustment_quantity' => 'decimal:3',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -197,7 +197,7 @@ class StockAdjustment extends Model
      */
     public static function adjust(
         Product $product,
-        int $quantity,
+        float $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -232,7 +232,7 @@ class StockAdjustment extends Model
             $respectHolds = ! $allowNegative && ! $reservations->isPhysicalCorrection($type);
 
             if ($quantity < 0 && $respectHolds) {
-                self::assertWithinAvailable($quantity, (int) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
+                self::assertWithinAvailable($quantity, (float) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
             }
 
             $adjustment = self::create([
@@ -274,7 +274,7 @@ class StockAdjustment extends Model
 
             if ($quantity < 0) {
                 // A correction that left fewer units than are promised.
-                $reservations->reportShortfall($locked, null, null, (int) $quantityAfter);
+                $reservations->reportShortfall($locked, null, null, (float) $quantityAfter);
             }
 
             if ($locationId === null && $syncBins && $quantity > 0) {
@@ -306,7 +306,7 @@ class StockAdjustment extends Model
      *
      * @throws InsufficientStockException
      */
-    private static function assertWithinAvailable(int $quantity, int $onHand, int $reserved): void
+    private static function assertWithinAvailable(float $quantity, float $onHand, float $reserved): void
     {
         if ($reserved > 0 && $onHand + $quantity < $reserved) {
             $available = max(0, $onHand - $reserved);
@@ -357,7 +357,7 @@ class StockAdjustment extends Model
             $reservations = app(StockReservationService::class);
 
             if ($quantity < 0 && ! $allowNegative && ! $reservations->isPhysicalCorrection($type)) {
-                self::assertWithinAvailable($quantity, (int) $quantityBefore, $reservations->reservedTotal((int) $locked->product_id, (int) $locked->id));
+                self::assertWithinAvailable($quantity, (float) $quantityBefore, $reservations->reservedTotal((int) $locked->product_id, (int) $locked->id));
             }
 
             $adjustment = self::create([
@@ -394,7 +394,7 @@ class StockAdjustment extends Model
                 $product = Product::withoutGlobalScopes()->find($locked->product_id);
 
                 if ($product !== null) {
-                    $reservations->reportShortfall($product, $locked, null, (int) $quantityAfter);
+                    $reservations->reportShortfall($product, $locked, null, (float) $quantityAfter);
                 }
             }
 

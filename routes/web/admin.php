@@ -63,7 +63,7 @@ Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.
 
 // Plugins - Permission based. Plugins are installation-wide, so every change
 // also needs the plugin administrator organization (see PluginAdministration).
-Route::prefix('plugins')->name('plugins.')->middleware('permission:view_plugins')->group(function () {
+Route::prefix('plugins')->name('plugins.')->middleware(['permission:view_plugins', 'gravel.feature:plugins'])->group(function () {
     Route::get('/', [PluginController::class, 'index'])->name('index');
 
     // Marketplace: browse inventoros.com and install signed plugins in one click.
@@ -95,8 +95,8 @@ Route::prefix('settings')->name('settings.')->group(function () {
     // settings and two-factor (everyone) and hides the admin-only sections.
     Route::get('/', [SettingsController::class, 'hub'])->name('index');
 
-    Route::get('/storage', [StorageSettingsController::class, 'index'])->name('storage.index');
-    Route::post('/storage/check', [StorageSettingsController::class, 'check'])->middleware('throttle:6,1')->name('storage.check');
+    Route::get('/storage', [StorageSettingsController::class, 'index'])->middleware('gravel.feature:storage')->name('storage.index');
+    Route::post('/storage/check', [StorageSettingsController::class, 'check'])->middleware(['gravel.feature:storage', 'throttle:6,1'])->name('storage.check');
 
     // Organization Settings
     Route::prefix('organization')->name('organization.')->middleware('permission:view_settings')->group(function () {
@@ -146,19 +146,19 @@ Route::prefix('settings')->name('settings.')->group(function () {
 
     // Email Settings (admin only)
     Route::middleware('permission:manage_organization')->group(function () {
-        Route::get('/email', [SettingsController::class, 'email'])->name('email.index');
-        Route::post('/email', [SettingsController::class, 'updateEmail'])->name('email.update');
-        Route::post('/email/test', [SettingsController::class, 'testEmail'])->middleware('throttle:6,1')->name('email.test');
+        Route::get('/email', [SettingsController::class, 'email'])->middleware('gravel.feature:email')->name('email.index');
+        Route::post('/email', [SettingsController::class, 'updateEmail'])->middleware('gravel.feature:email')->name('email.update');
+        Route::post('/email/test', [SettingsController::class, 'testEmail'])->middleware(['gravel.feature:email', 'throttle:6,1'])->name('email.test');
 
         // Shipping (EasyPost credentials, ship-from defaults)
-        Route::get('/shipping', [ShippingSettingsController::class, 'index'])->name('shipping.index');
-        Route::patch('/shipping', [ShippingSettingsController::class, 'update'])->name('shipping.update');
-        Route::post('/shipping/webhook-token', [ShippingSettingsController::class, 'rotateWebhookToken'])->name('shipping.webhook-token');
+        Route::get('/shipping', [ShippingSettingsController::class, 'index'])->middleware('gravel.feature:shipping')->name('shipping.index');
+        Route::patch('/shipping', [ShippingSettingsController::class, 'update'])->middleware('gravel.feature:shipping')->name('shipping.update');
+        Route::post('/shipping/webhook-token', [ShippingSettingsController::class, 'rotateWebhookToken'])->middleware('gravel.feature:shipping')->name('shipping.webhook-token');
     });
 });
 
 // Webhooks
-Route::middleware('permission:manage_organization')->group(function () {
+Route::middleware(['permission:manage_organization', 'gravel.feature:webhooks'])->group(function () {
     // Create and edit are modals on the index and show pages.
     Route::resource('webhooks', WebhookController::class)->except(['create', 'edit']);
     Route::post('webhooks/{webhook}/regenerate-secret', [WebhookController::class, 'regenerateSecret'])->name('webhooks.regenerate-secret');
@@ -175,7 +175,7 @@ Route::get('/activity-log/export', [ActivityLogController::class, 'export'])
     ->name('activity-log.export');
 
 // System Update - Admin only
-Route::prefix('admin/update')->name('admin.update.')->middleware(['permission:manage_organization', EnsureUpdateAdministrator::class])->group(function () {
+Route::prefix('admin/update')->name('admin.update.')->middleware(['permission:manage_organization', EnsureUpdateAdministrator::class, 'gravel.feature:online_updates'])->group(function () {
     Route::get('/', [UpdateController::class, 'index'])->name('index');
     Route::get('/check', [UpdateController::class, 'check'])->name('check');
     Route::post('/perform', [UpdateController::class, 'update'])->name('perform');

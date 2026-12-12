@@ -19,25 +19,29 @@ use Illuminate\Support\Facades\Route;
  * routes/web.php.
  */
 
-Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index');
-Route::get('/organizations/none', [OrganizationController::class, 'none'])->name('organizations.none');
-Route::get('/organizations/create', [OrganizationController::class, 'create'])->name('organizations.create');
-Route::post('/organizations', [OrganizationController::class, 'store'])
-    ->middleware('throttle:10,1')->name('organizations.store');
+// Each GRAVEL installation belongs to one client organization. The
+// organization selector and organization-creation endpoints are not exposed.
+Route::middleware('gravel.feature:multi_organization')->group(function () {
+    Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index');
+    Route::get('/organizations/none', [OrganizationController::class, 'none'])->name('organizations.none');
+    Route::get('/organizations/create', [OrganizationController::class, 'create'])->name('organizations.create');
+    Route::post('/organizations', [OrganizationController::class, 'store'])
+        ->middleware('throttle:10,1')->name('organizations.store');
 
-// Organization switcher (users who belong to more than one organization)
-Route::post('/organizations/switch', OrganizationSwitchController::class)
-    ->middleware('throttle:30,1')
-    ->name('organizations.switch');
+    // Organization switcher (users who belong to more than one organization)
+    Route::post('/organizations/switch', OrganizationSwitchController::class)
+        ->middleware('throttle:30,1')
+        ->name('organizations.switch');
+});
 
 Route::prefix('account/invitations/{invitation}')->whereNumber('invitation')->name('account.invitations.')
-    ->middleware('throttle:10,1')->group(function () {
+    ->middleware(['gravel.feature:multi_organization', 'throttle:10,1'])->group(function () {
         Route::post('/accept', [OrganizationInvitationController::class, 'acceptInApp'])->name('accept');
         Route::post('/decline', [OrganizationInvitationController::class, 'decline'])->name('decline');
     });
 
 Route::delete('/account/organizations/{organization}', [AccountSettingsController::class, 'leaveOrganization'])
-    ->whereNumber('organization')->middleware('password.confirm')->name('account.organizations.leave');
+    ->whereNumber('organization')->middleware(['gravel.feature:multi_organization', 'password.confirm'])->name('account.organizations.leave');
 
 // Global Search
 Route::get('/search', [SearchController::class, 'search'])->name('search');

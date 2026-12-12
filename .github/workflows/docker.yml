@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+
 env:
   IMAGE: ghcr.io/inventoros/inventoros
 

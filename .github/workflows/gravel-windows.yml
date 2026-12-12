@@ -1,0 +1,198 @@
+name: GRAVEL Windows package
+
+on:
+  pull_request:
+    paths:
+      - 'composer.json'
+      - 'composer.lock'
+      - 'app/Http/Controllers/Install/**'
+      - 'app/Http/Controllers/Order/OrderController.php'
+      - 'app/Console/Commands/UpdateCommand.php'
+      - 'app/Domains/Currency/Services/**'
+      - 'app/Domains/Fulfillment/Services/**'
+      - 'app/Domains/Notifications/Services/**'
+      - 'app/Domains/Organizations/Services/OrganizationMailer.php'
+      - 'app/Domains/Platform/Services/FileStorageService.php'
+      - 'app/Domains/Platform/Services/Marketplace/**'
+      - 'app/Domains/Platform/Services/PluginService.php'
+      - 'app/Support/**'
+      - 'app/Domains/Sales/Enums/PaymentMethod.php'
+      - 'app/Domains/Sales/Services/OrderPaymentService.php'
+      - 'app/Http/Middleware/**'
+      - 'app/Jobs/WebhookDeliveryJob.php'
+      - 'bootstrap/app.php'
+      - 'config/app.php'
+      - 'config/currencies.php'
+      - 'config/exchange_rates.php'
+      - 'config/gravel.php'
+      - 'deployment/windows/**'
+      - 'resources/js/Pages/Install/Database.vue'
+      - 'resources/js/Layouts/AppLayout.vue'
+      - 'resources/js/Pages/Orders/Show.vue'
+      - 'resources/js/Pages/Settings/Index.vue'
+      - 'resources/js/Components/**'
+      - 'resources/views/app.blade.php'
+      - 'routes/**'
+      - 'tests/Feature/GravelOfflineInstallerTest.php'
+      - 'tests/Feature/GravelOfflineNetworkPolicyTest.php'
+      - 'tests/Feature/GravelOfflineFeaturePolicyTest.php'
+      - 'tests/Feature/GravelOfflinePaymentsTest.php'
+      - '.github/workflows/gravel-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gravel-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-package:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@2.40.0 # v2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, fileinfo, iconv, intl, pdo_sqlite, sqlite3, dom, filter, gd, json, libxml, openssl, pcre, phar, tokenizer, zip, bcmath, sodium
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install development dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare test environment
+        shell: pwsh
+        run: |
+          Copy-Item .env.example .env
+          php artisan key:generate
+          New-Item -ItemType File -Force database/database.sqlite | Out-Null
+
+      - name: Test the GRAVEL SQLite installer
+        run: php artisan test --filter=GravelOffline
+
+      - name: Parse Windows PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem deployment/windows -Filter *.ps1 -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$($file.FullName): $($_.Message)" }
+              throw "PowerShell parsing failed for $($file.Name)"
+            }
+          }
+
+      - name: Build the offline package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'GRAVEL'
+          $archive = Join-Path $env:RUNNER_TEMP 'gravel-source.zip'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          git archive --format=zip --output=$archive HEAD
+          Expand-Archive -LiteralPath $archive -DestinationPath $stage
+
+          Push-Location $stage
+          try {
+            composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+            npm ci
+            npm run build
+          } finally {
+            Pop-Location
+          }
+
+          $php = (Get-Command php.exe -ErrorAction Stop).Source
+          $phpDirectory = Split-Path -Parent $php
+          $runtime = Join-Path $stage 'runtime\php'
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          Copy-Item -Path (Join-Path $phpDirectory '*') -Destination $runtime -Recurse -Force
+
+          # Keep the PHP runtime portable on clean Windows profiles that do
+          # not have the Visual C++ runtime installed system-wide.
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $systemDll = Join-Path $env:SystemRoot "System32\$dll"
+            if (Test-Path -LiteralPath $systemDll) {
+              Copy-Item -LiteralPath $systemDll -Destination $runtime -Force
+            }
+          }
+
+          $iniInfo = php --ini | Select-String '^Loaded Configuration File'
+          if ($iniInfo) {
+            $iniPath = ($iniInfo.Line -split ':', 2)[1].Trim()
+            if (Test-Path $iniPath) { Copy-Item $iniPath (Join-Path $runtime 'php.ini') -Force }
+          }
+          $iniPath = Join-Path $runtime 'php.ini'
+          if (-not (Test-Path $iniPath)) { throw 'PHP runtime php.ini was not found.' }
+          $ini = [System.IO.File]::ReadAllText($iniPath)
+          $ini = [regex]::Replace($ini, '(?m)^\s*extension_dir\s*=.*$', 'extension_dir = "ext"')
+          $ini = [regex]::Replace($ini, '(?m)^\s*zend_extension\s*=.*$', ';zend_extension disabled in the portable CLI runtime')
+          [System.IO.File]::WriteAllText($iniPath, $ini, ([System.Text.UTF8Encoding]::new($false)))
+
+          $packagedPhp = Join-Path $runtime 'php.exe'
+          & $packagedPhp -r "if (PHP_VERSION_ID < 80401 || !extension_loaded('pdo_sqlite') || !class_exists('SQLite3')) exit(1);"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged PHP is missing PHP 8.4.1+, PDO SQLite, or SQLite3.' }
+
+          $installRoot = Join-Path $env:RUNNER_TEMP 'gravel-installed-app'
+          $dataRoot = Join-Path $env:RUNNER_TEMP 'gravel-package-smoke-data'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'deployment\windows\Install-Gravel.ps1') -InstallRoot $installRoot -DataRoot $dataRoot -NoShortcuts
+          if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL Windows installer failed.' }
+
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installRoot 'deployment\windows\Initialize-Gravel.ps1') -DataRoot $dataRoot
+          if ($LASTEXITCODE -ne 0) { throw 'The GRAVEL data profile could not be initialized.' }
+          $env:GRAVEL_DATA_PATH = $dataRoot
+          $env:GRAVEL_OFFLINE = 'true'
+          $env:APP_ENV = 'production'
+          $env:APP_DEBUG = 'false'
+          $env:APP_NAME = 'GRAVEL'
+          $env:APP_TIMEZONE = 'Africa/Nairobi'
+          $env:DEFAULT_CURRENCY = 'KES'
+          $env:DB_CONNECTION = 'sqlite'
+          $env:DB_DATABASE = Join-Path (Join-Path $dataRoot 'Data') 'gravel.sqlite'
+          $env:SESSION_DRIVER = 'file'
+          $env:CACHE_STORE = 'file'
+          $env:QUEUE_CONNECTION = 'sync'
+          $env:MAIL_MAILER = 'log'
+          $env:FILESYSTEM_DISK = 'local'
+          $packagedPhp = Join-Path $installRoot 'runtime\php\php.exe'
+          & $packagedPhp (Join-Path $installRoot 'artisan') route:list --path=install
+          if ($LASTEXITCODE -ne 0) { throw 'Installed GRAVEL failed its offline bootstrap smoke test.' }
+
+          $startScript = Join-Path $installRoot 'deployment\windows\Start-Gravel.ps1'
+          $stopScript = Join-Path $installRoot 'deployment\windows\Stop-Gravel.ps1'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript -AppRoot $installRoot -DataRoot $dataRoot -Port 43128 -NoBrowser
+          if ($LASTEXITCODE -ne 0) { throw 'The installed GRAVEL local server did not start.' }
+          try {
+            Invoke-WebRequest -Uri 'http://127.0.0.1:43128/up' -UseBasicParsing -TimeoutSec 10 | Out-Null
+          } finally {
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $dataRoot
+            if ($LASTEXITCODE -ne 0) { throw 'The installed GRAVEL local server did not stop cleanly.' }
+          }
+
+          $publicLink = Join-Path $installRoot 'public\storage'
+          if (Test-Path -LiteralPath $publicLink) {
+            & $env:ComSpec /c ('rmdir "{0}"' -f $publicLink)
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the test storage junction before packaging.' }
+          }
+
+          $zip = Join-Path $env:RUNNER_TEMP 'GRAVEL-Windows-Offline.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+          "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload offline Windows package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GRAVEL-Windows-Offline
+          path: ${{ runner.temp }}/GRAVEL-Windows-Offline.zip
+          retention-days: 14

@@ -17,11 +17,16 @@
             };
         @endphp
         <!-- Favicon & app icons -->
-        <link rel="icon" href="{{ $iconUrl('favicon.ico') }}" sizes="any">
-        <link rel="icon" type="image/png" sizes="32x32" href="{{ $iconUrl('images/brand/favicon-32.png') }}">
-        <link rel="icon" type="image/png" sizes="16x16" href="{{ $iconUrl('images/brand/favicon-16.png') }}">
-        <link rel="apple-touch-icon" href="{{ $iconUrl('apple-touch-icon.png') }}">
-        <meta name="theme-color" content="#2563eb">
+        @if(config('gravel.offline'))
+            <link rel="icon" type="image/svg+xml" href="{{ $iconUrl('images/brand/gravel.svg') }}">
+            <meta name="theme-color" content="#18212b">
+        @else
+            <link rel="icon" href="{{ $iconUrl('favicon.ico') }}" sizes="any">
+            <link rel="icon" type="image/png" sizes="32x32" href="{{ $iconUrl('images/brand/favicon-32.png') }}">
+            <link rel="icon" type="image/png" sizes="16x16" href="{{ $iconUrl('images/brand/favicon-16.png') }}">
+            <link rel="apple-touch-icon" href="{{ $iconUrl('apple-touch-icon.png') }}">
+            <meta name="theme-color" content="#2563eb">
+        @endif
 
         <!-- Scripts -->
         @routes(nonce: \Illuminate\Support\Facades\Vite::cspNonce())

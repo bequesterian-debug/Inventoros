@@ -244,7 +244,7 @@ final class OrderService
                 }
 
                 $lines[] = compact('item', 'product', 'variant', 'target', 'key', 'index', 'draws', 'isKit')
-                    + ['qty' => (int) $item['quantity'], 'fulfillQty' => (int) $item['quantity'], 'backorderedQty' => 0];
+                    + ['qty' => (float) $item['quantity'], 'fulfillQty' => (float) $item['quantity'], 'backorderedQty' => 0];
             }
 
             // An order fulfilling a reservation consumes its holds first, so
@@ -341,7 +341,7 @@ final class OrderService
                 // its own: its components are taken after the insert below.
                 if ($fulfillQty > 0 && ! $line['isKit']) {
                     $perTargetQty[$key] = ($perTargetQty[$key] ?? 0) + $fulfillQty;
-                    $beforeForEntry = $threadStock[$key] ?? (int) $line['target']->stock;
+                    $beforeForEntry = $threadStock[$key] ?? (float) $line['target']->stock;
                     $afterForEntry = $beforeForEntry - $fulfillQty;
                     $threadStock[$key] = $afterForEntry;
 
@@ -466,7 +466,7 @@ final class OrderService
                     continue;
                 }
                 $product = $products->get($orderItem->product_id);
-                $fulfilled = (int) $orderItem->quantity_fulfilled;
+                $fulfilled = (float) $orderItem->quantity_fulfilled;
                 // A variant line draws on the variant's stock, never the
                 // parent's serials/batches (replaceItems skips them too), and
                 // only the fulfilled portion of a backordered line allocates.
@@ -732,7 +732,7 @@ final class OrderService
      * The caller must have loaded the item's `product` (and `variant` for
      * variant lines).
      */
-    private function restockItem(OrderItem $item, string $reason, Order $order, int $quantity, ?User $actor = null): void
+    private function restockItem(OrderItem $item, string $reason, Order $order, float $quantity, ?User $actor = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -911,7 +911,7 @@ final class OrderService
         // backordered units were never decremented. Subtract both the still
         // outstanding backorder and what returns already brought back.
         return $order->items->mapWithKeys(fn (OrderItem $item) => [
-            $item->id => max(0, (int) $item->quantity - (int) $item->quantity_backordered - (int) ($returned[$item->id] ?? 0)),
+            $item->id => max(0, (float) $item->quantity - (float) $item->quantity_backordered - (int) ($returned[$item->id] ?? 0)),
         ])->all();
     }
 
@@ -1116,7 +1116,7 @@ final class OrderService
             $key = $existing->product_variant_id !== null
                 ? "v{$existing->product_variant_id}"
                 : "p{$existing->product_id}";
-            $priorBackordered[$key] = ($priorBackordered[$key] ?? 0) + (int) $existing->quantity_backordered;
+            $priorBackordered[$key] = ($priorBackordered[$key] ?? 0) + (float) $existing->quantity_backordered;
         }
 
         foreach ($order->items as $existing) {
@@ -1154,7 +1154,7 @@ final class OrderService
         // Kits requested per kit product, across the edit's lines.
         $requestedKits = [];
         foreach ($items as $item) {
-            $requestedKits[(int) $item['product_id']] = ($requestedKits[(int) $item['product_id']] ?? 0) + (int) $item['quantity'];
+            $requestedKits[(int) $item['product_id']] = ($requestedKits[(int) $item['product_id']] ?? 0) + (float) $item['quantity'];
         }
 
         $variantIds = collect($items)->pluck('product_variant_id')->filter()->unique()->sort()->values();
@@ -1214,7 +1214,7 @@ final class OrderService
             }
             $key = $isKit ? null : $draws[0]['key'];
 
-            $qty = (int) $item['quantity'];
+            $qty = (float) $item['quantity'];
             if ($commitsStock && $viewer !== null) {
                 $this->authorizeTrackedStock($product, $viewer);
             }
@@ -1327,7 +1327,7 @@ final class OrderService
         Product $product,
         ?ProductVariant $variant,
         OrderItem $orderItem,
-        int $qty,
+        float $qty,
         string $reason,
         ?User $actor = null,
         ?User $viewer = null,
@@ -1772,7 +1772,7 @@ final class OrderService
      *
      * @throws ValidationException when the discount is invalid for this line
      */
-    private function priceLine(mixed $unitPrice, int $quantity, array $item, int $index): array
+    private function priceLine(mixed $unitPrice, float $quantity, array $item, int $index): array
     {
         $gross = Money::multiply($unitPrice, $quantity);
 
@@ -2145,7 +2145,7 @@ final class OrderService
         }
         foreach ($kitLines as $line) {
             if (isset($sold[(int) $line->product_id])) {
-                $sold[(int) $line->product_id]['quantity'] += (int) $line->quantity;
+                $sold[(int) $line->product_id]['quantity'] += (float) $line->quantity;
             }
         }
 
@@ -2257,14 +2257,14 @@ final class OrderService
      *
      * @throws InsufficientStockException When a kit line is short.
      */
-    private function drawFromBalances(array $line, array &$running, array &$available, StockReservationService $reservations): int
+    private function drawFromBalances(array $line, array &$running, array &$available, StockReservationService $reservations): float
     {
         $fulfillQty = $line['qty'];
         $scarcest = null;
         foreach ($line['draws'] as $d) {
-            $available[$d['key']] ??= (int) $d['target']->stock - $this->reservedFor($reservations, $d['target']);
+            $available[$d['key']] ??= (float) $d['target']->stock - $this->reservedFor($reservations, $d['target']);
             $balance = $running[$d['key']] ?? $available[$d['key']];
-            $covers = intdiv(max(0, $balance), $d['per']);
+            $covers = max(0, $balance / $d['per']);
             if ($scarcest === null || $covers < $scarcest[1]) {
                 $scarcest = [$d['target'], $covers];
             }
@@ -2289,7 +2289,7 @@ final class OrderService
      * Units of a stock target held by active reservations: a variant's holds,
      * or a product's.
      */
-    private function reservedFor(StockReservationService $reservations, Product|ProductVariant $target): int
+    private function reservedFor(StockReservationService $reservations, Product|ProductVariant $target): float
     {
         return $target instanceof ProductVariant
             ? $reservations->reservedTotal((int) $target->product_id, (int) $target->id)

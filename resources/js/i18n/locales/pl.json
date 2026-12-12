@@ -553,7 +553,12 @@
       "variantStockHint": "Gdy warianty są włączone, stan jest śledzony osobno dla każdego wariantu.",
       "notesPlaceholder": "Dodatkowe notatki o produkcie...",
       "createProduct": "Utwórz produkt",
-      "subtitle": "Utwórz produkt z cenami, stanem, wariantami i zdjęciami."
+      "subtitle": "Utwórz produkt z cenami, stanem, wariantami i zdjęciami.",
+      "wholesalePrice": {
+        "label": "Cena hurtowa",
+        "placeholder": "Pozostaw puste, jeśli nie dotyczy",
+        "hint": "Cena hurtowa za sztukę w walucie produktu. Wybierz ceny hurtowe podczas tworzenia sprzedaży."
+      }
     },
     "edit": {
       "title": "Edytuj produkt",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Powiązano z zapisanym klientem {name}",
       "clearCustomer": "Użyj jednorazowego klienta",
       "description": "Dodaj zamówienie klienta i jego pozycje.",
-      "addAtLeastOneProduct": "Dodaj do zamówienia co najmniej jeden produkt."
+      "addAtLeastOneProduct": "Dodaj do zamówienia co najmniej jeden produkt.",
+      "wholesalePricing": {
+        "title": "Ceny hurtowe",
+        "description": "Użyj zapisanych cen hurtowych dla kwalifikujących się produktów dodanych do tej sprzedaży.",
+        "toggle": "Hurt"
+      }
     },
     "show": {
       "kitContains": "Zawiera",
@@ -4438,5 +4448,24 @@
       "noManualRates": "Nie wprowadzono kursów ręcznych.",
       "confirmDeleteRate": "Usunąć kurs {currency} z dnia {date}? Zamówienia zakupu, które go użyły, zachowają swój kurs."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

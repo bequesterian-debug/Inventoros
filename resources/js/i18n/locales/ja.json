@@ -553,7 +553,12 @@
       "variantStockHint": "バリエーションが有効な場合、在庫はバリエーションごとに管理されます。",
       "notesPlaceholder": "この商品に関する追加メモ...",
       "createProduct": "商品を作成",
-      "subtitle": "価格、在庫、バリエーション、画像を含む商品を作成します。"
+      "subtitle": "価格、在庫、バリエーション、画像を含む商品を作成します。",
+      "wholesalePrice": {
+        "label": "卸売価格",
+        "placeholder": "該当しない場合は空欄にしてください",
+        "hint": "商品の通貨での単位あたり卸売価格です。販売作成時に卸売価格を選択してください。"
+      }
     },
     "edit": {
       "title": "商品を編集",
@@ -778,7 +783,12 @@
       "linkedCustomer": "登録済みの顧客 {name} に紐付け済み",
       "clearCustomer": "単発の顧客を使用",
       "description": "顧客注文と明細を追加します。",
-      "addAtLeastOneProduct": "注文に商品を1つ以上追加してください。"
+      "addAtLeastOneProduct": "注文に商品を1つ以上追加してください。",
+      "wholesalePricing": {
+        "title": "卸売価格設定",
+        "description": "この販売に追加する対象商品の保存済み卸売価格を使用します。",
+        "toggle": "卸売"
+      }
     },
     "show": {
       "kitContains": "内容",
@@ -4438,5 +4448,24 @@
       "noManualRates": "手動レートは入力されていません。",
       "confirmDeleteRate": "{date} の {currency} レートを削除しますか?使用した発注書のレートは変わりません。"
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

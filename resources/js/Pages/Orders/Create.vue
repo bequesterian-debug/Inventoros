@@ -92,6 +92,7 @@ const clearCustomer = () => {
 const selectedProduct = ref(null);
 const selectedVariant = ref(null);
 const quantity = ref(1);
+const wholesaleMode = ref(false);
 const variantError = ref('');
 
 const chosenProduct = computed(() => props.products.find(p => p.id === selectedProduct.value) ?? null);
@@ -108,6 +109,15 @@ const availableVariants = computed(() =>
 // when the product has none. The rate stays editable per line.
 const productTaxRate = (product) => (product?.tax_rate != null && product.tax_rate !== '' ? parseFloat(product.tax_rate) : '');
 
+// Wholesale prices are stored in the product's base currency. When an order
+// uses another currency, retain the normal currency-aware retail conversion.
+const saleUnitPrice = (product, variant, currency) => {
+    if (wholesaleMode.value && !variant && product?.wholesale_price !== null && product?.wholesale_price !== undefined && String(product.currency || '').toUpperCase() === String(currency || '').toUpperCase()) {
+        return product.wholesale_price;
+    }
+    return linePrice(product, variant, currency);
+};
+
 const onProductChange = () => {
     selectedVariant.value = null;
     variantError.value = '';
@@ -115,7 +125,7 @@ const onProductChange = () => {
 
 const addItem = () => {
     const product = chosenProduct.value;
-    if (!product || quantity.value < 1) return;
+    if (!product || quantity.value <= 0) return;
 
     let variant = null;
     if (product.has_variants) {
@@ -140,7 +150,7 @@ const addItem = () => {
             quantity: quantity.value,
             // The catalogue price in the order's currency (the variant's own
             // price in the product's currency); blank when there is none.
-            unit_price: linePrice(product, variant, form.currency) ?? '',
+            unit_price: saleUnitPrice(product, variant, form.currency) ?? '',
             discount_type: '',
             discount_value: null,
             tax_rate: productTaxRate(product),
@@ -180,7 +190,7 @@ const addScannedLine = (product, variant) => {
             variant_title: variant?.title ?? null,
             sku: variant?.sku || product.sku,
             quantity: 1,
-            unit_price: linePrice(product, variant, form.currency) ?? '',
+            unit_price: saleUnitPrice(product, variant, form.currency) ?? '',
             tax_rate: productTaxRate(product),
         });
     }
@@ -261,7 +271,7 @@ function repriceLines() {
     for (const item of form.items) {
         const product = props.products.find(p => p.id === item.product_id);
         const variant = product?.variants?.find(v => v.id === item.product_variant_id) ?? null;
-        item.unit_price = product ? (linePrice(product, variant, form.currency) ?? '') : item.unit_price;
+        item.unit_price = product ? (saleUnitPrice(product, variant, form.currency) ?? '') : item.unit_price;
     }
 }
 
@@ -318,6 +328,16 @@ const fieldError = 'mt-1 text-xs text-status-danger';
             <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <!-- Left column -->
                 <div class="space-y-4 xl:col-span-2">
+                    <div class="flex items-center justify-between rounded-lg border border-border-subtle bg-surface-panel px-4 py-3">
+                        <div>
+                            <p class="text-sm font-medium text-text-primary">{{ t('orders.create.wholesalePricing.title') }}</p>
+                            <p class="text-xs text-text-tertiary">{{ t('orders.create.wholesalePricing.description') }}</p>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm font-medium text-text-primary">
+                            <input v-model="wholesaleMode" @change="repriceLines" type="checkbox" class="rounded border-border-subtle" />
+                            {{ t('orders.create.wholesalePricing.toggle') }}
+                        </label>
+                    </div>
                     <!-- Customer info -->
                     <Card :padded="false">
                         <div class="px-5 pt-5"><h3 class="text-sm font-semibold text-text-primary">{{ t('orders.create.customerInfo') }}</h3></div>
@@ -325,8 +345,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <CustomerPicker :selected="selectedCustomer" @select="selectCustomer" @clear="clearCustomer" />
                             <p v-if="form.errors.customer_id" :class="fieldError" :id="errorId('customer_id')">{{ form.errors.customer_id }}</p>
                             <div>
-                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }}</label>
-                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" required v-bind="fieldErrorAttrs('customer_name')" />
+                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">({{ t('common.optional') }})</span></label>
+                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" v-bind="fieldErrorAttrs('customer_name')" />
                                 <p v-if="form.errors.customer_name" :class="fieldError" :id="errorId('customer_name')">{{ form.errors.customer_name }}</p>
                             </div>
                             <div>
@@ -390,7 +410,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                     </div>
                                     <div class="@lg:col-span-3">
                                         <label :for="fieldIdPrefix + '-1'" :class="fieldLabel">{{ t('common.quantity') }}</label>
-                                        <input :id="fieldIdPrefix + '-1'" v-model.number="quantity" type="number" min="1" :class="fieldInput" />
+                                        <input :id="fieldIdPrefix + '-1'" v-model.number="quantity" type="number" min="0.001" step="0.001" :class="fieldInput" />
                                     </div>
                                     <div class="flex items-end @lg:col-span-2">
                                         <Button type="button" variant="default" class="w-full" @click="addItem">
@@ -419,7 +439,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <div class="mt-3 grid grid-cols-2 gap-3 @sm:grid-cols-3 @3xl:grid-cols-6">
                                     <div>
                                         <label :for="fieldIdPrefix + '-repeat-1-' + index" class="mb-1 block text-[11px] text-text-tertiary">{{ t('orders.edit.qty') }}</label>
-                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseInt($event.target.value))" type="number" min="1" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`)" />
+                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseFloat($event.target.value))" type="number" min="0.001" step="0.001" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`)" />
                                 <p v-if="form.errors[`items.${index}.quantity`]" :id="errorId(`items.${index}.quantity`)" :class="fieldError">{{ form.errors[`items.${index}.quantity`] }}</p>
                                     </div>
                                     <div>

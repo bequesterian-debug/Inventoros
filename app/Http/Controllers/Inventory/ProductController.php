@@ -427,7 +427,7 @@ class ProductController extends Controller
             ->get(['id', 'name', 'code']);
 
         // Load options, variants and supplier links
-        $product->load(['options', 'variants', 'suppliers']);
+        $product->load(['options', 'variants', 'suppliers', 'units']);
 
         [$currencies, $defaultCurrency] = $this->currencyOptions((int) $organizationId);
 

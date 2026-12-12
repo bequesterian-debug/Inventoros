@@ -248,7 +248,7 @@ class SettingsWiringTest extends TestCase
         $hub = (string) file_get_contents(resource_path('js/Pages/Settings/Index.vue'));
 
         $this->assertMatchesRegularExpression(
-            "/route\('settings\.email\.index'\),[^}]*perm: 'manage_organization',\s*\}/",
+            "/route\('settings\.email\.index'\),[^}]*perm: 'manage_organization',\s*feature: 'email',\s*\}/",
             $hub,
             'The email settings card should be gated on manage_organization only.',
         );

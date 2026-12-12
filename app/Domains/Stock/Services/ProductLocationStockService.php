@@ -30,9 +30,9 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function quantityAt(Product|ProductVariant $product, int $locationId): int
+    public function quantityAt(Product|ProductVariant $product, int $locationId): float
     {
-        return (int) ($this->bins($product)
+        return (float) ($this->bins($product)
             ->where('location_id', $locationId)
             ->value('quantity') ?? 0);
     }
@@ -45,12 +45,12 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function onHandAt(Product|ProductVariant $product, int $locationId): int
+    public function onHandAt(Product|ProductVariant $product, int $locationId): float
     {
         $binned = $this->bins($product)->exists();
 
         if (! $binned) {
-            return $this->primaryLocation($product) === $locationId ? (int) $product->stock : 0;
+            return $this->primaryLocation($product) === $locationId ? (float) $product->stock : 0;
         }
 
         return $this->quantityAt($product, $locationId);
@@ -81,9 +81,9 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function totalAssigned(Product|ProductVariant $product): int
+    public function totalAssigned(Product|ProductVariant $product): float
     {
-        return (int) $this->bins($product)
+        return (float) $this->bins($product)
             ->sum('quantity');
     }
 
@@ -103,7 +103,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function move(Product|ProductVariant $product, int $fromLocationId, int $toLocationId, int $quantity): void
+    public function move(Product|ProductVariant $product, int $fromLocationId, int $toLocationId, float $quantity): void
     {
         if ($quantity <= 0) {
             return;
@@ -121,7 +121,7 @@ final class ProductLocationStockService
         // the product total does not pin units to any bin, so it does not
         // limit a move.
         $held = $this->reservations()->reservedAtLocation($this->productId($product), $fromLocationId, $this->variantId($product));
-        $onHand = (int) ($fromRow->quantity ?? 0);
+        $onHand = (float) ($fromRow->quantity ?? 0);
         $available = $onHand - $held;
 
         if ($available < $quantity) {
@@ -176,7 +176,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function consume(Product|ProductVariant $product, int $quantity, ?int $preferWarehouseId = null, bool $respectHolds = true, ?User $actor = null): void
+    public function consume(Product|ProductVariant $product, float $quantity, ?int $preferWarehouseId = null, bool $respectHolds = true, ?User $actor = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -214,7 +214,7 @@ final class ProductLocationStockService
         // when their own bins cannot cover it. Check before changing any bin;
         // a preferred warehouse is only an ordering hint, never authorization.
         if ($actor !== null && app(WarehouseAccessService::class)->isRestricted($actor)) {
-            $available = $bins->sum(fn ($bin) => max(0, (int) $bin->quantity - ($respectHolds ? ($held[(int) $bin->location_id] ?? 0) : 0)));
+            $available = $bins->sum(fn ($bin) => max(0, (float) $bin->quantity - ($respectHolds ? ($held[(int) $bin->location_id] ?? 0) : 0)));
             if ($available < $quantity) {
                 throw new AuthorizationException('Your accessible warehouses do not contain enough available stock for this movement.');
             }
@@ -227,7 +227,7 @@ final class ProductLocationStockService
                 break;
             }
 
-            $free = (int) $bin->quantity - ($held[(int) $bin->location_id] ?? 0);
+            $free = (float) $bin->quantity - ($held[(int) $bin->location_id] ?? 0);
             $take = min($remaining, max(0, $free));
 
             if ($take > 0) {
@@ -246,12 +246,12 @@ final class ProductLocationStockService
                 break;
             }
 
-            $take = min($remaining, (int) $bin->quantity);
+            $take = min($remaining, (float) $bin->quantity);
 
             if ($take > 0) {
                 $bin->decrement('quantity', $take);
                 $remaining -= $take;
-                $this->reservations()->reportShortfall($product instanceof ProductVariant ? $product->product : $product, $product instanceof ProductVariant ? $product : null, (int) $bin->location_id, (int) $bin->quantity);
+                $this->reservations()->reportShortfall($product instanceof ProductVariant ? $product->product : $product, $product instanceof ProductVariant ? $product : null, (int) $bin->location_id, (float) $bin->quantity);
             }
         }
     }
@@ -276,7 +276,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function receive(Product|ProductVariant $product, int $quantity, ?int $locationId = null): void
+    public function receive(Product|ProductVariant $product, float $quantity, ?int $locationId = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -289,7 +289,7 @@ final class ProductLocationStockService
         }
 
         $this->assertLocation($product, $locationId);
-        $onHand = (int) $product->newQueryWithoutScopes()->whereKey($product->id)->value('stock');
+        $onHand = (float) $product->newQueryWithoutScopes()->whereKey($product->id)->value('stock');
         $this->ensureBinned($product, max(0, $onHand - $quantity));
 
         $this->bins($product)->firstOrCreate(
@@ -315,7 +315,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function applyDelta(Product|ProductVariant $product, int $locationId, int $delta, bool $allowNegativeBin = false, bool $respectHolds = true): int
+    public function applyDelta(Product|ProductVariant $product, int $locationId, float $delta, bool $allowNegativeBin = false, bool $respectHolds = true): float
     {
         $this->assertLocation($product, $locationId);
         $this->ensureBinned($product);
@@ -325,7 +325,7 @@ final class ProductLocationStockService
             ['organization_id' => $product->organization_id, 'quantity' => 0],
         );
 
-        $after = (int) $row->quantity + $delta;
+        $after = (float) $row->quantity + $delta;
 
         if (! $allowNegativeBin && $after < 0) {
             throw new InsufficientStockException(
@@ -339,7 +339,7 @@ final class ProductLocationStockService
             if ($respectHolds && $held > 0 && $after < $held) {
                 throw new InsufficientStockException(
                     'Cannot remove '.abs($delta)." units from that location for {$product->name}: only "
-                    .max(0, (int) $row->quantity - $held)." available there ({$row->quantity} on hand, {$held} reserved)."
+                    .max(0, (float) $row->quantity - $held)." available there ({$row->quantity} on hand, {$held} reserved)."
                 );
             }
         }
@@ -362,7 +362,7 @@ final class ProductLocationStockService
      * moved products.stock (receive(), opening stock); by default the
      * product's current stock is seeded.
      */
-    public function ensureBinned(Product|ProductVariant $product, ?int $seedQuantity = null): void
+    public function ensureBinned(Product|ProductVariant $product, ?float $seedQuantity = null): void
     {
         if ($this->primaryLocation($product) === null) {
             return;
@@ -382,7 +382,7 @@ final class ProductLocationStockService
         // is defence in depth.
         $this->bins($product)->firstOrCreate(
             [$this->targetColumn($product) => $product->id, 'location_id' => $this->primaryLocation($product)],
-            ['organization_id' => $product->organization_id, 'quantity' => $seedQuantity ?? (int) $product->stock],
+            ['organization_id' => $product->organization_id, 'quantity' => $seedQuantity ?? (float) $product->stock],
         );
     }
 
@@ -422,7 +422,7 @@ final class ProductLocationStockService
                         'organization_id' => $product->organization_id,
                         'product_id' => $product->id,
                         'location_id' => $product->location_id,
-                        'quantity' => (int) $product->stock,
+                        'quantity' => (float) $product->stock,
                     ]);
 
                     $created++;

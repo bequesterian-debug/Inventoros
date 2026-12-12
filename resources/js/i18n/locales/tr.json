@@ -553,7 +553,12 @@
       "variantStockHint": "Varyantlar etkinleştirildiğinde stok varyant bazında takip edilir.",
       "notesPlaceholder": "Bu ürünle ilgili ek notlar...",
       "createProduct": "Ürün Oluştur",
-      "subtitle": "Fiyat, stok, varyant ve görsellerle bir ürün oluşturun."
+      "subtitle": "Fiyat, stok, varyant ve görsellerle bir ürün oluşturun.",
+      "wholesalePrice": {
+        "label": "Toptan fiyat",
+        "placeholder": "Uygun değilse boş bırakın",
+        "hint": "Ürün para biriminde birim başına toptan fiyat. Satış oluştururken toptan fiyatlandırmayı seçin."
+      }
     },
     "edit": {
       "title": "Ürün Düzenle",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Kayıtlı müşteri {name} ile bağlantılı",
       "clearCustomer": "Tek seferlik müşteri kullan",
       "description": "Bir müşteri siparişi ve kalemlerini ekleyin.",
-      "addAtLeastOneProduct": "Lütfen siparişe en az bir ürün ekleyin."
+      "addAtLeastOneProduct": "Lütfen siparişe en az bir ürün ekleyin.",
+      "wholesalePricing": {
+        "title": "Toptan fiyatlandırma",
+        "description": "Bu satışa eklenen uygun ürünler için kayıtlı toptan fiyatları kullanın.",
+        "toggle": "Toptan"
+      }
     },
     "show": {
       "kitContains": "İçeriği",
@@ -4438,5 +4448,24 @@
       "noManualRates": "Elle girilmiş kur yok.",
       "confirmDeleteRate": "{date} tarihli {currency} kuru silinsin mi? Onu kullanan satın alma siparişleri kurlarını korur."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

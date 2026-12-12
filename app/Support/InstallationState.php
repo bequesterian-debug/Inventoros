@@ -30,7 +30,11 @@ final class InstallationState
                 && is_string($database) && $database !== ':memory:' && ! is_file($database)
                 && ! is_dir($database)
                 && (config('app.env') === 'testing'
-                    || (config('app.env') === 'local' && $database === database_path('database.sqlite')))) {
+                    || (config('app.env') === 'local' && $database === database_path('database.sqlite'))
+                    // GRAVEL's launcher explicitly selects this profile. Its installed
+                    // marker lives outside SQLite, so a missing file before first setup
+                    // is a fresh installation rather than a database outage.
+                    || (config('gravel.offline') && config('app.env') === 'production'))) {
                 return false;
             }
 

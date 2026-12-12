@@ -58,6 +58,10 @@ final class ExchangeRateService
      */
     public function quote(int $organizationId, string $from, CarbonInterface|string|null $date = null, bool $allowFetch = true): RateQuote
     {
+        // An offline installation may still use previously stored rates
+        // and manual entries, but never performs an outbound provider request.
+        $allowFetch = $allowFetch && ! config('gravel.offline');
+
         $from = strtoupper(trim($from));
         $to = Organization::currencyFor($organizationId);
         $settings = $this->settingsFor($organizationId);
@@ -115,6 +119,10 @@ final class ExchangeRateService
      */
     public function fetchAndStore(ExchangeRateProvider $provider, string $base, array $symbols, ?CarbonImmutable $date, array $config, ?int $organizationId, CarbonImmutable $requested): FetchedRates
     {
+        if (config('gravel.offline')) {
+            throw ExchangeRateException::unavailable('External exchange-rate providers are disabled in the GRAVEL offline edition.');
+        }
+
         $shareable = ExchangeRateProviderRegistry::isShareable($provider);
         $scope = $shareable ? null : $organizationId;
 
