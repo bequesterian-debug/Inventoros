@@ -61,9 +61,9 @@ class StockAdjustment extends Model
     ];
 
     protected $casts = [
-        'quantity_before' => 'integer',
-        'quantity_after' => 'integer',
-        'adjustment_quantity' => 'integer',
+        'quantity_before' => 'decimal:3',
+        'quantity_after' => 'decimal:3',
+        'adjustment_quantity' => 'decimal:3',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -197,7 +197,7 @@ class StockAdjustment extends Model
      */
     public static function adjust(
         Product $product,
-        int $quantity,
+        float $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -306,7 +306,7 @@ class StockAdjustment extends Model
      *
      * @throws InsufficientStockException
      */
-    private static function assertWithinAvailable(int $quantity, int $onHand, int $reserved): void
+    private static function assertWithinAvailable(float $quantity, float $onHand, float $reserved): void
     {
         if ($reserved > 0 && $onHand + $quantity < $reserved) {
             $available = max(0, $onHand - $reserved);
