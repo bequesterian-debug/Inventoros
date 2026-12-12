@@ -553,7 +553,12 @@
       "variantStockHint": "Varyantlar etkinleştirildiğinde stok varyant bazında takip edilir.",
       "notesPlaceholder": "Bu ürünle ilgili ek notlar...",
       "createProduct": "Ürün Oluştur",
-      "subtitle": "Fiyat, stok, varyant ve görsellerle bir ürün oluşturun."
+      "subtitle": "Fiyat, stok, varyant ve görsellerle bir ürün oluşturun.",
+      "wholesalePrice": {
+        "label": "Toptan fiyat",
+        "placeholder": "Uygun değilse boş bırakın",
+        "hint": "Ürün para biriminde birim başına toptan fiyat. Satış oluştururken toptan fiyatlandırmayı seçin."
+      }
     },
     "edit": {
       "title": "Ürün Düzenle",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Kayıtlı müşteri {name} ile bağlantılı",
       "clearCustomer": "Tek seferlik müşteri kullan",
       "description": "Bir müşteri siparişi ve kalemlerini ekleyin.",
-      "addAtLeastOneProduct": "Lütfen siparişe en az bir ürün ekleyin."
+      "addAtLeastOneProduct": "Lütfen siparişe en az bir ürün ekleyin.",
+      "wholesalePricing": {
+        "title": "Toptan fiyatlandırma",
+        "description": "Bu satışa eklenen uygun ürünler için kayıtlı toptan fiyatları kullanın.",
+        "toggle": "Toptan"
+      }
     },
     "show": {
       "kitContains": "İçeriği",
