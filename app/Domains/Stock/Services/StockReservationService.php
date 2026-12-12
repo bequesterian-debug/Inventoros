@@ -191,7 +191,7 @@ final class StockReservationService
 
             $label = $this->label($locked, $lockedVariant);
             $reservedBefore = $this->reservedTotal((int) $locked->id, $lockedVariant?->id);
-            $onHand = (int) ($lockedVariant ?? $locked)->stock;
+            $onHand = (float) ($lockedVariant ?? $locked)->stock;
 
             if ($onHand - $reservedBefore < $quantity) {
                 throw new InsufficientStockException(
@@ -259,7 +259,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function release(string $owner, string $reference, ?int $organizationId = null): float
+    public function release(string $owner, string $reference, ?int $organizationId = null): int
     {
         return $this->finish(
             fn (Builder $query) => $query->where('owner_type', $owner)->where('owner_reference', $reference),
@@ -300,7 +300,7 @@ final class StockReservationService
                 }
             }
 
-            return (int) $rows->sum('quantity');
+            return (float) $rows->sum('quantity');
         });
     }
 
@@ -719,7 +719,7 @@ final class StockReservationService
         }
 
         if ($variant !== null) {
-            return (int) ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock');
+            return (float) ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock');
         }
 
         if ($product->has_variants) {
@@ -729,7 +729,7 @@ final class StockReservationService
                 ->sum('stock');
         }
 
-        return (int) Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock');
+        return (float) Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock');
     }
 
     /**
@@ -819,7 +819,7 @@ final class StockReservationService
 
             $variantId = $first->product_variant_id === null ? null : (int) $first->product_variant_id;
             $after = $this->reservedTotal((int) $first->product_id, $variantId);
-            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $after + (int) $group->sum('quantity'), $after);
+            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $after + (float) $group->sum('quantity'), $after);
         }
     }
 
@@ -849,7 +849,7 @@ final class StockReservationService
         }
 
         $held = $this->reservedByBatch((int) $product->id)[(int) $locked->id] ?? 0;
-        $free = (int) $locked->quantity - $held;
+        $free = (float) $locked->quantity - $held;
 
         if ($free < $quantity) {
             throw new InsufficientStockException(
