@@ -682,6 +682,8 @@
       "reorderPointHint": "Livello di scorte che attiva il riordino automatico",
       "reorderQuantity": "Quantità di riordino",
       "reorderQuantityHint": "Quantità da ordinare quando le scorte raggiungono il punto di riordino",
+      "allowFractionalSales": "Consenti vendite frazionate",
+      "allowFractionalSalesHint": "Questo prodotto può essere venduto in quantità come 0,50, 1,25 o 2,75. Le quantità intere restano l'impostazione predefinita.",
       "allowBackorder": "Consenti ordini in arretrato",
       "allowBackorderHint": "Accetta ordini per questo prodotto quando è esaurito ed evadili quando arriva la merce.",
       "releaseDate": "Data di uscita",
