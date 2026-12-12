@@ -682,6 +682,8 @@
       "reorderPointHint": "Nivel de stock que activa el reabastecimiento automático",
       "reorderQuantity": "Cantidad de reorden",
       "reorderQuantityHint": "Cantidad a pedir cuando el stock alcanza el punto de reorden",
+      "allowFractionalSales": "Permitir ventas fraccionadas",
+      "allowFractionalSalesHint": "Este producto se puede vender en cantidades como 0,50, 1,25 o 2,75. Las cantidades enteras siguen siendo la opción predeterminada.",
       "allowBackorder": "Permitir pedidos pendientes",
       "allowBackorderHint": "Aceptar pedidos de este producto cuando no hay existencias y completarlos cuando llegue el stock.",
       "releaseDate": "Fecha de lanzamiento",
