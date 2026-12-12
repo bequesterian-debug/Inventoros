@@ -109,9 +109,14 @@ class DocumentPdfService
     public function archiveOrderInvoice(Order $order, DomPdf $pdf): string
     {
         $invoiceNumber = $this->invoiceNumbers->ensureAssigned($order);
-        $path = sprintf('invoices/%d/%s.pdf', (int) $order->organization_id, $invoiceNumber);
+        $contents = $pdf->output();
+        // Content-addressed filenames preserve earlier invoice snapshots if a
+        // later payment changes the PDF while keeping duplicate downloads tidy.
+        $digest = substr(hash('sha256', $contents), 0, 20);
+        $path = sprintf('invoices/%d/%s/%s.pdf', (int) $order->organization_id, $invoiceNumber, $digest);
+        $disk = Storage::disk('local');
 
-        if (! Storage::disk('local')->put($path, $pdf->output())) {
+        if (! $disk->exists($path) && ! $disk->put($path, $contents)) {
             throw new RuntimeException("Unable to archive invoice PDF: {$path}");
         }
 
