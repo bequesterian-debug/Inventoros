@@ -81,7 +81,7 @@ final class StockReservationService
     public function reserve(
         Product $product,
         ?ProductVariant $variant,
-        float $quantity,
+        int $quantity,
         string $owner,
         string $reference,
         ?int $locationId = null,
@@ -259,7 +259,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function release(string $owner, string $reference, ?int $organizationId = null): float
+    public function release(string $owner, string $reference, ?int $organizationId = null): int
     {
         return $this->finish(
             fn (Builder $query) => $query->where('owner_type', $owner)->where('owner_reference', $reference),
@@ -282,7 +282,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function consume(string $owner, string $reference, ?Model $by = null, ?int $organizationId = null): float
+    public function consume(string $owner, string $reference, ?Model $by = null, ?int $organizationId = null): int
     {
         return DB::transaction(function () use ($owner, $reference, $by, $organizationId) {
             $rows = $this->lockActive(
@@ -300,7 +300,7 @@ final class StockReservationService
                 }
             }
 
-            return (float) $rows->sum('quantity');
+            return (int) $rows->sum('quantity');
         });
     }
 
@@ -322,7 +322,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function reserved(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): float
+    public function reserved(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): int
     {
         if ($locationId !== null) {
             return $this->reservedAtLocation((int) $product->id, $locationId, $variant?->id);
@@ -333,7 +333,7 @@ final class StockReservationService
         }
 
         if ($product->has_variants) {
-            return (float) $this->activeQuery()
+            return (int) $this->activeQuery()
                 ->where('product_id', $product->id)
                 ->whereNotNull('product_variant_id')
                 ->whereIn('product_variant_id', ProductVariant::withoutGlobalScopes()
@@ -426,7 +426,7 @@ final class StockReservationService
      *
      * @return int the units released (0 when it was no longer active)
      */
-    public function releaseHold(StockReservation $reservation): float
+    public function releaseHold(StockReservation $reservation): int
     {
         return $this->finish(
             fn (Builder $query) => $query->whereKey($reservation->getKey()),
@@ -441,7 +441,7 @@ final class StockReservationService
      *
      * @return int the units released
      */
-    public function releaseOwner(string $owner, string $reason = StockReservation::UNINSTALLED): float
+    public function releaseOwner(string $owner, string $reason = StockReservation::UNINSTALLED): int
     {
         return $this->finish(fn (Builder $query) => $query->where('owner_type', $owner), null, $reason, everyOrganization: true);
     }
@@ -452,7 +452,7 @@ final class StockReservationService
      *
      * @return int the number of holds released
      */
-    public function releaseExpired(): float
+    public function releaseExpired(): int
     {
         $released = 0;
 
@@ -492,7 +492,7 @@ final class StockReservationService
      *
      * @param  array<int, int>  $exceptIds
      */
-    public function reservedTotal(int $productId, ?int $variantId, array $exceptIds = []): float
+    public function reservedTotal(int $productId, ?int $variantId, array $exceptIds = []): int
     {
         return (int) $this->activeQuery()
             ->where('product_id', $productId)
@@ -530,7 +530,7 @@ final class StockReservationService
     /**
      * Units held in one location bin of a product.
      */
-    public function reservedAtLocation(int $productId, int $locationId, ?int $variantId = null): float
+    public function reservedAtLocation(int $productId, int $locationId, ?int $variantId = null): int
     {
         return (int) $this->activeQuery()
             ->where('product_id', $productId)
@@ -738,7 +738,7 @@ final class StockReservationService
      *
      * @param  callable(Builder): Builder  $constrain
      */
-    private function finish(callable $constrain, ?int $organizationId, string $reason, bool $everyOrganization = false): float
+    private function finish(callable $constrain, ?int $organizationId, string $reason, bool $everyOrganization = false): int
     {
         return DB::transaction(function () use ($constrain, $organizationId, $reason, $everyOrganization) {
             $rows = $this->lockActive($constrain, $organizationId, $everyOrganization);
