@@ -30,7 +30,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function quantityAt(Product|ProductVariant $product, int $locationId): int
+    public function quantityAt(Product|ProductVariant $product, int $locationId): float
     {
         return (int) ($this->bins($product)
             ->where('location_id', $locationId)
@@ -45,12 +45,12 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function onHandAt(Product|ProductVariant $product, int $locationId): int
+    public function onHandAt(Product|ProductVariant $product, int $locationId): float
     {
         $binned = $this->bins($product)->exists();
 
         if (! $binned) {
-            return $this->primaryLocation($product) === $locationId ? (int) $product->stock : 0;
+            return $this->primaryLocation($product) === $locationId ? (float) $product->stock : 0;
         }
 
         return $this->quantityAt($product, $locationId);
@@ -103,7 +103,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function move(Product|ProductVariant $product, int $fromLocationId, int $toLocationId, int $quantity): void
+    public function move(Product|ProductVariant $product, int $fromLocationId, int $toLocationId, float $quantity): void
     {
         if ($quantity <= 0) {
             return;
@@ -121,7 +121,7 @@ final class ProductLocationStockService
         // the product total does not pin units to any bin, so it does not
         // limit a move.
         $held = $this->reservations()->reservedAtLocation($this->productId($product), $fromLocationId, $this->variantId($product));
-        $onHand = (int) ($fromRow->quantity ?? 0);
+        $onHand = (float) ($fromRow->quantity ?? 0);
         $available = $onHand - $held;
 
         if ($available < $quantity) {
@@ -176,7 +176,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function consume(Product|ProductVariant $product, int $quantity, ?int $preferWarehouseId = null, bool $respectHolds = true, ?User $actor = null): void
+    public function consume(Product|ProductVariant $product, float $quantity, ?int $preferWarehouseId = null, bool $respectHolds = true, ?User $actor = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -214,7 +214,7 @@ final class ProductLocationStockService
         // when their own bins cannot cover it. Check before changing any bin;
         // a preferred warehouse is only an ordering hint, never authorization.
         if ($actor !== null && app(WarehouseAccessService::class)->isRestricted($actor)) {
-            $available = $bins->sum(fn ($bin) => max(0, (int) $bin->quantity - ($respectHolds ? ($held[(int) $bin->location_id] ?? 0) : 0)));
+            $available = $bins->sum(fn ($bin) => max(0, (float) $bin->quantity - ($respectHolds ? ($held[(int) $bin->location_id] ?? 0) : 0)));
             if ($available < $quantity) {
                 throw new AuthorizationException('Your accessible warehouses do not contain enough available stock for this movement.');
             }
@@ -315,7 +315,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function applyDelta(Product|ProductVariant $product, int $locationId, int $delta, bool $allowNegativeBin = false, bool $respectHolds = true): int
+    public function applyDelta(Product|ProductVariant $product, int $locationId, float $delta, bool $allowNegativeBin = false, bool $respectHolds = true): int
     {
         $this->assertLocation($product, $locationId);
         $this->ensureBinned($product);
