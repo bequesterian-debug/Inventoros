@@ -50,12 +50,19 @@ final class TrackedStockAllocationService
      *
      * @api
      */
-    public function allocateForOrderItem(Product $product, int $quantity, OrderItem $orderItem, ?Collection $consumedHolds = null): int
+    public function allocateForOrderItem(Product $product, float $quantity, OrderItem $orderItem, ?Collection $consumedHolds = null): int
     {
-        if ($quantity <= 0) {
+        if ($quantity <= 0 || ! is_finite($quantity)) {
             return 0;
         }
 
+        // Serial numbers and batch records represent indivisible tracked units.
+        // Fractional selling quantities remain valid for ordinary, untracked stock.
+        if (floor($quantity) !== $quantity && $this->trackingType($product) !== TrackingType::NONE) {
+            return 0;
+        }
+
+        $quantity = (int) $quantity;
         $mine = ($consumedHolds ?? new Collection)->where('product_id', $product->id);
 
         return match ($this->trackingType($product)) {
