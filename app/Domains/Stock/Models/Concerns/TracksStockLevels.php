@@ -184,7 +184,7 @@ trait TracksStockLevels
      */
     public function isLowStock(): bool
     {
-        return self::isAtOrBelowMinimum((int) $this->total_stock, $this->min_stock === null ? null : (int) $this->min_stock);
+        return self::isAtOrBelowMinimum((float) $this->total_stock, $this->min_stock === null ? null : (float) $this->min_stock);
     }
 
     /**
