@@ -477,7 +477,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <label for="min_stock" :class="fieldLabel">
                                     {{ t('products.create.minStockLevel') }} <span class="text-status-danger">*</span>
                                 </label>
-                                <input id="min_stock" v-model="form.min_stock" type="number" min="0" :class="fieldInput" required />
+                                <input id="min_stock" v-model="form.min_stock" type="number" min="0" step="0.001" :class="fieldInput" required />
                                 <p class="mt-1 text-xs text-text-tertiary">{{ t('products.create.minStockHint') }}</p>
                                 <p v-if="form.errors.min_stock" :class="fieldError">{{ form.errors.min_stock }}</p>
                             </div>
