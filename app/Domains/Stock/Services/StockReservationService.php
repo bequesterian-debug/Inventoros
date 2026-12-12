@@ -667,7 +667,7 @@ final class StockReservationService
      * left fewer units on hand than are promised in a scope (the product
      * total, a variant, or one bin when $locationId is given).
      */
-    public function reportShortfall(Product $product, ?ProductVariant $variant, ?int $locationId, int $onHand): void
+    public function reportShortfall(Product $product, ?ProductVariant $variant, ?int $locationId, float $onHand): void
     {
         $reserved = $locationId !== null
             ? $this->reservedAtLocation((int) $product->id, $locationId, $variant?->id)
