@@ -603,7 +603,7 @@ class OrderController extends Controller
                 'prices' => (object) array_change_key_case(array_filter((array) ($product->price_in_currencies ?? []), 'is_numeric'), CASE_UPPER),
                 // Pre-fills a new line's tax rate (variants share it).
                 'tax_rate' => $product->tax_rate,
-                'stock' => $product->type === 'kit' ? (int) ($makeable[$product->id]['available'] ?? 0) : (int) $product->stock,
+                'stock' => $product->type === 'kit' ? (float) ($makeable[$product->id]['available'] ?? 0) : (float) $product->stock,
                 'is_kit' => $product->type === 'kit',
                 // The component that runs out first, so a short kit says why.
                 'limited_by' => $product->type === 'kit'
@@ -628,7 +628,7 @@ class OrderController extends Controller
                         'title' => $variant->title,
                         'sku' => $variant->sku,
                         'barcode' => $variant->barcode,
-                        'stock' => (int) $variant->stock,
+                        'stock' => (float) $variant->stock,
                         'price' => $variant->price ?? $product->price,
                         // Whether the variant has a price of its own (only
                         // valid in the product's currency).
