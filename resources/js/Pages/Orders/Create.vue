@@ -325,8 +325,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <CustomerPicker :selected="selectedCustomer" @select="selectCustomer" @clear="clearCustomer" />
                             <p v-if="form.errors.customer_id" :class="fieldError" :id="errorId('customer_id')">{{ form.errors.customer_id }}</p>
                             <div>
-                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }}</label>
-                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" required v-bind="fieldErrorAttrs('customer_name')" />
+                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">(optional)</span></label>
+                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" v-bind="fieldErrorAttrs('customer_name')" />
                                 <p v-if="form.errors.customer_name" :class="fieldError" :id="errorId('customer_name')">{{ form.errors.customer_name }}</p>
                             </div>
                             <div>
