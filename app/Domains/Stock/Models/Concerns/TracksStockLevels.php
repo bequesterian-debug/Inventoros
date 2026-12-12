@@ -75,7 +75,7 @@ trait TracksStockLevels
     /**
      * The PHP twin of atOrBelowMinimumSql().
      */
-    public static function isAtOrBelowMinimum(int $stock, ?int $minimum): bool
+    public static function isAtOrBelowMinimum(float $stock, ?float $minimum): bool
     {
         return ($minimum ?? 0) > 0 ? $stock <= $minimum : $stock < 0;
     }
