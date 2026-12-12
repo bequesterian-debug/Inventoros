@@ -259,7 +259,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function release(string $owner, string $reference, ?int $organizationId = null): int
+    public function release(string $owner, string $reference, ?int $organizationId = null): float
     {
         return $this->finish(
             fn (Builder $query) => $query->where('owner_type', $owner)->where('owner_reference', $reference),
@@ -282,7 +282,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function consume(string $owner, string $reference, ?Model $by = null, ?int $organizationId = null): int
+    public function consume(string $owner, string $reference, ?Model $by = null, ?int $organizationId = null): float
     {
         return DB::transaction(function () use ($owner, $reference, $by, $organizationId) {
             $rows = $this->lockActive(
@@ -426,7 +426,7 @@ final class StockReservationService
      *
      * @return int the units released (0 when it was no longer active)
      */
-    public function releaseHold(StockReservation $reservation): int
+    public function releaseHold(StockReservation $reservation): float
     {
         return $this->finish(
             fn (Builder $query) => $query->whereKey($reservation->getKey()),
@@ -441,7 +441,7 @@ final class StockReservationService
      *
      * @return int the units released
      */
-    public function releaseOwner(string $owner, string $reason = StockReservation::UNINSTALLED): int
+    public function releaseOwner(string $owner, string $reason = StockReservation::UNINSTALLED): float
     {
         return $this->finish(fn (Builder $query) => $query->where('owner_type', $owner), null, $reason, everyOrganization: true);
     }
@@ -452,7 +452,7 @@ final class StockReservationService
      *
      * @return int the number of holds released
      */
-    public function releaseExpired(): int
+    public function releaseExpired(): float
     {
         $released = 0;
 
@@ -738,14 +738,14 @@ final class StockReservationService
      *
      * @param  callable(Builder): Builder  $constrain
      */
-    private function finish(callable $constrain, ?int $organizationId, string $reason, bool $everyOrganization = false): int
+    private function finish(callable $constrain, ?int $organizationId, string $reason, bool $everyOrganization = false): float
     {
         return DB::transaction(function () use ($constrain, $organizationId, $reason, $everyOrganization) {
             $rows = $this->lockActive($constrain, $organizationId, $everyOrganization);
 
             $this->markReleased($rows, $reason);
 
-            return (int) $rows->sum('quantity');
+            return (float) $rows->sum('quantity');
         });
     }
 
@@ -840,7 +840,7 @@ final class StockReservationService
         }
     }
 
-    private function assertBatchReservable(Product $product, ProductBatch $batch, int $quantity): void
+    private function assertBatchReservable(Product $product, ProductBatch $batch, float $quantity): void
     {
         $locked = ProductBatch::withoutGlobalScopes()->whereKey($batch->getKey())->lockForUpdate()->first();
 
