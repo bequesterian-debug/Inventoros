@@ -455,7 +455,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <label for="stock" :class="fieldLabel">
                                     {{ t('products.create.currentStock') }} <span class="text-status-danger">*</span>
                                 </label>
-                                <input id="stock" v-model="form.stock" type="number" min="0" :class="fieldInput" required />
+                                <input id="stock" v-model="form.stock" type="number" min="0" step="0.001" :class="fieldInput" required />
                                 <p v-if="form.errors.stock" :class="fieldError">{{ form.errors.stock }}</p>
                             </div>
 
