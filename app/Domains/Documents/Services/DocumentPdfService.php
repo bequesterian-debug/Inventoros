@@ -11,6 +11,8 @@ use App\Domains\Sales\Models\Order;
 use App\Domains\Sales\Services\OrderInvoiceNumberService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * Builds the PDF documents the app hands out: purchase orders (for suppliers)
@@ -95,6 +97,25 @@ class DocumentPdfService
         }
 
         return Pdf::loadView('pdf.invoice', $this->orderInvoiceViewData($order, $forCustomerPortal, $showPayments));
+    }
+
+    /**
+     * Persist the latest issued invoice privately on the local disk. In the
+     * GRAVEL Windows profile this resolves beneath the external data folder's
+     * Storage directory, which Backup-Gravel.ps1 already includes.
+     *
+     * @return string Relative path on the local disk.
+     */
+    public function archiveOrderInvoice(Order $order, DomPdf $pdf): string
+    {
+        $invoiceNumber = $this->invoiceNumbers->ensureAssigned($order);
+        $path = sprintf('invoices/%d/%s.pdf', (int) $order->organization_id, $invoiceNumber);
+
+        if (! Storage::disk('local')->put($path, $pdf->output())) {
+            throw new RuntimeException("Unable to archive invoice PDF: {$path}");
+        }
+
+        return $path;
     }
 
     /**
