@@ -440,7 +440,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                 <div class="mt-3 grid grid-cols-2 gap-3 @sm:grid-cols-3 @3xl:grid-cols-6">
                                     <div>
                                         <label :for="fieldIdPrefix + '-repeat-1-' + index" class="mb-1 block text-[11px] text-text-tertiary">{{ t('orders.edit.qty') }}</label>
-                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseFloat($event.target.value))" type="number" :min="allowsFractional(item.product_id) ? 0.01 : 1" :step="allowsFractional(item.product_id) ? 0.01 : 1" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`) />
+                                        <input :id="fieldIdPrefix + '-repeat-1-' + index" :value="item.quantity" @input="updateItemQuantity(index, parseFloat($event.target.value))" type="number" :min="allowsFractional(item.product_id) ? 0.01 : 1" :step="allowsFractional(item.product_id) ? 0.01 : 1" :class="fieldInput" v-bind="fieldErrorAttrs(`items.${index}.quantity`)" />
                                 <p v-if="form.errors[`items.${index}.quantity`]" :id="errorId(`items.${index}.quantity`)" :class="fieldError">{{ form.errors[`items.${index}.quantity`] }}</p>
                                     </div>
                                     <div>
