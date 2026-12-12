@@ -682,6 +682,8 @@
       "reorderPointHint": "触发自动补货的库存水平",
       "reorderQuantity": "补货数量",
       "reorderQuantityHint": "库存达到补货点时的订购数量",
+      "allowFractionalSales": "允许按小数数量销售",
+      "allowFractionalSalesHint": "此商品可以按 0.50、1.25 或 2.75 等数量销售。默认仍使用整数数量。",
       "allowBackorder": "允许缺货订购",
       "allowBackorderHint": "该产品缺货时仍接受订单，到货后再履行。",
       "releaseDate": "发布日期",
