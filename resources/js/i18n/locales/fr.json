@@ -4449,4 +4449,23 @@
       "confirmDeleteRate": "Supprimer le taux {currency} du {date} ? Les bons de commande qui l'ont utilisé conservent leur taux."
     }
   }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
+  }
 }
