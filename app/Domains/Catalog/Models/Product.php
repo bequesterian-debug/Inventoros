@@ -109,6 +109,7 @@ class Product extends Model
         'name',
         'description',
         'price',
+        'wholesale_price',
         'selling_price',
         'currency',
         'price_in_currencies',
@@ -157,6 +158,7 @@ class Product extends Model
     {
         return [
             'price' => 'decimal:2',
+            'wholesale_price' => 'decimal:2',
             'selling_price' => 'decimal:2',
             'purchase_price' => 'decimal:2',
             'tax_rate' => 'decimal:3',
