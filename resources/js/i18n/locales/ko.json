@@ -682,6 +682,8 @@
       "reorderPointHint": "자동 재주문을 트리거하는 재고 수준",
       "reorderQuantity": "재주문 수량",
       "reorderQuantityHint": "재고가 재주문점에 도달했을 때 주문할 수량",
+      "allowFractionalSales": "소수 수량 판매 허용",
+      "allowFractionalSalesHint": "이 상품을 0.50, 1.25 또는 2.75와 같은 수량으로 판매할 수 있습니다. 기본값은 정수 수량입니다.",
       "allowBackorder": "이월 주문 허용",
       "allowBackorderHint": "재고가 없을 때도 이 제품의 주문을 받고, 재고가 입고되면 처리합니다.",
       "releaseDate": "출시일",
