@@ -92,6 +92,7 @@ const clearCustomer = () => {
 const selectedProduct = ref(null);
 const selectedVariant = ref(null);
 const quantity = ref(1);
+const wholesaleMode = ref(false);
 const variantError = ref('');
 
 const chosenProduct = computed(() => props.products.find(p => p.id === selectedProduct.value) ?? null);
@@ -107,6 +108,15 @@ const availableVariants = computed(() =>
 // A new line starts at the product's tax rate (variants share it); blank
 // when the product has none. The rate stays editable per line.
 const productTaxRate = (product) => (product?.tax_rate != null && product.tax_rate !== '' ? parseFloat(product.tax_rate) : '');
+
+// Wholesale prices are stored in the product's base currency. When an order
+// uses another currency, retain the normal currency-aware retail conversion.
+const saleUnitPrice = (product, variant, currency) => {
+    if (wholesaleMode.value && !variant && product?.wholesale_price !== null && product?.wholesale_price !== undefined && String(product.currency || '').toUpperCase() === String(currency || '').toUpperCase()) {
+        return product.wholesale_price;
+    }
+    return linePrice(product, variant, currency);
+};
 
 const onProductChange = () => {
     selectedVariant.value = null;
@@ -140,7 +150,7 @@ const addItem = () => {
             quantity: quantity.value,
             // The catalogue price in the order's currency (the variant's own
             // price in the product's currency); blank when there is none.
-            unit_price: linePrice(product, variant, form.currency) ?? '',
+            unit_price: saleUnitPrice(product, variant, form.currency) ?? '',
             discount_type: '',
             discount_value: null,
             tax_rate: productTaxRate(product),
@@ -180,7 +190,7 @@ const addScannedLine = (product, variant) => {
             variant_title: variant?.title ?? null,
             sku: variant?.sku || product.sku,
             quantity: 1,
-            unit_price: linePrice(product, variant, form.currency) ?? '',
+            unit_price: saleUnitPrice(product, variant, form.currency) ?? '',
             tax_rate: productTaxRate(product),
         });
     }
@@ -261,7 +271,7 @@ function repriceLines() {
     for (const item of form.items) {
         const product = props.products.find(p => p.id === item.product_id);
         const variant = product?.variants?.find(v => v.id === item.product_variant_id) ?? null;
-        item.unit_price = product ? (linePrice(product, variant, form.currency) ?? '') : item.unit_price;
+        item.unit_price = product ? (saleUnitPrice(product, variant, form.currency) ?? '') : item.unit_price;
     }
 }
 
@@ -318,6 +328,16 @@ const fieldError = 'mt-1 text-xs text-status-danger';
             <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <!-- Left column -->
                 <div class="space-y-4 xl:col-span-2">
+                    <div class="flex items-center justify-between rounded-lg border border-border-subtle bg-surface-panel px-4 py-3">
+                        <div>
+                            <p class="text-sm font-medium text-text-primary">Wholesale pricing</p>
+                            <p class="text-xs text-text-tertiary">Use saved wholesale prices for eligible products added to this sale.</p>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm font-medium text-text-primary">
+                            <input v-model="wholesaleMode" type="checkbox" class="rounded border-border-subtle" />
+                            Wholesale
+                        </label>
+                    </div>
                     <!-- Customer info -->
                     <Card :padded="false">
                         <div class="px-5 pt-5"><h3 class="text-sm font-semibold text-text-primary">{{ t('orders.create.customerInfo') }}</h3></div>
