@@ -501,8 +501,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         <label v-if="form.type === 'standard' && !form.has_variants && form.tracking_type === 'none'" class="flex items-start gap-3">
                             <input id="allow_fractional_sales" v-model="form.allow_fractional_sales" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border-subtle text-brand focus:ring-ds-focus-ring" />
                             <span>
-                                <span class="block text-sm font-medium text-text-primary">Allow fractional sales</span>
-                                <span class="block text-xs text-text-tertiary">Allow this product to be sold in quantities such as 0.50, 1.25 or 2.75. Whole quantities remain the default.</span>
+                                <span class="block text-sm font-medium text-text-primary">{{ t('products.form.allowFractionalSales') }}</span>
+                                <span class="block text-xs text-text-tertiary">{{ t('products.form.allowFractionalSalesHint') }}</span>
                             </span>
                         </label>
 
