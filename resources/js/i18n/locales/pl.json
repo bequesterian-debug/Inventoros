@@ -553,7 +553,12 @@
       "variantStockHint": "Gdy warianty są włączone, stan jest śledzony osobno dla każdego wariantu.",
       "notesPlaceholder": "Dodatkowe notatki o produkcie...",
       "createProduct": "Utwórz produkt",
-      "subtitle": "Utwórz produkt z cenami, stanem, wariantami i zdjęciami."
+      "subtitle": "Utwórz produkt z cenami, stanem, wariantami i zdjęciami.",
+      "wholesalePrice": {
+        "label": "Cena hurtowa",
+        "placeholder": "Pozostaw puste, jeśli nie dotyczy",
+        "hint": "Cena hurtowa za sztukę w walucie produktu. Wybierz ceny hurtowe podczas tworzenia sprzedaży."
+      }
     },
     "edit": {
       "title": "Edytuj produkt",
@@ -778,7 +783,12 @@
       "linkedCustomer": "Powiązano z zapisanym klientem {name}",
       "clearCustomer": "Użyj jednorazowego klienta",
       "description": "Dodaj zamówienie klienta i jego pozycje.",
-      "addAtLeastOneProduct": "Dodaj do zamówienia co najmniej jeden produkt."
+      "addAtLeastOneProduct": "Dodaj do zamówienia co najmniej jeden produkt.",
+      "wholesalePricing": {
+        "title": "Ceny hurtowe",
+        "description": "Użyj zapisanych cen hurtowych dla kwalifikujących się produktów dodanych do tej sprzedaży.",
+        "toggle": "Hurt"
+      }
     },
     "show": {
       "kitContains": "Zawiera",
