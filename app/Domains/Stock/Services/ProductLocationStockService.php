@@ -32,7 +32,7 @@ final class ProductLocationStockService
      */
     public function quantityAt(Product|ProductVariant $product, int $locationId): float
     {
-        return (int) ($this->bins($product)
+        return (float) ($this->bins($product)
             ->where('location_id', $locationId)
             ->value('quantity') ?? 0);
     }
@@ -227,7 +227,7 @@ final class ProductLocationStockService
                 break;
             }
 
-            $free = (int) $bin->quantity - ($held[(int) $bin->location_id] ?? 0);
+            $free = (float) $bin->quantity - ($held[(int) $bin->location_id] ?? 0);
             $take = min($remaining, max(0, $free));
 
             if ($take > 0) {
@@ -276,7 +276,7 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function receive(Product|ProductVariant $product, int $quantity, ?int $locationId = null): void
+    public function receive(Product|ProductVariant $product, float $quantity, ?int $locationId = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -382,7 +382,7 @@ final class ProductLocationStockService
         // is defence in depth.
         $this->bins($product)->firstOrCreate(
             [$this->targetColumn($product) => $product->id, 'location_id' => $this->primaryLocation($product)],
-            ['organization_id' => $product->organization_id, 'quantity' => $seedQuantity ?? (int) $product->stock],
+            ['organization_id' => $product->organization_id, 'quantity' => $seedQuantity ?? (float) $product->stock],
         );
     }
 
