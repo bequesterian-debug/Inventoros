@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\\Domains\\Stock\\Casts;
+namespace App\Domains\Stock\Casts;
 
-use Illuminate\\Contracts\\Database\\Eloquent\\CastsAttributes;
-use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Preserve integer values for ordinary stock while supporting two-decimal
