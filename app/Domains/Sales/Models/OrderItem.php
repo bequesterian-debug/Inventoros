@@ -82,8 +82,8 @@ class OrderItem extends Model
     {
         return [
             'product_variant_id' => 'integer',
-            'quantity' => 'integer',
-            'quantity_backordered' => 'integer',
+            'quantity' => 'decimal:3',
+            'quantity_backordered' => 'decimal:3',
             'unit_price' => 'decimal:2',
             'unit_cost' => 'decimal:2',
             'unit_cost_backfilled_at' => 'datetime',
