@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $location_id
  * @property int|null $product_serial_id
  * @property int|null $product_batch_id
- * @property int $quantity
+ * @property string $quantity
  * @property string $owner_type
  * @property string $owner_reference
  * @property string $scope_key
@@ -76,7 +76,7 @@ class StockReservation extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'integer',
+            'quantity' => 'decimal:3',
             'expires_at' => 'datetime',
             'consumed_at' => 'datetime',
             'released_at' => 'datetime',
