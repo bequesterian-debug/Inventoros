@@ -48,7 +48,7 @@ class ProductLocationStock extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        'quantity' => 'decimal:2',
+        'quantity' => \\App\\Domains\\Stock\\Casts\\Quantity::class,
     ];
 
     /**
