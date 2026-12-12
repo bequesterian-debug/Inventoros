@@ -333,7 +333,7 @@ final class StockReservationService
         }
 
         if ($product->has_variants) {
-            return (int) $this->activeQuery()
+            return (float) $this->activeQuery()
                 ->where('product_id', $product->id)
                 ->whereNotNull('product_variant_id')
                 ->whereIn('product_variant_id', ProductVariant::withoutGlobalScopes()
