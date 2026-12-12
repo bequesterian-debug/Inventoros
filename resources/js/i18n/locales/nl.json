@@ -682,6 +682,8 @@
       "reorderPointHint": "Voorraadniveau dat automatisch nabestellen activeert",
       "reorderQuantity": "Bestelaantal",
       "reorderQuantityHint": "Te bestellen aantal wanneer de voorraad het bestelpunt bereikt",
+      "allowFractionalSales": "Verkoop in fracties toestaan",
+      "allowFractionalSalesHint": "Dit product kan worden verkocht in aantallen zoals 0,50, 1,25 of 2,75. Hele aantallen blijven de standaard.",
       "allowBackorder": "Nabestelling toestaan",
       "allowBackorderHint": "Bestellingen voor dit product aannemen als het niet op voorraad is, en ze uitvoeren zodra er voorraad binnenkomt.",
       "releaseDate": "Releasedatum",
