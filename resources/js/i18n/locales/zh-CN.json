@@ -553,7 +553,12 @@
       "variantStockHint": "启用变体后，库存将按变体分别跟踪。",
       "notesPlaceholder": "关于此产品的补充说明...",
       "createProduct": "创建产品",
-      "subtitle": "创建包含定价、库存、变体和图片的产品。"
+      "subtitle": "创建包含定价、库存、变体和图片的产品。",
+      "wholesalePrice": {
+        "label": "批发价",
+        "placeholder": "不适用时留空",
+        "hint": "以商品币种计价的单位批发价。创建销售时选择批发定价。"
+      }
     },
     "edit": {
       "title": "编辑产品",
@@ -778,7 +783,12 @@
       "linkedCustomer": "已关联已保存的客户 {name}",
       "clearCustomer": "使用临时客户",
       "description": "添加客户订单及其订单行。",
-      "addAtLeastOneProduct": "请至少向订单添加一个产品。"
+      "addAtLeastOneProduct": "请至少向订单添加一个产品。",
+      "wholesalePricing": {
+        "title": "批发定价",
+        "description": "本次销售中符合条件的商品使用已保存的批发价。",
+        "toggle": "批发"
+      }
     },
     "show": {
       "kitContains": "包含",
