@@ -107,7 +107,12 @@ class OrderItem extends Model
     protected function quantityFulfilled(): Attribute
     {
         return Attribute::make(
-            get: fn (): float => (float) $this->quantity - (float) $this->quantity_backordered,
+            get: function (): int|float {
+                $quantity = \App\Domains\Stock\Casts\Quantity::normalize($this->quantity) ?? 0;
+                $backordered = \App\Domains\Stock\Casts\Quantity::normalize($this->quantity_backordered) ?? 0;
+
+                return \App\Domains\Stock\Casts\Quantity::normalize($quantity - $backordered) ?? 0;
+            },
         );
     }
 

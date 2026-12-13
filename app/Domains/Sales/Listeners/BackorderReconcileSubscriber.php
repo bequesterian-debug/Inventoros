@@ -29,7 +29,7 @@ final class BackorderReconcileSubscriber
         // Only a stock increase can fulfil a backorder. Reconciliation's own
         // fulfilment writes a negative adjustment, so this guard also stops it
         // re-entering itself.
-        if ((int) $adjustment->adjustment_quantity <= 0) {
+        if ((float) $adjustment->adjustment_quantity <= 0) {
             return;
         }
 

@@ -10,6 +10,7 @@ use App\Domains\Organizations\Models\User;
 use App\Domains\Sales\Enums\OrderStatus;
 use App\Domains\Sales\Models\Order;
 use App\Domains\Sales\Models\OrderItem;
+use App\Domains\Stock\Casts\Quantity;
 use App\Domains\Stock\Services\StockReservationService;
 use Illuminate\Support\Facades\DB;
 
@@ -41,7 +42,7 @@ final class BackorderService
      * Fulfil outstanding backorders for one product (or variant), oldest order
      * first, up to currently available stock. Returns the units fulfilled.
      */
-    public function reconcileForProduct(int $organizationId, int $productId, ?int $variantId = null): float
+    public function reconcileForProduct(int $organizationId, int $productId, ?int $variantId = null): int|float
     {
         // Cheap guard so every stock increase does not open a transaction.
         if (! $this->hasOpenBackorder($organizationId, $productId, $variantId)) {
@@ -79,7 +80,7 @@ final class BackorderService
             $target = $variant ?? $product;
 
             $reserved = app(StockReservationService::class)->reservedTotal($productId, $variantId);
-            $onHand = (int) $target->stock;
+            $onHand = (float) $target->stock;
             $fulfilled = 0;
 
             foreach ($this->lockedBackorderedItems($orders, $productId, $variantId) as $item) {
@@ -89,7 +90,7 @@ final class BackorderService
 
                 $order = $orders->get($item->order_id);
 
-                $give = min((int) $item->quantity_backordered, $onHand - $reserved);
+                $give = min((float) $item->quantity_backordered, $onHand - $reserved);
                 if ($give <= 0) {
                     continue;
                 }
@@ -105,7 +106,7 @@ final class BackorderService
                 $this->clearIfComplete($order);
             }
 
-            return $fulfilled;
+            return Quantity::normalize($fulfilled) ?? 0;
         });
     }
 
@@ -125,7 +126,7 @@ final class BackorderService
             $reservations = app(StockReservationService::class);
 
             foreach ($locked->items as $item) {
-                if ((int) $item->quantity_backordered <= 0) {
+                if ((float) $item->quantity_backordered <= 0) {
                     continue;
                 }
 
@@ -143,8 +144,8 @@ final class BackorderService
                 }
                 $target = $variant ?? $product;
 
-                $available = (int) $target->stock - $reservations->reservedTotal((int) $item->product_id, $variant?->id);
-                $give = min((int) $item->quantity_backordered, max(0, $available));
+                $available = (float) $target->stock - $reservations->reservedTotal((int) $item->product_id, $variant?->id);
+                $give = min((float) $item->quantity_backordered, max(0, $available));
                 if ($give <= 0) {
                     continue;
                 }
@@ -168,7 +169,7 @@ final class BackorderService
      * scheduled safety net, so no stock-increase path can strand a backorder.
      * Returns the total units fulfilled.
      */
-    public function reconcileAll(?int $organizationId = null): int
+    public function reconcileAll(?int $organizationId = null): int|float
     {
         $groups = OrderItem::query()
             ->where('quantity_backordered', '>', 0)
@@ -198,7 +199,7 @@ final class BackorderService
             }
         }
 
-        return $total;
+        return Quantity::normalize($total) ?? 0;
     }
 
     private function hasOpenBackorder(int $organizationId, int $productId, ?int $variantId): bool

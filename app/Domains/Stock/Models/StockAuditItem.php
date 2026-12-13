@@ -7,6 +7,7 @@ namespace App\Domains\Stock\Models;
 use App\Domains\Catalog\Models\Product;
 use App\Domains\Catalog\Models\ProductVariant;
 use App\Domains\Organizations\Models\User;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -38,6 +39,12 @@ class StockAuditItem extends Model
 {
     protected $appends = ['count_revision'];
 
+    protected $casts = [
+        'system_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+        'counted_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+        'discrepancy' => \App\Domains\Stock\Casts\Quantity::class,
+    ];
+
     protected $fillable = [
         'stock_audit_id',
         'product_id',
@@ -52,12 +59,63 @@ class StockAuditItem extends Model
         'notes',
     ];
 
+    public function getAttribute($key)
+    {
+        $value = parent::getAttribute($key);
+
+        if (in_array($key, ['system_quantity', 'counted_quantity', 'discrepancy'], true) && is_numeric($value)) {
+            return \App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0;
+        }
+
+        return $value;
+    }
+
+    protected function systemQuantity(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): int|float => \App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0,
+        );
+    }
+
+    protected function countedQuantity(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): int|float|null => $value === null
+                ? null
+                : (\App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0),
+        );
+    }
+
+    protected function discrepancy(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): int|float => \App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0,
+        );
+    }
+
+    public function getSystemQuantityAttribute(mixed $value): int|float
+    {
+        return \App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0;
+    }
+
+    public function getCountedQuantityAttribute(mixed $value): int|float|null
+    {
+        return $value === null
+            ? null
+            : (\App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0);
+    }
+
+    public function getDiscrepancyAttribute(mixed $value): int|float
+    {
+        return \App\Domains\Stock\Casts\Quantity::normalize($value) ?? 0;
+    }
+
     protected function casts(): array
     {
         return [
-            'system_quantity' => 'integer',
-            'counted_quantity' => 'integer',
-            'discrepancy' => 'integer',
+            'system_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+            'counted_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+            'discrepancy' => \App\Domains\Stock\Casts\Quantity::class,
             'counted_at' => 'datetime',
             'count_sequence' => 'integer',
             'recount_generation' => 'integer',

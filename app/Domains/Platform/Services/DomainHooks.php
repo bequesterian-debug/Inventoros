@@ -6,6 +6,7 @@ namespace App\Domains\Platform\Services;
 
 use App\Domains\Catalog\Models\Product;
 use App\Domains\Catalog\Models\ProductVariant;
+use App\Domains\Stock\Casts\Quantity;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
@@ -129,15 +130,15 @@ final class DomainHooks
      * `reserved` => [before, after], so channel syncs can publish available
      * stock.
      */
-    public function reservedChanged(Model $subject, int $productId, ?int $variantId, float $before, float $after): void
+    public function reservedChanged(Model $subject, int $productId, ?int $variantId, int|float $before, int|float $after): void
     {
         $key = $this->stockKey($productId, $variantId);
         $new = ! isset($this->stock[$key]);
 
         $this->stock[$key] ??= $this->emptyStockEntry($productId, $variantId);
         $this->stock[$key]['reserved'] = [
-            'before' => $this->stock[$key]['reserved']['before'] ?? $before,
-            'after' => $after,
+            'before' => Quantity::normalize($this->stock[$key]['reserved']['before'] ?? $before) ?? 0,
+            'after' => Quantity::normalize($after) ?? 0,
         ];
 
         if ($new) {

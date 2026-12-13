@@ -13,6 +13,7 @@ use App\Domains\Stock\Models\ProductBatch;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Models\ProductSerial;
 use App\Domains\Stock\Models\StockReservation;
+use App\Domains\Stock\Casts\Quantity;
 use App\Models\Scopes\OrganizationScope;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -316,9 +317,11 @@ final class StockReservationService
      *
      * @api
      */
-    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): float
+    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): int|float
     {
-        return $this->onHand($product, $variant, $locationId) - $this->reserved($product, $variant, $locationId);
+        $available = $this->onHand($product, $variant, $locationId) - $this->reserved($product, $variant, $locationId);
+
+        return Quantity::normalize($available) ?? 0;
     }
 
     /**
@@ -716,24 +719,24 @@ final class StockReservationService
         return StockReservation::withoutGlobalScopes()->active();
     }
 
-    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): float
+    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): int|float
     {
         if ($locationId !== null) {
             return app(ProductLocationStockService::class)->onHandAt($variant ?? $product, $locationId);
         }
 
         if ($variant !== null) {
-            return (float) ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock');
+            return Quantity::normalize(ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock')) ?? 0;
         }
 
         if ($product->has_variants) {
-            return (int) ProductVariant::withoutGlobalScopes()
+            return Quantity::normalize(ProductVariant::withoutGlobalScopes()
                 ->where('product_id', $product->id)
                 ->where('is_active', true)
-                ->sum('stock');
+                ->sum('stock')) ?? 0;
         }
 
-        return (float) Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock');
+        return Quantity::normalize(Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock')) ?? 0;
     }
 
     /**
@@ -823,7 +826,8 @@ final class StockReservationService
 
             $variantId = $first->product_variant_id === null ? null : (int) $first->product_variant_id;
             $after = $this->reservedTotal((int) $first->product_id, $variantId);
-            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $after + (float) $group->sum('quantity'), $after);
+            $before = Quantity::normalize($after + (float) $group->sum('quantity')) ?? 0;
+            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $before, $after);
         }
     }
 

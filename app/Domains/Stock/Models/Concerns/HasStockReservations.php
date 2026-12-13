@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Stock\Models\Concerns;
 
 use App\Domains\Stock\Models\StockReservation;
+use App\Domains\Stock\Casts\Quantity;
 use App\Domains\Stock\Services\StockReservationService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -61,9 +62,11 @@ trait HasStockReservations
      * On hand less reserved, as plugins choose to show it
      * (`product_available_quantity`). Display only.
      */
-    public function getAvailableStockAttribute(): float
+    public function getAvailableStockAttribute(): int|float
     {
-        $onHand = $this->isVariantForReservations() ? (float) $this->stock : (float) $this->total_stock;
+        $onHand = $this->isVariantForReservations()
+            ? Quantity::normalize($this->stock) ?? 0
+            : Quantity::normalize($this->total_stock) ?? 0;
         $available = $onHand - $this->reserved_stock;
 
         $product = $this->isVariantForReservations() ? $this->product : $this;
@@ -71,18 +74,20 @@ trait HasStockReservations
 
         $filtered = apply_filters('product_available_quantity', $available, $product, $variant);
 
-        return is_numeric($filtered) ? (float) $filtered : $available;
+        return is_numeric($filtered) ? (Quantity::normalize($filtered) ?? 0) : Quantity::normalize($available) ?? 0;
     }
 
     /**
      * The reservation figures a page or payload shows.
      *
-     * @return array{on_hand: float, reserved: int, available: float}
+     * @return array{on_hand: int|float, reserved: int, available: int|float}
      */
     public function stockAvailability(): array
     {
         return [
-            'on_hand' => $this->isVariantForReservations() ? (float) $this->stock : (float) $this->total_stock,
+            'on_hand' => $this->isVariantForReservations()
+                ? Quantity::normalize($this->stock) ?? 0
+                : Quantity::normalize($this->total_stock) ?? 0,
             'reserved' => $this->reserved_stock,
             'available' => $this->available_stock,
         ];
