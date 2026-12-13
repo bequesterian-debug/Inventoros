@@ -7,6 +7,7 @@ namespace App\Domains\Stock\Services;
 use App\Domains\Catalog\Models\Product;
 use App\Domains\Catalog\Models\ProductVariant;
 use App\Domains\Organizations\Models\User;
+use App\Domains\Stock\Casts\Quantity;
 use App\Domains\Stock\Exceptions\InsufficientStockException;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Domains\Stock\Models\ProductLocationStock;
@@ -30,11 +31,11 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function quantityAt(Product|ProductVariant $product, int $locationId): float
+    public function quantityAt(Product|ProductVariant $product, int $locationId): int|float
     {
-        return (float) ($this->bins($product)
+        return Quantity::normalize($this->bins($product)
             ->where('location_id', $locationId)
-            ->value('quantity') ?? 0);
+            ->value('quantity') ?? 0) ?? 0;
     }
 
     /**
@@ -45,12 +46,14 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function onHandAt(Product|ProductVariant $product, int $locationId): float
+    public function onHandAt(Product|ProductVariant $product, int $locationId): int|float
     {
         $binned = $this->bins($product)->exists();
 
         if (! $binned) {
-            return $this->primaryLocation($product) === $locationId ? (float) $product->stock : 0;
+            return $this->primaryLocation($product) === $locationId
+                ? Quantity::normalize($product->stock) ?? 0
+                : 0;
         }
 
         return $this->quantityAt($product, $locationId);
@@ -81,10 +84,9 @@ final class ProductLocationStockService
      *
      * @api
      */
-    public function totalAssigned(Product|ProductVariant $product): float
+    public function totalAssigned(Product|ProductVariant $product): int|float
     {
-        return (float) $this->bins($product)
-            ->sum('quantity');
+        return Quantity::normalize($this->bins($product)->sum('quantity')) ?? 0;
     }
 
     /**
