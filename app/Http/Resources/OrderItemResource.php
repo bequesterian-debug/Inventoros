@@ -35,8 +35,8 @@ class OrderItemResource extends JsonResource
             'sku' => $this->sku,
             'quantity' => $this->quantity,
             // How this line splits: what left stock vs what is still awaited.
-            'quantity_backordered' => (int) $this->quantity_backordered,
-            'quantity_fulfilled' => (int) $this->quantity_fulfilled,
+            'quantity_backordered' => \App\Domains\Stock\Casts\Quantity::normalize($this->quantity_backordered) ?? 0,
+            'quantity_fulfilled' => \App\Domains\Stock\Casts\Quantity::normalize($this->quantity_fulfilled) ?? 0,
             // Y-m-d when the line's product is a preorder (release date still
             // ahead), else null. Only when the product relation was loaded.
             'preorder_release_date' => $this->when(

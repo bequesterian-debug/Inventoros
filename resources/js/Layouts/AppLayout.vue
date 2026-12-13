@@ -12,7 +12,7 @@
  *   - 1280px and up: rail and panel docked; the panel can be collapsed.
  *     768-1279px: rail only, the panel opens as a flyout. Phones: a drawer
  *     holding both.
- *   - Inventoros icon set (resources/js/icons)
+ *   - GRAVEL icon set (resources/js/icons)
  *   - Branded header, workspace card, quiet selected navigation
  *   - Top strip keeps real organization, warehouse and account controls
  *   - Density: 8px nav rows, 13px font, hover = subtle surface change

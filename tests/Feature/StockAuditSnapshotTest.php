@@ -124,7 +124,7 @@ final class StockAuditSnapshotTest extends TestCase
 
         return $location
             ? app(ProductLocationStockService::class)->onHandAt($target, $location->id)
-            : (float) $target->stock;
+            : (\App\Domains\Stock\Casts\Quantity::normalize($target->stock) ?? 0);
     }
 
     public function test_a_location_scoped_audit_snapshots_the_audited_bin(): void

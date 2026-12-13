@@ -16,8 +16,14 @@ final class StockAuditCount extends Model
 
     protected function casts(): array
     {
-        return ['sequence' => 'integer', 'system_quantity' => 'integer', 'counted_quantity' => 'integer',
-            'discrepancy' => 'integer', 'is_snapshot' => 'boolean', 'counted_at' => 'datetime'];
+        return [
+            'sequence' => 'integer',
+            'system_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+            'counted_quantity' => \App\Domains\Stock\Casts\Quantity::class,
+            'discrepancy' => \App\Domains\Stock\Casts\Quantity::class,
+            'is_snapshot' => 'boolean',
+            'counted_at' => 'datetime',
+        ];
     }
 
     protected static function booted(): void

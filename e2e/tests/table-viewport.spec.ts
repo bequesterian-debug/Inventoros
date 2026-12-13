@@ -2,9 +2,9 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 
 async function expectBottomLegalFooter(page: Page, footer: Locator, height: number) {
     await expect(footer).toBeVisible();
-    await expect(footer.locator('a[href="https://inventoros.com"]')).toHaveCount(1);
+    await expect(footer.locator('img[alt="GRAVEL"][src="/images/brand/gravel.svg"]')).toHaveCount(1);
+    await expect(footer).toContainText('GRAVEL');
     await expect(footer.locator('a[href="https://www.gnu.org/licenses/agpl-3.0.html"]')).toHaveCount(1);
-    await expect(footer.locator('a[href="https://github.com/Inventoros/Inventoros"]')).toHaveCount(1);
     const layout = await footer.evaluate(element => {
         const bounds = element.getBoundingClientRect();
         const content = element.querySelector('p')!;
@@ -214,13 +214,6 @@ for (const width of [320, 1440]) {
         await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
         expect((await footer.boundingBox())!.y).toBe(before.y);
         expect(await page.evaluate(() => scrollY)).toBe(0);
-
-        if (width === 320) {
-            expect(await footer.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-            await footer.locator('a[href="https://github.com/Inventoros/Inventoros"]').focus();
-            await expect.poll(() => footer.evaluate(element => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
-            expect(await page.evaluate(() => scrollX)).toBe(0);
-        }
 
         await page.getByRole('button', { name: 'Full table view', exact: true }).click();
         const dialog = page.locator('dialog[open]');

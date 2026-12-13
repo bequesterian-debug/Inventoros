@@ -1,7 +1,7 @@
 
 --
 @if(! empty($transactional))
-{!! __('This email was sent by :organization.', ['organization' => $brandName ?? config('app.name', 'Inventoros')]) !!}
+{!! __('This email was sent by :organization.', ['organization' => $brandName ?? config('app.name', 'GRAVEL')]) !!}
 @if(! empty($brandEmail))
 {!! __('Questions? Reply to this email or contact :email.', ['email' => $brandEmail]) !!}
 @endif
@@ -12,4 +12,4 @@ You're receiving this because you have email notifications enabled.
 Manage email preferences: {!! route('settings.index') !!}
 @endif
 @endif
-(c) {!! date('Y') !!} {!! $brandName ?? config('app.name', 'Inventoros') !!}
+(c) {!! date('Y') !!} {!! $brandName ?? config('app.name', 'GRAVEL') !!}

@@ -9,7 +9,7 @@ const year = new Date().getFullYear();
             <img src="/images/brand/gravel.svg" alt="GRAVEL" class="h-5 w-5" />
             <span>&copy; {{ year }} GRAVEL</span>
             <span aria-hidden="true">&middot;</span>
-            <span>GNU AGPL v3</span>
+            <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" class="hover:underline">GNU AGPL v3</a>
         </p>
     </footer>
 </template>
