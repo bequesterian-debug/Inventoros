@@ -32,6 +32,10 @@ final class WebhookService
      */
     public static function dispatch(string $event, array $data, int $organizationId): void
     {
+        if (config('gravel.offline')) {
+            return;
+        }
+
         $webhooks = Webhook::forOrganization($organizationId)
             ->active()
             ->subscribedTo($event)
@@ -50,6 +54,10 @@ final class WebhookService
      */
     public static function dispatchTo(Webhook $webhook, string $event, array $data): void
     {
+        if (config('gravel.offline')) {
+            return;
+        }
+
         self::queueDelivery($webhook, $event, $data, (int) $webhook->organization_id);
     }
 

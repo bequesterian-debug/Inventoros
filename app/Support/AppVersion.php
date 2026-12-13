@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * The running Inventoros version, as recorded in the VERSION file that every
- * release (and the in-app updater) writes.
+ * The running product version. GRAVEL uses its own release marker while the
+ * hosted Inventoros application continues to use VERSION.
  */
 final class AppVersion
 {
     public static function current(): string
     {
-        $file = base_path('VERSION');
+        $file = base_path(config('gravel.offline') ? 'GRAVEL_VERSION' : 'VERSION');
 
         $version = is_file($file) ? trim((string) file_get_contents($file)) : '';
 

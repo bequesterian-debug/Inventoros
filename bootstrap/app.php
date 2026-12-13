@@ -6,6 +6,7 @@ use App\Http\Middleware\CheckApiPermission;
 use App\Http\Middleware\CheckInstallation;
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsureActiveOrganizationMatches;
+use App\Http\Middleware\EnsureGravelFeatureEnabled;
 use App\Http\Middleware\EnsureTenantOwnership;
 use App\Http\Middleware\EnsureTwoFactorVerified;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -141,6 +142,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'permission' => CheckPermission::class,
             'api.permission' => CheckApiPermission::class,
             'api.tenant' => EnsureTenantOwnership::class,
+            'gravel.feature' => EnsureGravelFeatureEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -164,6 +166,16 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 ->toResponse($request)->setStatusCode(403);
         });
     })->create();
+
+// GRAVEL keeps the mutable environment and storage outside the versioned
+// application directory. The launcher supplies an absolute, per-install data
+// path; ordinary Inventoros deployments leave it unset and use Laravel defaults.
+$gravelDataPath = getenv('GRAVEL_DATA_PATH');
+if (is_string($gravelDataPath) && $gravelDataPath !== '') {
+    $gravelDataPath = rtrim($gravelDataPath, DIRECTORY_SEPARATOR);
+    $app->useEnvironmentPath($gravelDataPath);
+    $app->useStoragePath($gravelDataPath.DIRECTORY_SEPARATOR.'Storage');
+}
 
 // Split (cPanel) installs keep the web root outside the app directory. The
 // web front controller says where it is; CLI commands learn it from

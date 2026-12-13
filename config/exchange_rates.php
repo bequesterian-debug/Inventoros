@@ -11,7 +11,7 @@ return [
     | external service.
     |
     */
-    'default_provider' => env('EXCHANGE_RATES_DEFAULT_PROVIDER', 'frankfurter'),
+    'default_provider' => env('EXCHANGE_RATES_DEFAULT_PROVIDER', env('GRAVEL_OFFLINE', false) ? 'manual' : 'frankfurter'),
 
     /*
     |--------------------------------------------------------------------------

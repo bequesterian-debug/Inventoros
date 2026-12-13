@@ -553,7 +553,12 @@
       "variantStockHint": "バリエーションが有効な場合、在庫はバリエーションごとに管理されます。",
       "notesPlaceholder": "この商品に関する追加メモ...",
       "createProduct": "商品を作成",
-      "subtitle": "価格、在庫、バリエーション、画像を含む商品を作成します。"
+      "subtitle": "価格、在庫、バリエーション、画像を含む商品を作成します。",
+      "wholesalePrice": {
+        "label": "卸売価格",
+        "placeholder": "該当しない場合は空欄にしてください",
+        "hint": "商品の通貨での単位あたり卸売価格です。販売作成時に卸売価格を選択してください。"
+      }
     },
     "edit": {
       "title": "商品を編集",
@@ -677,6 +682,8 @@
       "reorderPointHint": "自動発注のきっかけとなる在庫数",
       "reorderQuantity": "発注数量",
       "reorderQuantityHint": "在庫が発注点に達したときに発注する数量",
+      "allowFractionalSales": "小数数量での販売を許可",
+      "allowFractionalSalesHint": "この商品は 0.50、1.25、2.75 などの数量で販売できます。初期設定では整数数量を使用します。",
       "allowBackorder": "入荷待ち注文を許可",
       "allowBackorderHint": "在庫切れのときもこの商品の注文を受け付け、在庫が入荷したら引き当てます。",
       "releaseDate": "発売日",
@@ -778,7 +785,12 @@
       "linkedCustomer": "登録済みの顧客 {name} に紐付け済み",
       "clearCustomer": "単発の顧客を使用",
       "description": "顧客注文と明細を追加します。",
-      "addAtLeastOneProduct": "注文に商品を1つ以上追加してください。"
+      "addAtLeastOneProduct": "注文に商品を1つ以上追加してください。",
+      "wholesalePricing": {
+        "title": "卸売価格設定",
+        "description": "この販売に追加する対象商品の保存済み卸売価格を使用します。",
+        "toggle": "卸売"
+      }
     },
     "show": {
       "kitContains": "内容",
@@ -1664,7 +1676,7 @@
       "marketplace": "マーケットプレイス"
     },
     "marketplace": {
-      "intro": "Inventorosマーケットプレイスのプラグインは署名されています。ZIPアップロードが無効な場合でも、各ダウンロードはインストール前にマーケットプレイスの鍵で検証されます。",
+      "intro": "GRAVELマーケットプレイスのプラグインは署名されています。ZIPアップロードが無効な場合でも、各ダウンロードはインストール前にマーケットプレイスの鍵で検証されます。",
       "notConfigured": "マーケットプレイスの署名鍵が設定されていないため、マーケットプレイスからのインストールは無効です。有効にするにはINVENTOROS_MARKETPLACE_PUBLIC_KEYを設定してください。",
       "unavailable": "マーケットプレイスを読み込めませんでした。",
       "empty": "マーケットプレイスで利用できるプラグインはまだありません。",
@@ -2677,7 +2689,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros はすでにインストールされています。",
+      "alreadyInstalled": "GRAVEL はすでにインストールされています。",
       "connectionSuccessful": "データベースに接続しました。",
       "connectionFailed": "データベースへの接続に失敗しました。ホスト、ポート、データベース名、ユーザー、パスワードを確認してください。",
       "databaseInstalled": "データベースをインストールしました。",
@@ -2688,10 +2700,10 @@
       "unlocked": "インストーラーのロックを解除しました。"
     },
     "welcome": {
-      "title": "Inventorosへようこそ",
+      "title": "GRAVELへようこそ",
       "subtitle": "みんなのための在庫管理",
       "wizard": "インストールウィザード",
-      "description": "Inventorosをお選びいただきありがとうございます！このインストールウィザードがセットアップ手順をご案内します。",
+      "description": "GRAVELをお選びいただきありがとうございます！このインストールウィザードがセットアップ手順をご案内します。",
       "includes": "インストール手順の内容",
       "step1": "システム要件チェック",
       "step1Desc": "サーバーがすべての要件を満たしているか確認",
@@ -2700,7 +2712,7 @@
       "step3": "管理者アカウント作成",
       "step3Desc": "組織と管理者ユーザーの作成",
       "step4": "セットアップ完了",
-      "step4Desc": "インストールを完了してInventorosの使用を開始",
+      "step4Desc": "インストールを完了してGRAVELの使用を開始",
       "beforeBegin": "開始する前に",
       "beforeBeginDesc": "PHP 8.4.1以上、MySQL/PostgreSQL、および必要なPHP拡張機能がインストールされていることを確認してください。",
       "startInstallation": "インストールを開始",
@@ -2708,7 +2720,7 @@
       "unlockTitle": "インストーラーのロックを解除",
       "unlockDesc": "続行するにはセットアップトークンを入力してください。サーバーにアクセスできる人だけがインストールを完了できるようにするためのものです。",
       "tokenEnv": "インストールスクリプトまたは Docker でインストールした場合: .env ファイルの INVENTOROS_SETUP_TOKEN です。",
-      "tokenFile": "それ以外 (cPanel や手動インストール) の場合: サーバー上の Inventoros フォルダー内の storage/app/private/setup-token ファイルにあります。",
+      "tokenFile": "それ以外 (cPanel や手動インストール) の場合: サーバー上の GRAVEL フォルダー内の storage/app/private/setup-token ファイルにあります。",
       "tokenLabel": "セットアップトークン",
       "unlock": "ロック解除",
       "unlocking": "ロックを解除しています...",
@@ -2721,7 +2733,7 @@
       "title": "システム要件",
       "subtitle": "サーバー構成を確認中",
       "allMet": "すべての要件を満たしています！",
-      "allMetDesc": "お使いのサーバーはInventorosを実行するためのすべての要件を満たしています。",
+      "allMetDesc": "お使いのサーバーはGRAVELを実行するためのすべての要件を満たしています。",
       "notMet": "一部の要件が満たされていません",
       "notMetDesc": "続行する前に、以下の問題を修正してください。",
       "current": "現在",
@@ -2747,7 +2759,7 @@
       "testing": "接続をテスト中...",
       "dbExistsHint": "続行する前にデータベースが存在することを確認してください。インストーラーが必要なテーブルを作成します。",
       "resetTitle": "このデータベースには未完了のインストールのテーブルがあります",
-      "resetWarning": "リセットすると、Inventoros 以外のものも含め、このデータベースのすべてのテーブルが削除され、再度インストールされます。このデータベースを Inventoros 専用に使用している場合のみ続行してください。",
+      "resetWarning": "リセットすると、GRAVEL 以外のものも含め、このデータベースのすべてのテーブルが削除され、再度インストールされます。このデータベースを GRAVEL 専用に使用している場合のみ続行してください。",
       "resetConfirm": "このデータベースのすべてのテーブルが削除されることを理解しました",
       "resetAndInstall": "データベースをリセットしてインストール",
       "installDatabase": "データベースをインストール",
@@ -2767,7 +2779,7 @@
       "passwordHint": "8文字以上",
       "confirmPassword": "パスワード確認",
       "confirmPasswordHint": "パスワードを確認してください",
-      "accessNote": "この管理者アカウントはInventorosインストール全体へのフルアクセスを持ちます。",
+      "accessNote": "この管理者アカウントはGRAVELインストール全体へのフルアクセスを持ちます。",
       "completeInstallation": "インストールを完了",
       "creatingAccount": "アカウントを作成中...",
       "orgNamePlaceholder": "株式会社サンプル",
@@ -2776,7 +2788,7 @@
     },
     "complete": {
       "title": "インストール完了！",
-      "description": "Inventorosは正常にインストールおよび設定されました。",
+      "description": "GRAVELは正常にインストールおよび設定されました。",
       "whatsNext": "次のステップ",
       "step1": "管理者アカウントでログイン",
       "step2": "商品カテゴリとロケーションを設定",
@@ -2787,7 +2799,7 @@
       "community": "コミュニティディスカッション",
       "issues": "問題を報告",
       "goToLogin": "ログインへ",
-      "thankYou": "Inventorosをお選びいただきありがとうございます！"
+      "thankYou": "GRAVELをお選びいただきありがとうございます！"
     }
   },
   "errors": {
@@ -4384,7 +4396,7 @@
       "providerMissing": "選択した提供元「{provider}」を利用できないため、発注書に新しいレートが付きません。プラグインが無効になっている可能性があります。別の提供元を選択してください。",
       "fallbackMissing": "予備の提供元「{provider}」を利用できません。別の提供元を選ぶか、なしにしてください。",
       "provider": "レート提供元",
-      "providerHelp": "レートの取得元です。Inventoros が自動で別の提供元に切り替えることはありません。",
+      "providerHelp": "レートの取得元です。GRAVEL が自動で別の提供元に切り替えることはありません。",
       "defaultProvider": "既定の提供元",
       "fromPlugin": "プラグイン: {plugin}",
       "capability": {
@@ -4438,5 +4450,24 @@
       "noManualRates": "手動レートは入力されていません。",
       "confirmDeleteRate": "{date} の {currency} レートを削除しますか?使用した発注書のレートは変わりません。"
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

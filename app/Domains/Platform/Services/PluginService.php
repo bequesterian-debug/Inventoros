@@ -847,6 +847,10 @@ final class PluginService
      */
     public function loadActivePlugins(): void
     {
+        if (config('gravel.offline') && ! config('gravel.features.plugins', true)) {
+            return;
+        }
+
         $activatedPlugins = $this->getActivatedPlugins();
 
         foreach ($activatedPlugins as $slug) {

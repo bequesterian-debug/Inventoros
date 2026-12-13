@@ -75,4 +75,6 @@ require __DIR__.'/auth.php';
 
 // Pages registered by active plugins with register_page(). Added last so a
 // plugin can never shadow a core route.
-PluginPageRoutes::register();
+if (! config('gravel.offline') || config('gravel.features.plugins', true)) {
+    PluginPageRoutes::register();
+}

@@ -117,14 +117,14 @@ final class StockAuditSnapshotTest extends TestCase
     /**
      * What the per-product implementation snapshots for $product.
      */
-    private function expected(Product $product, ?ProductLocation $location): int
+    private function expected(Product $product, ?ProductLocation $location): int|float
     {
         $product = $product->fresh();
         $target = $product->has_variants ? $product->variants()->first() : $product;
 
         return $location
             ? app(ProductLocationStockService::class)->onHandAt($target, $location->id)
-            : (int) $target->stock;
+            : (float) $target->stock;
     }
 
     public function test_a_location_scoped_audit_snapshots_the_audited_bin(): void

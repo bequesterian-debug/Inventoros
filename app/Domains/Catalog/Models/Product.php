@@ -45,16 +45,17 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property string $price
+ * @property string|null $wholesale_price
  * @property string|null $selling_price
  * @property string|null $currency
  * @property array|null $price_in_currencies
  * @property string|null $purchase_price
  * @property string|null $tax_rate Percent the product is sold at; its price stays net of it (null = no rate)
- * @property int $stock
- * @property int|null $min_stock
- * @property int|null $max_stock
+ * @property string $stock
+ * @property string|null $min_stock
+ * @property string|null $max_stock
  * @property int|null $reorder_point
- * @property int|null $reorder_quantity
+ * @property string|null $reorder_quantity
  * @property string|null $barcode
  * @property string|null $barcode_type
  * @property string|null $notes
@@ -109,6 +110,7 @@ class Product extends Model
         'name',
         'description',
         'price',
+        'wholesale_price',
         'selling_price',
         'currency',
         'price_in_currencies',
@@ -120,6 +122,7 @@ class Product extends Model
         'reorder_point',
         'reorder_quantity',
         'allow_backorder',
+        'allow_fractional_sales',
         'release_date',
         'barcode',
         'barcode_type',
@@ -157,17 +160,19 @@ class Product extends Model
     {
         return [
             'price' => 'decimal:2',
+            'wholesale_price' => 'decimal:2',
             'selling_price' => 'decimal:2',
             'purchase_price' => 'decimal:2',
             'tax_rate' => 'decimal:3',
-            'stock' => 'integer',
+            'stock' => \App\Domains\Stock\Casts\Quantity::class,
             // Selected by withEffectiveStock(); SUM() is a string on MySQL.
-            'effective_stock' => 'integer',
+            'effective_stock' => \App\Domains\Stock\Casts\Quantity::class,
             'min_stock' => 'integer',
             'max_stock' => 'integer',
             'reorder_point' => 'integer',
             'reorder_quantity' => 'integer',
             'allow_backorder' => 'boolean',
+            'allow_fractional_sales' => 'boolean',
             'release_date' => 'date:Y-m-d',
             'is_active' => 'boolean',
             'has_variants' => 'boolean',
@@ -243,6 +248,12 @@ class Product extends Model
     public function locationStocks(): HasMany
     {
         return $this->hasMany(ProductLocationStock::class);
+    }
+
+    /** Configured selling units and their conversion into base stock units. */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class)->orderBy('position')->orderBy('id');
     }
 
     /**

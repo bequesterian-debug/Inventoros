@@ -108,7 +108,7 @@ class KitSaleService
      *
      * @throws InsufficientStockException When a component is short.
      */
-    public function take(Order $order, OrderItem $kitLine, int $kits, array $draws, string $reason, ?User $actor, ?User $viewer): void
+    public function take(Order $order, OrderItem $kitLine, float $kits, array $draws, string $reason, ?User $actor, ?User $viewer): void
     {
         if ($kits <= 0) {
             return;
@@ -176,7 +176,7 @@ class KitSaleService
      */
     public function giveBack(
         OrderItem $kitLine,
-        int $kits,
+        int|float|string $kits,
         string $type,
         string $reason,
         Model $reference,
@@ -184,6 +184,8 @@ class KitSaleService
         ?User $viewer,
         ?string $notes = null,
     ): void {
+        $kits = (float) $kits;
+
         if ($kits <= 0) {
             return;
         }

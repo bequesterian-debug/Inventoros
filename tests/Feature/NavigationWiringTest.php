@@ -151,7 +151,7 @@ class NavigationWiringTest extends TestCase
         $layout = $this->source('Layouts/AppLayout.vue');
 
         $this->assertStringContainsString('pluginMenuItems', $layout);
-        $this->assertMatchesRegularExpression("/label:\s*t\('nav\.sections\.plugins'\),\s*items:\s*pluginNavItems\.value/", $layout);
+        $this->assertMatchesRegularExpression("/label:\s*t\('nav\.sections\.plugins'\),\s*items:\s*(?:pluginNavItems\.value|gravelFeatureEnabled\('plugins'\)\s*\?\s*pluginNavItems\.value\s*:\s*\[\])/", $layout);
     }
 
     public function test_sidebar_labels_are_translated_not_hard_coded(): void

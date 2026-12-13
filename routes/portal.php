@@ -51,13 +51,15 @@ Route::middleware('portal.auth')->group(function () {
     Route::get('orders/{order}', [PortalOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
     Route::get('orders/{order}/invoice', [PortalOrderController::class, 'invoice'])->whereNumber('order')->name('orders.invoice');
 
-    Route::get('orders/{order}/return', [PortalReturnController::class, 'create'])->whereNumber('order')->name('returns.create');
-    Route::post('orders/{order}/return', [PortalReturnController::class, 'store'])
-        ->whereNumber('order')
-        ->middleware('throttle:10,1')
-        ->name('returns.store');
-    Route::get('returns', [PortalReturnController::class, 'index'])->name('returns.index');
-    Route::get('returns/{returnOrder}', [PortalReturnController::class, 'show'])->whereNumber('returnOrder')->name('returns.show');
+    Route::middleware('gravel.feature:returns')->group(function () {
+        Route::get('orders/{order}/return', [PortalReturnController::class, 'create'])->whereNumber('order')->name('returns.create');
+        Route::post('orders/{order}/return', [PortalReturnController::class, 'store'])
+            ->whereNumber('order')
+            ->middleware('throttle:10,1')
+            ->name('returns.store');
+        Route::get('returns', [PortalReturnController::class, 'index'])->name('returns.index');
+        Route::get('returns/{returnOrder}', [PortalReturnController::class, 'show'])->whereNumber('returnOrder')->name('returns.show');
+    });
 
     Route::post('logout', [PortalLoginController::class, 'destroy'])->name('logout');
 });

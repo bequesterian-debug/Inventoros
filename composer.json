@@ -25,7 +25,7 @@
         "barryvdh/laravel-dompdf": "^3.1",
         "dedoc/scramble": "^0.13.14",
         "inertiajs/inertia-laravel": "^3.0",
-        "laravel/framework": "^13.44.1",
+        "laravel/framework": "^13.46.0",
         "laravel/mcp": "^1.2.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
@@ -35,7 +35,8 @@
         "pragmarx/google2fa-laravel": "^3.0",
         "rebing/graphql-laravel": "^10.2.0",
         "sentry/sentry-laravel": "^4.25",
-        "tightenco/ziggy": "^2.0"
+        "tightenco/ziggy": "^2.0",
+        "guzzlehttp/guzzle": "^8.6.4"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

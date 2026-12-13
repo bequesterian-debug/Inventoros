@@ -40,6 +40,10 @@ final class MarketplaceClient
      */
     public function origin(): string
     {
+        if (config('gravel.offline')) {
+            throw new MarketplaceException('The plugin marketplace is unavailable in the GRAVEL offline edition.');
+        }
+
         $url = trim((string) config('marketplace.url', ''));
         $parts = parse_url($url);
 

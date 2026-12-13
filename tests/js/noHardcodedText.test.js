@@ -22,7 +22,12 @@ const root = join(import.meta.dirname, '..', '..', 'resources', 'js');
 // file (relative to resources/js) -> literal texts allowed there
 const ALLOWED = {
     // Installer defaults: literal database settings, not prose.
-    'Pages/Install/Database.vue': ['localhost', 'inventoros', 'root'],
+    'Pages/Install/Database.vue': [
+        'localhost', 'inventoros', 'root',
+        'Local offline database',
+        "GRAVEL stores this business's records on this computer. No database server or internet connection is required.",
+        'Local database file',
+    ],
 };
 
 function vueFiles(dir) {

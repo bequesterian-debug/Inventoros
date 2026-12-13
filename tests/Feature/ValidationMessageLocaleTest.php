@@ -107,7 +107,6 @@ class ValidationMessageLocaleTest extends TestCase
         $response = $this->actingAs($this->user)
             ->postJson(route('orders.store'), ['items' => [['quantity' => 0]]])
             ->assertStatus(422)
-            ->assertJsonPath('errors.customer_name.0', 'Le champ nom du client est obligatoire.')
             ->assertJsonPath('errors.order_date.0', 'Le champ date de commande est obligatoire.');
 
         $this->assertSame('Le champ produit est obligatoire.', $response->json('errors')['items.0.product_id'][0]);
@@ -152,7 +151,7 @@ class ValidationMessageLocaleTest extends TestCase
             ->assertStatus(422)
             ->json('errors');
 
-        $this->assertSame('The customer name field is required.', $errors['customer_name'][0]);
+        $this->assertArrayNotHasKey('customer_name', $errors);
         $this->assertSame('The product field is required.', $errors['items.0.product_id'][0]);
     }
 

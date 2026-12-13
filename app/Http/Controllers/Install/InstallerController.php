@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Install;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
 use App\Domains\Platform\Models\SystemSetting;
+use App\Domains\Stock\Models\ProductLocation;
 use App\Http\Controllers\Controller;
 use App\Support\AppVersion;
 use App\Support\InstallationState;
@@ -155,17 +156,20 @@ class InstallerController extends Controller
         // Adding PostgreSQL support alongside MySQL (issue #50). The welcome
         // page advertises both, the docker-compose ships a `postgres` profile,
         // but the wizard previously hardcoded MySQL everywhere.
-        $driver = env('DB_CONNECTION', 'mysql');
-        if (!in_array($driver, ['mysql', 'pgsql'], true)) {
-            $driver = 'mysql';
+        $offline = (bool) config('gravel.offline');
+        $driver = env('DB_CONNECTION', $offline ? 'sqlite' : 'mysql');
+        $allowedDrivers = $offline ? ['sqlite'] : ['mysql', 'pgsql'];
+        if (! in_array($driver, $allowedDrivers, true)) {
+            $driver = $offline ? 'sqlite' : 'mysql';
         }
 
         return Inertia::render('Install/Database', [
+            'isGravelOffline' => $offline,
             'currentConfig' => [
                 'driver' => $driver,
                 'host' => env('DB_HOST', 'localhost'),
                 'port' => env('DB_PORT', $driver === 'pgsql' ? '5432' : '3306'),
-                'database' => env('DB_DATABASE', ''),
+                'database' => $offline ? config('database.connections.sqlite.database') : env('DB_DATABASE', ''),
                 'username' => env('DB_USERNAME', ''),
             ],
         ]);
@@ -190,13 +194,21 @@ class InstallerController extends Controller
         $request->validate($this->databaseRules());
 
         try {
-            $dsn = $this->buildDsn($request->driver, $request->host, (int) $request->port, $request->database);
-
-            $connection = @new \PDO(
-                $dsn,
-                $request->username,
-                $request->password
-            );
+            if ($request->driver === 'sqlite') {
+                $path = (string) $request->database;
+                $expectedPath = (string) config('database.connections.sqlite.database');
+                if ($path === '' || $path !== $expectedPath || $path === ':memory:') {
+                    throw new \RuntimeException('The local database path must match the path configured for this GRAVEL installation.');
+                }
+                if (! is_dir(dirname($path)) || ! is_writable(dirname($path))) {
+                    throw new \RuntimeException('The GRAVEL data directory is not writable.');
+                }
+                $connection = @new \PDO('sqlite:'.$path);
+                $connection->exec('PRAGMA foreign_keys = ON');
+            } else {
+                $dsn = $this->buildDsn($request->driver, $request->host, (int) $request->port, $request->database);
+                $connection = @new \PDO($dsn, $request->username, $request->password);
+            }
 
             return $this->answer(true, 'install.server.connectionSuccessful', 'Database connection successful!');
         } catch (\Exception $e) {
@@ -220,6 +232,22 @@ class InstallerController extends Controller
      */
     protected function databaseRules(): array
     {
+        if (config('gravel.offline')) {
+            return [
+                'driver' => 'required|string|in:sqlite',
+                'database' => [
+                    'required',
+                    'string',
+                    'max:1024',
+                    function (string $attribute, mixed $value, \Closure $fail): void {
+                        if (! is_string($value) || $value === ':memory:' || $value !== (string) config('database.connections.sqlite.database')) {
+                            $fail('The local database path does not match this GRAVEL installation.');
+                        }
+                    },
+                ],
+            ];
+        }
+
         $dsnSafe = 'regex:/\A[^;=\s\x00]+\z/u';
 
         return [
@@ -260,6 +288,7 @@ class InstallerController extends Controller
     protected function buildDsn(string $driver, string $host, int $port, string $database): string
     {
         return match ($driver) {
+            'sqlite' => 'sqlite:'.$database,
             'pgsql' => "pgsql:host={$host};port={$port};dbname={$database}",
             default => "mysql:host={$host};port={$port};dbname={$database}",
         };
@@ -308,16 +337,20 @@ class InstallerController extends Controller
             // DB_CONNECTION inside updateEnvFile() (issue #50).
             $env = [
                 'DB_CONNECTION' => $request->driver,
-                'DB_HOST' => $request->host,
-                'DB_PORT' => $request->port,
                 'DB_DATABASE' => $request->database,
-                'DB_USERNAME' => $request->username,
-                'DB_PASSWORD' => $request->password ?? '',
                 // Secure cookies only over https: a browser never sends a
                 // Secure cookie back over plain http, which would lose the
                 // session on every request (419 on every form).
                 'SESSION_SECURE_COOKIE' => $this->servedOverHttps($request) ? 'true' : 'false',
             ];
+            if ($request->driver !== 'sqlite') {
+                $env += [
+                    'DB_HOST' => $request->host,
+                    'DB_PORT' => $request->port,
+                    'DB_USERNAME' => $request->username,
+                    'DB_PASSWORD' => $request->password ?? '',
+                ];
+            }
 
             // On a split install (cPanel: ~/inventoros + ~/public_html) record
             // the web root this request is served from, so CLI commands
@@ -406,6 +439,16 @@ class InstallerController extends Controller
      */
     protected function connectionSettings(string $driver, array $input): array
     {
+        if ($driver === 'sqlite') {
+            return array_merge((array) config('database.connections.sqlite', []), [
+                'driver' => 'sqlite',
+                'url' => null,
+                'database' => (string) $input['database'],
+                'prefix' => '',
+                'foreign_key_constraints' => true,
+            ]);
+        }
+
         return array_merge((array) config("database.connections.{$driver}", []), [
             'driver' => $driver,
             // A DB_URL would take precedence over everything below.
@@ -503,8 +546,25 @@ class InstallerController extends Controller
             // Create organization
             $organization = Organization::create([
                 'name' => $validated['organization_name'],
+                'currency' => config('gravel.default_currency', config('currencies.default', 'USD')),
+                'timezone' => config('gravel.default_timezone', config('app.timezone', 'UTC')),
+                'country' => config('gravel.offline') ? 'Kenya' : null,
+                'date_format' => config('gravel.offline') ? 'd/m/Y' : null,
+                'time_format' => config('gravel.offline') ? 'H:i' : null,
                 'is_active' => true,
             ]);
+
+            // Stock operations need a default bin, but GRAVEL does not expose
+            // warehouse or branch administration. This location is local to
+            // the single business and is not attached to a warehouse.
+            if (config('gravel.offline')) {
+                ProductLocation::create([
+                    'organization_id' => $organization->id,
+                    'name' => config('gravel.default_location_name', 'Main Stock'),
+                    'code' => 'MAIN',
+                    'is_active' => true,
+                ]);
+            }
 
             // Create admin user
             User::create([
@@ -527,12 +587,13 @@ class InstallerController extends Controller
             // to whoever hit it. APP_URL and SESSION_SECURE_COOKIE (set on
             // the database step) are left as they are.
             $this->updateEnvFile([
-                'SESSION_DRIVER' => 'database',
-                'CACHE_STORE' => 'database',
-                'QUEUE_CONNECTION' => 'database',
+                'SESSION_DRIVER' => config('gravel.offline') ? 'file' : 'database',
+                'CACHE_STORE' => config('gravel.offline') ? 'file' : 'database',
+                'QUEUE_CONNECTION' => config('gravel.offline') ? 'sync' : 'database',
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'INVENTOROS_INSTALLED' => 'true',
+                'INVENTOROS_SETUP_TOKEN' => '',
             ]);
 
             DB::commit();
@@ -598,12 +659,13 @@ class InstallerController extends Controller
                 'met' => extension_loaded('pdo'),
             ],
             [
-                // At least one database driver must be available. The wizard
-                // supports MySQL and PostgreSQL (issue #50).
-                'name' => 'Database Driver (MySQL or PostgreSQL)',
-                'required' => 'pdo_mysql or pdo_pgsql',
+                // GRAVEL ships with SQLite; hosted installs use MySQL/PostgreSQL.
+                'name' => 'Database Driver',
+                'required' => config('gravel.offline') ? 'pdo_sqlite' : 'pdo_mysql or pdo_pgsql',
                 'current' => $this->describeAvailableDbDrivers(),
-                'met' => extension_loaded('pdo_mysql') || extension_loaded('pdo_pgsql'),
+                'met' => config('gravel.offline')
+                    ? extension_loaded('pdo_sqlite')
+                    : (extension_loaded('pdo_mysql') || extension_loaded('pdo_pgsql')),
             ],
             [
                 'name' => 'OpenSSL Extension',
@@ -632,8 +694,8 @@ class InstallerController extends Controller
             [
                 'name' => '.env File',
                 'required' => 'Writable',
-                'current' => is_writable(base_path('.env')) ? 'Writable' : 'Not Writable',
-                'met' => is_writable(base_path('.env')),
+                'current' => is_writable($this->envFilePath()) ? 'Writable' : 'Not Writable',
+                'met' => is_writable($this->envFilePath()),
             ],
             [
                 'name' => 'Storage Directory',
@@ -650,6 +712,7 @@ class InstallerController extends Controller
     protected function describeAvailableDbDrivers(): string
     {
         $available = array_filter([
+            extension_loaded('pdo_sqlite') ? 'pdo_sqlite' : null,
             extension_loaded('pdo_mysql') ? 'pdo_mysql' : null,
             extension_loaded('pdo_pgsql') ? 'pdo_pgsql' : null,
         ]);
@@ -711,7 +774,7 @@ class InstallerController extends Controller
      */
     protected function envFilePath(): string
     {
-        return base_path('.env');
+        return app()->environmentPath().DIRECTORY_SEPARATOR.'.env';
     }
 
     /**

@@ -92,6 +92,12 @@ final class OrderPaymentService
      */
     public function refund(Order $order, User $actor, array $data): OrderPayment
     {
+        if (config('gravel.offline')) {
+            throw ValidationException::withMessages([
+                'type' => 'Refunds are not enabled in the initial GRAVEL release.',
+            ]);
+        }
+
         [$refund, $locked] = DB::transaction(function () use ($order, $actor, $data) {
             $locked = $this->lock($order);
             $amount = $this->amount($data['amount'] ?? null);
@@ -129,6 +135,12 @@ final class OrderPaymentService
         [$voided, $locked] = DB::transaction(function () use ($payment, $actor, $reason, $allowOverpayment) {
             $locked = $this->lock($payment->order()->withTrashed()->withoutGlobalScopes()->firstOrFail());
             $row = OrderPayment::withoutGlobalScopes()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (config('gravel.offline') && $row->isRefund()) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Refunds are not enabled in the initial GRAVEL release.',
+                ]);
+            }
 
             if ($row->isVoided()) {
                 throw ValidationException::withMessages([
@@ -204,6 +216,11 @@ final class OrderPaymentService
             $locked = $this->lock($order);
             abort_unless((int) $actor->organization_id === (int) $locked->organization_id, 403);
             $type = PaymentType::from($data['type']);
+            if (config('gravel.offline') && $type === PaymentType::REFUND) {
+                throw ValidationException::withMessages([
+                    'type' => 'Refunds are not enabled in the initial GRAVEL release.',
+                ]);
+            }
             $amount = Money::of($data['amount']);
             $existing = $locked->payments()->withoutGlobalScopes()->where('reference', $data['reference'])->get()
                 ->first(fn ($payment) => $payment->reference === $data['reference']);

@@ -81,7 +81,7 @@ final class StockReservationService
     public function reserve(
         Product $product,
         ?ProductVariant $variant,
-        int $quantity,
+        float $quantity,
         string $owner,
         string $reference,
         ?int $locationId = null,
@@ -96,11 +96,15 @@ final class StockReservationService
             throw new InvalidArgumentException('A reservation must hold at least one unit.');
         }
 
+        if (abs($quantity - round($quantity)) > 0.0000001) {
+            throw new InvalidArgumentException('Stock reservations must use whole units.');
+        }
+
         if ($expiresAt !== null && ! $expiresAt->isFuture()) {
             throw new InvalidArgumentException('A reservation cannot expire in the past.');
         }
 
-        if ($serial !== null && $quantity !== 1) {
+        if ($serial !== null && (float) $quantity !== 1.0) {
             throw new InvalidArgumentException('A serial reservation holds exactly one unit.');
         }
 
@@ -179,7 +183,7 @@ final class StockReservationService
             }
 
             if ($existing !== null && $existing->isActive()) {
-                if ((int) $existing->quantity === $quantity) {
+                if ((float) $existing->quantity === $quantity) {
                     return $existing; // a retried call: hold once
                 }
 
@@ -191,7 +195,7 @@ final class StockReservationService
 
             $label = $this->label($locked, $lockedVariant);
             $reservedBefore = $this->reservedTotal((int) $locked->id, $lockedVariant?->id);
-            $onHand = (int) ($lockedVariant ?? $locked)->stock;
+            $onHand = (float) ($lockedVariant ?? $locked)->stock;
 
             if ($onHand - $reservedBefore < $quantity) {
                 throw new InsufficientStockException(
@@ -312,7 +316,7 @@ final class StockReservationService
      *
      * @api
      */
-    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): int
+    public function available(Product $product, ?ProductVariant $variant = null, ?int $locationId = null): float
     {
         return $this->onHand($product, $variant, $locationId) - $this->reserved($product, $variant, $locationId);
     }
@@ -667,7 +671,7 @@ final class StockReservationService
      * left fewer units on hand than are promised in a scope (the product
      * total, a variant, or one bin when $locationId is given).
      */
-    public function reportShortfall(Product $product, ?ProductVariant $variant, ?int $locationId, int $onHand): void
+    public function reportShortfall(Product $product, ?ProductVariant $variant, ?int $locationId, float $onHand): void
     {
         $reserved = $locationId !== null
             ? $this->reservedAtLocation((int) $product->id, $locationId, $variant?->id)
@@ -712,14 +716,14 @@ final class StockReservationService
         return StockReservation::withoutGlobalScopes()->active();
     }
 
-    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): int
+    private function onHand(Product $product, ?ProductVariant $variant, ?int $locationId): float
     {
         if ($locationId !== null) {
             return app(ProductLocationStockService::class)->onHandAt($variant ?? $product, $locationId);
         }
 
         if ($variant !== null) {
-            return (int) ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock');
+            return (float) ProductVariant::withoutGlobalScopes()->whereKey($variant->getKey())->value('stock');
         }
 
         if ($product->has_variants) {
@@ -729,7 +733,7 @@ final class StockReservationService
                 ->sum('stock');
         }
 
-        return (int) Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock');
+        return (float) Product::withoutGlobalScopes()->whereKey($product->getKey())->value('stock');
     }
 
     /**
@@ -819,7 +823,7 @@ final class StockReservationService
 
             $variantId = $first->product_variant_id === null ? null : (int) $first->product_variant_id;
             $after = $this->reservedTotal((int) $first->product_id, $variantId);
-            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $after + (int) $group->sum('quantity'), $after);
+            $this->hooks->reservedChanged($first, (int) $first->product_id, $variantId, $after + (float) $group->sum('quantity'), $after);
         }
     }
 
@@ -840,7 +844,7 @@ final class StockReservationService
         }
     }
 
-    private function assertBatchReservable(Product $product, ProductBatch $batch, int $quantity): void
+    private function assertBatchReservable(Product $product, ProductBatch $batch, float $quantity): void
     {
         $locked = ProductBatch::withoutGlobalScopes()->whereKey($batch->getKey())->lockForUpdate()->first();
 
@@ -849,7 +853,7 @@ final class StockReservationService
         }
 
         $held = $this->reservedByBatch((int) $product->id)[(int) $locked->id] ?? 0;
-        $free = (int) $locked->quantity - $held;
+        $free = (float) $locked->quantity - $held;
 
         if ($free < $quantity) {
             throw new InsufficientStockException(

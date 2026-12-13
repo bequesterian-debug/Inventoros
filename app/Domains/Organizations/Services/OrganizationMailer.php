@@ -45,6 +45,12 @@ final class OrganizationMailer
      */
     public static function for(int $organizationId): ?string
     {
+        // GRAVEL uses Laravel's local log mailer; organization SMTP/API settings
+        // must never open an outbound connection in the offline edition.
+        if (config('gravel.offline')) {
+            return null;
+        }
+
         try {
             $settings = SettingsService::getEmailConfig($organizationId);
             $config = self::mailerConfig($settings);

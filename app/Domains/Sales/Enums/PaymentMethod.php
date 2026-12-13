@@ -10,6 +10,7 @@ namespace App\Domains\Sales\Enums;
 enum PaymentMethod: string
 {
     case CASH = 'cash';
+    case MPESA = 'mpesa';
     case CARD = 'card';
     case BANK_TRANSFER = 'bank_transfer';
     case CHEQUE = 'cheque';
@@ -27,6 +28,7 @@ enum PaymentMethod: string
     {
         return match ($this) {
             self::CASH => 'Cash',
+            self::MPESA => 'M-Pesa',
             self::CARD => 'Card',
             self::BANK_TRANSFER => 'Bank transfer',
             self::CHEQUE => 'Cheque',

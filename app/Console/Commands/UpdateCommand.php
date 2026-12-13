@@ -56,6 +56,14 @@ class UpdateCommand extends Command
      */
     public function handle(): int
     {
+        // GRAVEL updates are delivered as verified offline packages. Do not
+        // let an interactive command unexpectedly contact GitHub.
+        if (config('gravel.offline')) {
+            $this->error('The standard updater is disabled in the GRAVEL offline edition. Use the GRAVEL Windows backup and verified offline-package procedures instead.');
+
+            return self::FAILURE;
+        }
+
         // Handle --check option
         if ($this->option('check')) {
             return $this->checkForUpdates();

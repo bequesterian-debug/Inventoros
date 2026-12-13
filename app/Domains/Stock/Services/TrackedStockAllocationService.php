@@ -50,12 +50,19 @@ final class TrackedStockAllocationService
      *
      * @api
      */
-    public function allocateForOrderItem(Product $product, int $quantity, OrderItem $orderItem, ?Collection $consumedHolds = null): int
+    public function allocateForOrderItem(Product $product, float $quantity, OrderItem $orderItem, ?Collection $consumedHolds = null): int
     {
-        if ($quantity <= 0) {
+        if ($quantity <= 0 || ! is_finite($quantity)) {
             return 0;
         }
 
+        // Serial numbers and batch records represent indivisible tracked units.
+        // Fractional selling quantities remain valid for ordinary, untracked stock.
+        if (floor($quantity) !== $quantity && $this->trackingType($product) !== TrackingType::NONE) {
+            return 0;
+        }
+
+        $quantity = (int) $quantity;
         $mine = ($consumedHolds ?? new Collection)->where('product_id', $product->id);
 
         return match ($this->trackingType($product)) {
@@ -86,9 +93,13 @@ final class TrackedStockAllocationService
      *
      * @api
      */
-    public function releaseForOrderItem(OrderItem $orderItem, ?int $limit = null): int
+    public function releaseForOrderItem(OrderItem $orderItem, ?float $limit = null): int
     {
-        return $this->releaseSerials($orderItem, $limit) + $this->releaseBatches($orderItem, $limit);
+        // Tracked serials and batch records are indivisible whole units.
+        // Fractional untracked order quantities have no tracked allocations.
+        $trackedLimit = $limit === null ? null : max(0, (int) floor($limit));
+
+        return $this->releaseSerials($orderItem, $trackedLimit) + $this->releaseBatches($orderItem, $trackedLimit);
     }
 
     /**

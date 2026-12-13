@@ -310,7 +310,7 @@
     "createdAt": "Creado",
     "updatedAt": "Última actualización",
     "required": "Obligatorio",
-    "optional": "Opcional",
+    "optional": "opcional",
     "version": "Versión",
     "author": "Autor",
     "items": "elementos",
@@ -553,7 +553,12 @@
       "variantStockHint": "El stock se rastrea por variante cuando las variantes están habilitadas.",
       "notesPlaceholder": "Notas adicionales sobre este producto...",
       "createProduct": "Crear producto",
-      "subtitle": "Crea un producto con precios, stock, variantes e imágenes."
+      "subtitle": "Crea un producto con precios, stock, variantes e imágenes.",
+      "wholesalePrice": {
+        "label": "Precio mayorista",
+        "placeholder": "Déjalo en blanco si no corresponde",
+        "hint": "Precio mayorista por unidad en la moneda del producto. Selecciona precios mayoristas al crear una venta."
+      }
     },
     "edit": {
       "title": "Editar producto",
@@ -677,6 +682,8 @@
       "reorderPointHint": "Nivel de stock que activa el reabastecimiento automático",
       "reorderQuantity": "Cantidad de reorden",
       "reorderQuantityHint": "Cantidad a pedir cuando el stock alcanza el punto de reorden",
+      "allowFractionalSales": "Permitir ventas fraccionadas",
+      "allowFractionalSalesHint": "Este producto se puede vender en cantidades como 0,50, 1,25 o 2,75. Las cantidades enteras siguen siendo la opción predeterminada.",
       "allowBackorder": "Permitir pedidos pendientes",
       "allowBackorderHint": "Aceptar pedidos de este producto cuando no hay existencias y completarlos cuando llegue el stock.",
       "releaseDate": "Fecha de lanzamiento",
@@ -778,7 +785,12 @@
       "linkedCustomer": "Vinculado al cliente guardado {name}",
       "clearCustomer": "Usar un cliente ocasional",
       "description": "Agrega un pedido de cliente y sus líneas.",
-      "addAtLeastOneProduct": "Agrega al menos un producto al pedido."
+      "addAtLeastOneProduct": "Agrega al menos un producto al pedido.",
+      "wholesalePricing": {
+        "title": "Precios al por mayor",
+        "description": "Usa los precios mayoristas guardados para los productos aplicables de esta venta.",
+        "toggle": "Mayorista"
+      }
     },
     "show": {
       "kitContains": "Contiene",
@@ -1664,7 +1676,7 @@
       "marketplace": "Marketplace"
     },
     "marketplace": {
-      "intro": "Los plugins del marketplace de Inventoros están firmados. Cada descarga se verifica con la clave del marketplace antes de instalarse, incluso cuando la carga de ZIP está desactivada.",
+      "intro": "Los plugins del marketplace de GRAVEL están firmados. Cada descarga se verifica con la clave del marketplace antes de instalarse, incluso cuando la carga de ZIP está desactivada.",
       "notConfigured": "Las instalaciones desde el marketplace están desactivadas porque no hay una clave de firma del marketplace configurada. Define INVENTOROS_MARKETPLACE_PUBLIC_KEY para activarlas.",
       "unavailable": "No se pudo cargar el marketplace.",
       "empty": "Aún no hay plugins disponibles en el marketplace.",
@@ -2677,7 +2689,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros ya está instalado.",
+      "alreadyInstalled": "GRAVEL ya está instalado.",
       "connectionSuccessful": "Conexión con la base de datos correcta.",
       "connectionFailed": "Error al conectar con la base de datos. Compruebe el host, el puerto, el nombre de la base de datos, el usuario y la contraseña.",
       "databaseInstalled": "Base de datos instalada.",
@@ -2688,10 +2700,10 @@
       "unlocked": "Instalador desbloqueado."
     },
     "welcome": {
-      "title": "Bienvenido a Inventoros",
+      "title": "Bienvenido a GRAVEL",
       "subtitle": "Gestión de inventario para todos",
       "wizard": "Asistente de instalación",
-      "description": "¡Gracias por elegir Inventoros! Este asistente de instalación te guiará a través del proceso de configuración.",
+      "description": "¡Gracias por elegir GRAVEL! Este asistente de instalación te guiará a través del proceso de configuración.",
       "includes": "El proceso de instalación incluye",
       "step1": "Verificación de requisitos del sistema",
       "step1Desc": "Verificar que tu servidor cumple con todos los requisitos",
@@ -2700,7 +2712,7 @@
       "step3": "Creación de cuenta de administrador",
       "step3Desc": "Crear tu organización y usuario administrador",
       "step4": "Completar configuración",
-      "step4Desc": "Finalizar la instalación y comenzar a usar Inventoros",
+      "step4Desc": "Finalizar la instalación y comenzar a usar GRAVEL",
       "beforeBegin": "Antes de comenzar",
       "beforeBeginDesc": "Asegúrate de tener PHP 8.4.1+, MySQL/PostgreSQL y las extensiones PHP requeridas instaladas.",
       "startInstallation": "Iniciar instalación",
@@ -2708,7 +2720,7 @@
       "unlockTitle": "Desbloquear el instalador",
       "unlockDesc": "Introduzca el token de configuración para continuar. Así solo alguien con acceso al servidor puede completar la instalación.",
       "tokenEnv": "Si instaló con el script de instalación o Docker: es INVENTOROS_SETUP_TOKEN en el archivo .env.",
-      "tokenFile": "En otro caso (cPanel o instalación manual): está en el archivo storage/app/private/setup-token de la carpeta de Inventoros en el servidor.",
+      "tokenFile": "En otro caso (cPanel o instalación manual): está en el archivo storage/app/private/setup-token de la carpeta de GRAVEL en el servidor.",
       "tokenLabel": "Token de configuración",
       "unlock": "Desbloquear",
       "unlocking": "Desbloqueando...",
@@ -2721,7 +2733,7 @@
       "title": "Requisitos del sistema",
       "subtitle": "Verificando la configuración de tu servidor",
       "allMet": "¡Todos los requisitos cumplidos!",
-      "allMetDesc": "Tu servidor cumple con todos los requisitos para ejecutar Inventoros.",
+      "allMetDesc": "Tu servidor cumple con todos los requisitos para ejecutar GRAVEL.",
       "notMet": "Algunos requisitos no se cumplen",
       "notMetDesc": "Por favor corrige los problemas a continuación antes de continuar.",
       "current": "Actual",
@@ -2747,7 +2759,7 @@
       "testing": "Probando conexión...",
       "dbExistsHint": "Asegúrate de que tu base de datos exista antes de continuar. El instalador creará las tablas necesarias.",
       "resetTitle": "Esta base de datos tiene tablas de una instalación sin terminar",
-      "resetWarning": "Al restablecer se eliminan todas las tablas de esta base de datos, incluidas las que no pertenecen a Inventoros, y luego se instala de nuevo. Continúa solo si esta base de datos se usa únicamente para Inventoros.",
+      "resetWarning": "Al restablecer se eliminan todas las tablas de esta base de datos, incluidas las que no pertenecen a GRAVEL, y luego se instala de nuevo. Continúa solo si esta base de datos se usa únicamente para GRAVEL.",
       "resetConfirm": "Entiendo que se eliminarán todas las tablas de esta base de datos",
       "resetAndInstall": "Restablecer la base de datos e instalar",
       "installDatabase": "Instalar base de datos",
@@ -2767,7 +2779,7 @@
       "passwordHint": "Al menos 8 caracteres",
       "confirmPassword": "Confirmar contraseña",
       "confirmPasswordHint": "Confirma tu contraseña",
-      "accessNote": "Esta cuenta de administrador tendrá acceso completo a tu instalación de Inventoros.",
+      "accessNote": "Esta cuenta de administrador tendrá acceso completo a tu instalación de GRAVEL.",
       "completeInstallation": "Completar instalación",
       "creatingAccount": "Creando cuenta...",
       "orgNamePlaceholder": "Acme S.A.",
@@ -2776,7 +2788,7 @@
     },
     "complete": {
       "title": "¡Instalación completada!",
-      "description": "Inventoros ha sido instalado y configurado exitosamente.",
+      "description": "GRAVEL ha sido instalado y configurado exitosamente.",
       "whatsNext": "¿Qué sigue?",
       "step1": "Inicia sesión con tu cuenta de administrador",
       "step2": "Configura tus categorías de productos y ubicaciones",
@@ -2787,7 +2799,7 @@
       "community": "Discusiones de la comunidad",
       "issues": "Reportar problemas",
       "goToLogin": "Ir al inicio de sesión",
-      "thankYou": "¡Gracias por elegir Inventoros!"
+      "thankYou": "¡Gracias por elegir GRAVEL!"
     }
   },
   "errors": {
@@ -4384,7 +4396,7 @@
       "providerMissing": "El proveedor seleccionado \"{provider}\" no está disponible, por lo que las órdenes de compra no reciben tipos nuevos. Puede que su complemento esté inactivo. Elija otro proveedor.",
       "fallbackMissing": "El proveedor de respaldo \"{provider}\" no está disponible. Elija otro o ninguno.",
       "provider": "Proveedor de tipos",
-      "providerHelp": "De dónde proceden los tipos. Inventoros nunca cambia de proveedor por su cuenta.",
+      "providerHelp": "De dónde proceden los tipos. GRAVEL nunca cambia de proveedor por su cuenta.",
       "defaultProvider": "Proveedor predeterminado",
       "fromPlugin": "Complemento: {plugin}",
       "capability": {
@@ -4438,5 +4450,24 @@
       "noManualRates": "No hay tipos manuales introducidos.",
       "confirmDeleteRate": "¿Eliminar el tipo de {currency} del {date}? Las órdenes de compra que lo usaron conservan su tipo."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

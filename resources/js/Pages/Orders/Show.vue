@@ -38,6 +38,8 @@ const props = defineProps({
     approvalRequired: { type: Boolean, default: true },
     awaitingApproval: { type: Boolean, default: false },
     canRecordPayments: Boolean,
+    canRefund: Boolean,
+    defaultPaymentMethod: { type: String, default: 'card' },
     paymentMethods: { type: Array, default: () => [] },
     pluginComponents: Object,
     shipments: { type: Array, default: null },
@@ -65,7 +67,7 @@ const showPaymentModal = ref(false);
 const paymentForm = useForm({
     type: 'payment',
     amount: '',
-    method: 'card',
+    method: props.defaultPaymentMethod,
     reference: '',
     paid_at: todayIsoDate(),
     notes: '',
@@ -392,7 +394,7 @@ const formatOrderDate = (date, long = false) =>
                             </div>
                             <div v-if="canRecordPayments" class="flex flex-wrap items-center gap-2">
                                 <Button
-                                    v-if="parseFloat(order.amount_paid) > 0"
+                                    v-if="canRefund && parseFloat(order.amount_paid) > 0"
                                     variant="secondary"
                                     size="sm"
                                     @click="openPaymentModal('refund')"
@@ -440,7 +442,7 @@ const formatOrderDate = (date, long = false) =>
                                         {{ payment.type === 'refund' ? '-' : '' }}{{ money(payment.amount) }}
                                     </span>
                                     <button
-                                        v-if="canRecordPayments && !payment.voided_at"
+                                        v-if="canRecordPayments && !payment.voided_at && (canRefund || payment.type !== 'refund')"
                                         type="button"
                                         class="rounded-md px-2 py-1 text-xs text-text-tertiary transition-colors hover:bg-surface-sunken hover:text-status-danger ds-focus-ring"
                                         @click="openVoidModal(payment)"

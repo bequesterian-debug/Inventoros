@@ -80,14 +80,20 @@ final class ProductService
 
         $options = $data['options'] ?? [];
         $variants = $data['variants'] ?? [];
+        $units = $data['units'] ?? [];
+        $syncUnits = array_key_exists('units', $data);
         $syncSuppliers = array_key_exists('suppliers', $data);
         $suppliers = $data['suppliers'] ?? [];
-        unset($data['options'], $data['variants'], $data['suppliers']);
+        unset($data['options'], $data['variants'], $data['suppliers'], $data['units']);
 
         try {
-            return DB::transaction(function () use ($data, $options, $variants, $syncSuppliers, $suppliers) {
+            return DB::transaction(function () use ($data, $options, $variants, $syncSuppliers, $suppliers, $syncUnits, $units) {
                 $product = Product::create($data);
                 $this->recordOpeningStock($product);
+
+                if ($syncUnits) {
+                    $this->syncUnits($product, $units);
+                }
 
                 if ($syncSuppliers) {
                     $this->syncSuppliers($product, $suppliers);
@@ -155,6 +161,8 @@ final class ProductService
         // replace-on-save behaviour. An empty array for a present key is a
         // deliberate "clear these".
         $syncOptions = array_key_exists('options', $data);
+        $syncUnits = array_key_exists('units', $data);
+        $units = $data['units'] ?? [];
         $syncVariants = array_key_exists('variants', $data);
         $disablingVariants = array_key_exists('has_variants', $data) && ! $data['has_variants'];
         $options = $data['options'] ?? [];
@@ -168,10 +176,10 @@ final class ProductService
         // the audited ledger (adjustments, orders, receipts, transfers). The
         // request layers reject or drop it; this is the backstop for every
         // surface, including plugin filters that add it back.
-        unset($data['options'], $data['variants'], $data['suppliers'], $data['stock']);
+        unset($data['options'], $data['variants'], $data['suppliers'], $data['units'], $data['stock']);
 
         try {
-            DB::transaction(function () use ($product, $data, $options, $variants, $syncOptions, $syncVariants, $disablingVariants, $syncSuppliers, $suppliers) {
+            DB::transaction(function () use ($product, $data, $options, $variants, $syncOptions, $syncVariants, $disablingVariants, $syncSuppliers, $suppliers, $syncUnits, $units) {
                 $product->update($data);
 
                 // An edit that only touched options, variants or suppliers leaves
@@ -180,6 +188,10 @@ final class ProductService
 
                 if ($syncSuppliers) {
                     $this->syncSuppliers($product, $suppliers);
+                }
+
+                if ($syncUnits) {
+                    $this->syncUnits($product, $units);
                 }
 
                 if ($disablingVariants) {
@@ -221,6 +233,55 @@ final class ProductService
         }
 
         return $product;
+    }
+
+    /**
+     * Replace a product's optional selling-unit definitions.
+     *
+     * Exactly one row is the base unit (factor 1); every other factor is the
+     * number of base stock units represented by one selected selling unit.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     */
+    private function syncUnits(Product $product, array $rows): void
+    {
+        $rows = array_values(array_filter($rows, fn ($row) => is_array($row) && filled($row['name'] ?? null)));
+        $baseRows = array_values(array_filter($rows, fn ($row) => filter_var($row['is_base'] ?? false, FILTER_VALIDATE_BOOLEAN)));
+
+        if (count($baseRows) !== 1 || (float) $baseRows[0]['conversion_factor'] !== 1.0) {
+            throw ValidationException::withMessages([
+                'units' => 'Configure exactly one base unit with a conversion factor of 1.000.',
+            ]);
+        }
+
+        $existing = $product->units()->get()->keyBy('id');
+        $retained = [];
+
+        foreach ($rows as $index => $row) {
+            $payload = [
+                'organization_id' => $product->organization_id,
+                'name' => trim((string) $row['name']),
+                'abbreviation' => filled($row['abbreviation'] ?? null) ? trim((string) $row['abbreviation']) : null,
+                'conversion_factor' => number_format((float) $row['conversion_factor'], 3, '.', ''),
+                'price' => ($row['price'] ?? '') === '' ? null : $row['price'],
+                'wholesale_price' => ($row['wholesale_price'] ?? '') === '' ? null : $row['wholesale_price'],
+                'is_base' => filter_var($row['is_base'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'is_active' => filter_var($row['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'position' => $index,
+            ];
+
+            $unit = ! empty($row['id']) ? $existing->get((int) $row['id']) : null;
+            if ($unit !== null) {
+                $unit->update($payload);
+                $retained[] = $unit->id;
+            } else {
+                $unit = $product->units()->create($payload);
+                $retained[] = $unit->id;
+            }
+        }
+
+        $product->units()->whereNotIn('id', $retained ?: [0])->delete();
+        $product->unsetRelation('units');
     }
 
     /**

@@ -27,9 +27,9 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $product_variant_id
  * @property int|null $user_id
  * @property string $type
- * @property int $quantity_before
- * @property int $quantity_after
- * @property int $adjustment_quantity
+ * @property string $quantity_before
+ * @property string $quantity_after
+ * @property string $adjustment_quantity
  * @property string|null $reason
  * @property string|null $notes
  * @property string|null $reference_type
@@ -61,9 +61,9 @@ class StockAdjustment extends Model
     ];
 
     protected $casts = [
-        'quantity_before' => 'integer',
-        'quantity_after' => 'integer',
-        'adjustment_quantity' => 'integer',
+        'quantity_before' => \App\Domains\Stock\Casts\Quantity::class,
+        'quantity_after' => \App\Domains\Stock\Casts\Quantity::class,
+        'adjustment_quantity' => \App\Domains\Stock\Casts\Quantity::class,
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -197,7 +197,7 @@ class StockAdjustment extends Model
      */
     public static function adjust(
         Product $product,
-        int $quantity,
+        int|float|string $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -207,6 +207,8 @@ class StockAdjustment extends Model
         ?int $locationId = null,
         bool $syncBins = true,
     ): self {
+        $quantity = (float) $quantity;
+
         return DB::transaction(function () use ($product, $quantity, $type, $reason, $notes, $reference, $allowNegative, $actor, $locationId, $syncBins) {
             // Re-fetch the product with a row lock so concurrent adjustments
             // serialize on this row; otherwise two callers can both read
@@ -232,7 +234,7 @@ class StockAdjustment extends Model
             $respectHolds = ! $allowNegative && ! $reservations->isPhysicalCorrection($type);
 
             if ($quantity < 0 && $respectHolds) {
-                self::assertWithinAvailable($quantity, (int) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
+                self::assertWithinAvailable($quantity, (float) $quantityBefore, $reservations->reservedTotal((int) $locked->id, null));
             }
 
             $adjustment = self::create([
@@ -274,7 +276,7 @@ class StockAdjustment extends Model
 
             if ($quantity < 0) {
                 // A correction that left fewer units than are promised.
-                $reservations->reportShortfall($locked, null, null, (int) $quantityAfter);
+                $reservations->reportShortfall($locked, null, null, (float) $quantityAfter);
             }
 
             if ($locationId === null && $syncBins && $quantity > 0) {
@@ -306,7 +308,7 @@ class StockAdjustment extends Model
      *
      * @throws InsufficientStockException
      */
-    private static function assertWithinAvailable(int $quantity, int $onHand, int $reserved): void
+    private static function assertWithinAvailable(float $quantity, float $onHand, float $reserved): void
     {
         if ($reserved > 0 && $onHand + $quantity < $reserved) {
             $available = max(0, $onHand - $reserved);
@@ -326,7 +328,7 @@ class StockAdjustment extends Model
      */
     public static function adjustVariant(
         ProductVariant $variant,
-        int $quantity,
+        int|float|string $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -337,6 +339,8 @@ class StockAdjustment extends Model
         bool $syncBins = true,
         ?int $preferWarehouseId = null,
     ): self {
+        $quantity = (float) $quantity;
+
         return DB::transaction(function () use ($variant, $quantity, $type, $reason, $notes, $reference, $allowNegative, $actor, $locationId, $syncBins, $preferWarehouseId) {
             Product::withTrashed()->whereKey($variant->product_id)->lockForUpdate()->firstOrFail();
 
@@ -357,7 +361,7 @@ class StockAdjustment extends Model
             $reservations = app(StockReservationService::class);
 
             if ($quantity < 0 && ! $allowNegative && ! $reservations->isPhysicalCorrection($type)) {
-                self::assertWithinAvailable($quantity, (int) $quantityBefore, $reservations->reservedTotal((int) $locked->product_id, (int) $locked->id));
+                self::assertWithinAvailable($quantity, (float) $quantityBefore, $reservations->reservedTotal((int) $locked->product_id, (int) $locked->id));
             }
 
             $adjustment = self::create([
@@ -394,7 +398,7 @@ class StockAdjustment extends Model
                 $product = Product::withoutGlobalScopes()->find($locked->product_id);
 
                 if ($product !== null) {
-                    $reservations->reportShortfall($product, $locked, null, (int) $quantityAfter);
+                    $reservations->reportShortfall($product, $locked, null, (float) $quantityAfter);
                 }
             }
 

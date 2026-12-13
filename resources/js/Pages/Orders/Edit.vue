@@ -29,6 +29,8 @@ const props = defineProps({
     awaitingRelease: { type: String, default: null },
 });
 
+const allowsFractional = (productId) => !!props.products.find(product => product.id === productId)?.allow_fractional_sales;
+
 // Status only moves forward (the server enforces it): cancelled and delivered
 // are final and a shipped order can only be delivered.
 const reachableStatuses = {
@@ -281,8 +283,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                                 :id="`quantity-${index}`"
                                                 v-model.number="item.quantity"
                                                 type="number"
-                                                min="1"
-                                                step="1"
+                                                :min="allowsFractional(item.product_id) ? 0.01 : 1"
+                                                :step="allowsFractional(item.product_id) ? 0.01 : 1"
                                                 :class="fieldInput"
                                                 required
                                             />

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $shipment_id
  * @property int $order_item_id
- * @property int $quantity
+ * @property float $quantity
  */
 class ShipmentItem extends Model
 {
@@ -27,7 +27,7 @@ class ShipmentItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'integer',
+            'quantity' => \App\Domains\Stock\Casts\Quantity::class,
         ];
     }
 

@@ -51,18 +51,18 @@ trait HasProductVariants
      * when the query selected it (withEffectiveStock()), so lists do not
      * query per row.
      */
-    public function getTotalStockAttribute(): int
+    public function getTotalStockAttribute(): int|float
     {
         if (array_key_exists('effective_stock', $this->attributes) && $this->attributes['effective_stock'] !== null) {
-            return (int) $this->attributes['effective_stock'];
+            return \App\Domains\Stock\Casts\Quantity::normalize($this->attributes['effective_stock']) ?? 0;
         }
 
         if ($this->has_variants && $this->variants()->exists()) {
-            // SUM() is a numeric string on MySQL/PostgreSQL; the return type is int.
+            // Variant products remain whole-unit stock.
             return (int) $this->variants()->where('is_active', true)->sum('stock');
         }
 
-        return (int) $this->stock;
+        return \App\Domains\Stock\Casts\Quantity::normalize($this->stock) ?? 0;
     }
 
     /**

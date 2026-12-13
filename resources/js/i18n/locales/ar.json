@@ -553,7 +553,12 @@
       "variantStockHint": "يتم تتبع المخزون لكل متغير عند تفعيل المتغيرات.",
       "notesPlaceholder": "ملاحظات إضافية حول هذا المنتج...",
       "createProduct": "إنشاء المنتج",
-      "subtitle": "أنشئ منتجاً مع التسعير والمخزون والمتغيرات والصور."
+      "subtitle": "أنشئ منتجاً مع التسعير والمخزون والمتغيرات والصور.",
+      "wholesalePrice": {
+        "label": "سعر الجملة",
+        "placeholder": "اتركه فارغًا إذا لم ينطبق",
+        "hint": "سعر الجملة للوحدة بعملة المنتج. اختر تسعير الجملة عند إنشاء عملية بيع."
+      }
     },
     "edit": {
       "title": "تعديل المنتج",
@@ -677,6 +682,8 @@
       "reorderPointHint": "مستوى المخزون الذي يُطلق إعادة الطلب التلقائية",
       "reorderQuantity": "كمية إعادة الطلب",
       "reorderQuantityHint": "الكمية المطلوب طلبها عندما يصل المخزون إلى نقطة إعادة الطلب",
+      "allowFractionalSales": "السماح ببيع الكميات الجزئية",
+      "allowFractionalSalesHint": "يمكن بيع هذا المنتج بكميات مثل 0.50 أو 1.25 أو 2.75. تظل الكميات الصحيحة هي الإعداد الافتراضي.",
       "allowBackorder": "السماح بالطلب المؤجل",
       "allowBackorderHint": "قبول طلبات هذا المنتج عند نفاد مخزونه، وتنفيذها عند وصول المخزون.",
       "releaseDate": "تاريخ الإصدار",
@@ -778,7 +785,12 @@
       "linkedCustomer": "مرتبط بالعميل المحفوظ {name}",
       "clearCustomer": "استخدام عميل لمرة واحدة",
       "description": "أضف طلب عميل وبنوده.",
-      "addAtLeastOneProduct": "يرجى إضافة منتج واحد على الأقل إلى الطلب."
+      "addAtLeastOneProduct": "يرجى إضافة منتج واحد على الأقل إلى الطلب.",
+      "wholesalePricing": {
+        "title": "تسعير الجملة",
+        "description": "استخدم أسعار الجملة المحفوظة للمنتجات المؤهلة المضافة إلى هذه العملية.",
+        "toggle": "الجملة"
+      }
     },
     "show": {
       "kitContains": "تحتوي على",
@@ -1664,7 +1676,7 @@
       "marketplace": "المتجر"
     },
     "marketplace": {
-      "intro": "الإضافات من متجر Inventoros موقّعة. يتم التحقق من كل تنزيل مقابل مفتاح المتجر قبل تثبيته، حتى عند تعطيل رفع ملفات ZIP.",
+      "intro": "الإضافات من متجر GRAVEL موقّعة. يتم التحقق من كل تنزيل مقابل مفتاح المتجر قبل تثبيته، حتى عند تعطيل رفع ملفات ZIP.",
       "notConfigured": "التثبيت من المتجر معطّل لعدم تهيئة مفتاح توقيع المتجر. عيّن INVENTOROS_MARKETPLACE_PUBLIC_KEY لتفعيله.",
       "unavailable": "تعذر تحميل المتجر.",
       "empty": "لا توجد إضافات متاحة في المتجر بعد.",
@@ -2677,7 +2689,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros مثبت بالفعل.",
+      "alreadyInstalled": "GRAVEL مثبت بالفعل.",
       "connectionSuccessful": "تم الاتصال بقاعدة البيانات بنجاح.",
       "connectionFailed": "فشل الاتصال بقاعدة البيانات. تحقق من المضيف والمنفذ واسم قاعدة البيانات والمستخدم وكلمة المرور.",
       "databaseInstalled": "تم تثبيت قاعدة البيانات.",
@@ -2688,10 +2700,10 @@
       "unlocked": "تم فتح قفل معالج التثبيت."
     },
     "welcome": {
-      "title": "مرحباً بك في Inventoros",
+      "title": "مرحباً بك في GRAVEL",
       "subtitle": "إدارة المخزون للجميع",
       "wizard": "معالج التثبيت",
-      "description": "شكراً لاختيارك Inventoros! سيرشدك معالج التثبيت هذا خلال عملية الإعداد.",
+      "description": "شكراً لاختيارك GRAVEL! سيرشدك معالج التثبيت هذا خلال عملية الإعداد.",
       "includes": "تتضمن عملية التثبيت",
       "step1": "فحص متطلبات النظام",
       "step1Desc": "التحقق من أن خادمك يلبي جميع المتطلبات",
@@ -2700,7 +2712,7 @@
       "step3": "إنشاء حساب المسؤول",
       "step3Desc": "إنشاء مؤسستك وحساب المسؤول",
       "step4": "إكمال الإعداد",
-      "step4Desc": "إنهاء التثبيت والبدء باستخدام Inventoros",
+      "step4Desc": "إنهاء التثبيت والبدء باستخدام GRAVEL",
       "beforeBegin": "قبل البدء",
       "beforeBeginDesc": "تأكد من تثبيت PHP 8.4.1+ و MySQL/PostgreSQL وامتدادات PHP المطلوبة.",
       "startInstallation": "بدء التثبيت",
@@ -2708,7 +2720,7 @@
       "unlockTitle": "فتح قفل معالج التثبيت",
       "unlockDesc": "أدخل رمز الإعداد للمتابعة. يضمن ذلك ألا يُكمل التثبيت إلا من لديه وصول إلى الخادم.",
       "tokenEnv": "إذا ثبّتّ باستخدام سكربت التثبيت أو Docker: إنه INVENTOROS_SETUP_TOKEN في ملف .env.",
-      "tokenFile": "خلاف ذلك (cPanel أو التثبيت اليدوي): يوجد في الملف storage/app/private/setup-token داخل مجلد Inventoros على الخادم.",
+      "tokenFile": "خلاف ذلك (cPanel أو التثبيت اليدوي): يوجد في الملف storage/app/private/setup-token داخل مجلد GRAVEL على الخادم.",
       "tokenLabel": "رمز الإعداد",
       "unlock": "فتح القفل",
       "unlocking": "جارٍ فتح القفل...",
@@ -2721,7 +2733,7 @@
       "title": "متطلبات النظام",
       "subtitle": "فحص تكوين الخادم",
       "allMet": "تم استيفاء جميع المتطلبات!",
-      "allMetDesc": "يلبي خادمك جميع متطلبات تشغيل Inventoros.",
+      "allMetDesc": "يلبي خادمك جميع متطلبات تشغيل GRAVEL.",
       "notMet": "بعض المتطلبات غير مستوفاة",
       "notMetDesc": "يرجى إصلاح المشكلات أدناه قبل المتابعة.",
       "current": "الحالي",
@@ -2747,7 +2759,7 @@
       "testing": "جارٍ اختبار الاتصال...",
       "dbExistsHint": "تأكد من وجود قاعدة البيانات قبل المتابعة. سيقوم المثبت بإنشاء الجداول اللازمة.",
       "resetTitle": "تحتوي قاعدة البيانات هذه على جداول من تثبيت لم يكتمل",
-      "resetWarning": "تؤدي إعادة التعيين إلى حذف كل جدول في قاعدة البيانات هذه، بما في ذلك الجداول التي لا تخص Inventoros، ثم التثبيت من جديد. تابع فقط إذا كانت قاعدة البيانات هذه مخصصة لـ Inventoros وحده.",
+      "resetWarning": "تؤدي إعادة التعيين إلى حذف كل جدول في قاعدة البيانات هذه، بما في ذلك الجداول التي لا تخص GRAVEL، ثم التثبيت من جديد. تابع فقط إذا كانت قاعدة البيانات هذه مخصصة لـ GRAVEL وحده.",
       "resetConfirm": "أدرك أنه سيتم حذف كل جدول في قاعدة البيانات هذه",
       "resetAndInstall": "إعادة تعيين قاعدة البيانات والتثبيت",
       "installDatabase": "تثبيت قاعدة البيانات",
@@ -2767,7 +2779,7 @@
       "passwordHint": "8 أحرف على الأقل",
       "confirmPassword": "تأكيد كلمة المرور",
       "confirmPasswordHint": "أكّد كلمة المرور",
-      "accessNote": "سيكون لحساب المسؤول هذا صلاحية وصول كاملة إلى تثبيت Inventoros الخاص بك.",
+      "accessNote": "سيكون لحساب المسؤول هذا صلاحية وصول كاملة إلى تثبيت GRAVEL الخاص بك.",
       "completeInstallation": "إكمال التثبيت",
       "creatingAccount": "جارٍ إنشاء الحساب...",
       "orgNamePlaceholder": "شركة أكمي",
@@ -2776,7 +2788,7 @@
     },
     "complete": {
       "title": "اكتمل التثبيت!",
-      "description": "تم تثبيت وتكوين Inventoros بنجاح.",
+      "description": "تم تثبيت وتكوين GRAVEL بنجاح.",
       "whatsNext": "ما التالي؟",
       "step1": "سجّل الدخول بحساب المسؤول",
       "step2": "أعدّ فئات المنتجات والمواقع",
@@ -2787,7 +2799,7 @@
       "community": "مناقشات المجتمع",
       "issues": "الإبلاغ عن مشكلات",
       "goToLogin": "الانتقال إلى تسجيل الدخول",
-      "thankYou": "شكراً لاختيارك Inventoros!"
+      "thankYou": "شكراً لاختيارك GRAVEL!"
     }
   },
   "errors": {
@@ -4384,7 +4396,7 @@
       "providerMissing": "المصدر المحدد \"{provider}\" غير متاح، لذا لا تحصل أوامر الشراء على أسعار جديدة. قد تكون إضافته غير مفعّلة. اختر مصدرًا آخر.",
       "fallbackMissing": "المصدر الاحتياطي \"{provider}\" غير متاح. اختر مصدرًا آخر أو لا شيء.",
       "provider": "مصدر الأسعار",
-      "providerHelp": "من أين تأتي الأسعار. لا ينتقل Inventoros أبدًا إلى مصدر آخر من تلقاء نفسه.",
+      "providerHelp": "من أين تأتي الأسعار. لا ينتقل GRAVEL أبدًا إلى مصدر آخر من تلقاء نفسه.",
       "defaultProvider": "المصدر الافتراضي",
       "fromPlugin": "الإضافة: {plugin}",
       "capability": {
@@ -4438,5 +4450,24 @@
       "noManualRates": "لم تُدخل أسعار يدوية.",
       "confirmDeleteRate": "حذف سعر {currency} ليوم {date}؟ تحتفظ أوامر الشراء التي استخدمته بسعرها."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }

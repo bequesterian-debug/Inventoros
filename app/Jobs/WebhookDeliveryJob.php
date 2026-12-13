@@ -230,6 +230,14 @@ final class WebhookDeliveryJob implements ShouldQueue
      */
     public function handle(): void
     {
+        if (config('gravel.offline')) {
+            $this->delivery->update(['status' => 'failed', 'completed_at' => now()]);
+            Log::info('Webhook delivery suppressed by the GRAVEL offline policy', [
+                'delivery_id' => $this->delivery->id,
+            ]);
+            return;
+        }
+
         $webhook = $this->delivery->webhook;
 
         // Check if webhook still exists and is active

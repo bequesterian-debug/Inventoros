@@ -35,8 +35,10 @@ class InvoiceController extends Controller
         $this->authorizeOrder($request, $order);
 
         $pdf = $this->pdfs->orderInvoice($order, showPayments: PaymentVisibility::allows($request->user()));
+        $filename = $this->pdfs->orderInvoiceFilename($order);
+        $this->pdfs->archiveOrderInvoice($order, $pdf);
 
-        return $pdf->download($this->pdfs->orderInvoiceFilename($order));
+        return $pdf->download($filename);
     }
 
     /**
@@ -47,8 +49,10 @@ class InvoiceController extends Controller
         $this->authorizeOrder($request, $order);
 
         $pdf = $this->pdfs->orderInvoice($order, showPayments: PaymentVisibility::allows($request->user()));
+        $filename = $this->pdfs->orderInvoiceFilename($order);
+        $this->pdfs->archiveOrderInvoice($order, $pdf);
 
-        return $pdf->stream($this->pdfs->orderInvoiceFilename($order));
+        return $pdf->stream($filename);
     }
 
     /**

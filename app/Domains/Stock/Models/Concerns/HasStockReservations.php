@@ -61,9 +61,9 @@ trait HasStockReservations
      * On hand less reserved, as plugins choose to show it
      * (`product_available_quantity`). Display only.
      */
-    public function getAvailableStockAttribute(): int
+    public function getAvailableStockAttribute(): float
     {
-        $onHand = $this->isVariantForReservations() ? (int) $this->stock : (int) $this->total_stock;
+        $onHand = $this->isVariantForReservations() ? (float) $this->stock : (float) $this->total_stock;
         $available = $onHand - $this->reserved_stock;
 
         $product = $this->isVariantForReservations() ? $this->product : $this;
@@ -71,18 +71,18 @@ trait HasStockReservations
 
         $filtered = apply_filters('product_available_quantity', $available, $product, $variant);
 
-        return is_numeric($filtered) ? (int) $filtered : $available;
+        return is_numeric($filtered) ? (float) $filtered : $available;
     }
 
     /**
      * The reservation figures a page or payload shows.
      *
-     * @return array{on_hand: int, reserved: int, available: int}
+     * @return array{on_hand: float, reserved: int, available: float}
      */
     public function stockAvailability(): array
     {
         return [
-            'on_hand' => $this->isVariantForReservations() ? (int) $this->stock : (int) $this->total_stock,
+            'on_hand' => $this->isVariantForReservations() ? (float) $this->stock : (float) $this->total_stock,
             'reserved' => $this->reserved_stock,
             'available' => $this->available_stock,
         ];

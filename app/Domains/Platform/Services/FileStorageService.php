@@ -14,12 +14,26 @@ final class FileStorageService
 {
     public function uploadsDisk(string $legacyDisk = 'local'): string
     {
+        if (config('gravel.offline')) {
+            return $legacyDisk;
+        }
+
         return config('filesystems.uploads_disk') ?: $legacyDisk;
     }
 
     /** @return array<string, string> */
     public function purposes(): array
     {
+        if (config('gravel.offline')) {
+            return [
+                'products' => 'public',
+                'logos' => 'local',
+                'labels' => 'local',
+                'imports' => 'local',
+                'exports' => 'local',
+            ];
+        }
+
         return [
             'products' => $this->uploadsDisk('public'),
             'logos' => $this->uploadsDisk(),
@@ -51,6 +65,10 @@ final class FileStorageService
     /** Probe only a random object owned by this request, never existing files. */
     public function check(string $name): array
     {
+        if (config('gravel.offline')) {
+            throw new RuntimeException('Remote storage checks are disabled in the GRAVEL offline edition.');
+        }
+
         $path = '.inventoros/connection-checks/'.Str::uuid().'.txt';
         $payload = Str::random(64);
         $step = 'connect';

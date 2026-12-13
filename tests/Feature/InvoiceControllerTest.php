@@ -15,6 +15,7 @@ use App\Models\Role;
 use App\Models\System\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class InvoiceControllerTest extends TestCase
@@ -33,6 +34,8 @@ class InvoiceControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Storage::fake('local');
 
         SystemSetting::set('installed', true, 'boolean');
 
@@ -242,6 +245,7 @@ class InvoiceControllerTest extends TestCase
 
     public function test_admin_can_download_order_invoice(): void
     {
+        Storage::fake('local');
         $order = $this->createOrder();
 
         $response = $this->actingAs($this->admin)
@@ -253,6 +257,9 @@ class InvoiceControllerTest extends TestCase
         // The first generation assigns the order its invoice number.
         $this->assertStringContainsString($order->fresh()->invoice_number, $response->headers->get('content-disposition'));
         $this->assertStringStartsWith('INV-', $order->fresh()->invoice_number);
+        $invoiceFiles = Storage::disk('local')->allFiles('invoices/'.$this->organization->id.'/'.$order->fresh()->invoice_number);
+        $this->assertCount(1, $invoiceFiles);
+        $this->assertStringEndsWith('.pdf', $invoiceFiles[0]);
     }
 
     public function test_viewer_can_download_order_invoice(): void

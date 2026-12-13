@@ -266,12 +266,14 @@ class OrderController extends Controller
             'canPrintPickList' => app(FulfillmentDocumentService::class)->canPrintPickList($order)
                 && app(WarehouseAccessService::class)->canAccessWarehouse(auth()->user(), $order->warehouse_id),
             'canRecordPayments' => $canViewPayments && auth()->user()->hasPermission(Permission::RECORD_PAYMENTS),
+            'canRefund' => ! config('gravel.offline') && $canViewPayments && auth()->user()->hasPermission(Permission::RECORD_PAYMENTS),
+            'defaultPaymentMethod' => config('gravel.offline') ? PaymentMethod::CASH->value : PaymentMethod::CARD->value,
             'paymentMethods' => $canViewPayments
                 ? array_map(fn (PaymentMethod $method) => ['value' => $method->value, 'label' => $method->label()], PaymentMethod::cases())
                 : [],
             // Shipments and the "Ship" modal data (null without view_shipments).
             ...app(OrderShippingPanel::class)->forOrder($order, auth()->user()),
-            'pluginComponents' => [
+            'pluginComponents' => config('gravel.offline') ? [] : [
                 'header' => get_page_components('orders.show', 'header'),
                 'actions' => get_page_components('orders.show', 'actions'),
                 'sidebar' => get_page_components('orders.show', 'sidebar'),
@@ -573,14 +575,14 @@ class OrderController extends Controller
     {
         $products = Product::forOrganization($organizationId)
             ->active()
-            ->with(['variants' => fn ($query) => $query->where(function ($q) use ($keepVariantIds) {
+            ->with(['units', 'variants' => fn ($query) => $query->where(function ($q) use ($keepVariantIds) {
                 $q->where('is_active', true);
                 if ($keepVariantIds !== []) {
                     $q->orWhereIn('id', $keepVariantIds);
                 }
             })])
             ->orderBy('name')
-            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'category_id', 'location_id']);
+            ->get(['id', 'organization_id', 'name', 'sku', 'barcode', 'type', 'price', 'wholesale_price', 'currency', 'price_in_currencies', 'tax_rate', 'stock', 'has_variants', 'allow_fractional_sales', 'category_id', 'location_id']);
 
         // A kit's own stock is never sold: it offers how many can be made from
         // its components (0 when it cannot be sold), worked out once for all kits.
@@ -594,26 +596,40 @@ class OrderController extends Controller
                 'sku' => $product->sku,
                 'barcode' => $product->barcode,
                 'price' => $product->price,
+                'wholesale_price' => $product->wholesale_price,
                 // A line in another currency is prefilled from these, as
                 // OrderService prices a line sent without a unit price.
                 'currency' => filled($product->currency) ? strtoupper(trim((string) $product->currency)) : Organization::currencyFor($organizationId),
                 'prices' => (object) array_change_key_case(array_filter((array) ($product->price_in_currencies ?? []), 'is_numeric'), CASE_UPPER),
                 // Pre-fills a new line's tax rate (variants share it).
                 'tax_rate' => $product->tax_rate,
-                'stock' => $product->type === 'kit' ? (int) ($makeable[$product->id]['available'] ?? 0) : (int) $product->stock,
+                'stock' => $product->type === 'kit' ? (float) ($makeable[$product->id]['available'] ?? 0) : (float) $product->stock,
                 'is_kit' => $product->type === 'kit',
                 // The component that runs out first, so a short kit says why.
                 'limited_by' => $product->type === 'kit'
                     ? collect($makeable[$product->id]['components'] ?? [])->firstWhere('limiting', true)['name'] ?? null
                     : null,
                 'has_variants' => (bool) $product->has_variants,
+                'allow_fractional_sales' => (bool) $product->allow_fractional_sales,
+                // Selling units are snapshots of the product's configured
+                // base-unit conversions; the order service validates them
+                // again against the locked product before stock is moved.
+                'units' => $product->units->where('is_active', true)->map(fn ($unit) => [
+                    'id' => $unit->id,
+                    'name' => $unit->name,
+                    'abbreviation' => $unit->abbreviation,
+                    'conversion_factor' => $unit->conversion_factor,
+                    'price' => $unit->price,
+                    'wholesale_price' => $unit->wholesale_price,
+                    'is_base' => (bool) $unit->is_base,
+                ])->values()->all(),
                 'variants' => $product->has_variants
                     ? $product->variants->map(fn (ProductVariant $variant) => [
                         'id' => $variant->id,
                         'title' => $variant->title,
                         'sku' => $variant->sku,
                         'barcode' => $variant->barcode,
-                        'stock' => (int) $variant->stock,
+                        'stock' => (float) $variant->stock,
                         'price' => $variant->price ?? $product->price,
                         // Whether the variant has a price of its own (only
                         // valid in the product's currency).

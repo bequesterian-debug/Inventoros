@@ -553,7 +553,12 @@
       "variantStockHint": "Wanneer varianten zijn ingeschakeld, wordt de voorraad per variant bijgehouden.",
       "notesPlaceholder": "Aanvullende opmerkingen over dit product...",
       "createProduct": "Product aanmaken",
-      "subtitle": "Maak een product aan met prijzen, voorraad, varianten en afbeeldingen."
+      "subtitle": "Maak een product aan met prijzen, voorraad, varianten en afbeeldingen.",
+      "wholesalePrice": {
+        "label": "Groothandelsprijs",
+        "placeholder": "Leeg laten indien niet van toepassing",
+        "hint": "Groothandelsprijs per eenheid in de valuta van het product. Selecteer groothandelsprijzen bij het aanmaken van een verkoop."
+      }
     },
     "edit": {
       "title": "Product bewerken",
@@ -677,6 +682,8 @@
       "reorderPointHint": "Voorraadniveau dat automatisch nabestellen activeert",
       "reorderQuantity": "Bestelaantal",
       "reorderQuantityHint": "Te bestellen aantal wanneer de voorraad het bestelpunt bereikt",
+      "allowFractionalSales": "Verkoop in fracties toestaan",
+      "allowFractionalSalesHint": "Dit product kan worden verkocht in aantallen zoals 0,50, 1,25 of 2,75. Hele aantallen blijven de standaard.",
       "allowBackorder": "Nabestelling toestaan",
       "allowBackorderHint": "Bestellingen voor dit product aannemen als het niet op voorraad is, en ze uitvoeren zodra er voorraad binnenkomt.",
       "releaseDate": "Releasedatum",
@@ -778,7 +785,12 @@
       "linkedCustomer": "Gekoppeld aan opgeslagen klant {name}",
       "clearCustomer": "Eenmalige klant gebruiken",
       "description": "Voeg een klantbestelling en de bijbehorende artikelen toe.",
-      "addAtLeastOneProduct": "Voeg ten minste één product toe aan de bestelling."
+      "addAtLeastOneProduct": "Voeg ten minste één product toe aan de bestelling.",
+      "wholesalePricing": {
+        "title": "Groothandelsprijzen",
+        "description": "Gebruik opgeslagen groothandelsprijzen voor geschikte producten in deze verkoop.",
+        "toggle": "Groothandel"
+      }
     },
     "show": {
       "kitContains": "Bevat",
@@ -1664,7 +1676,7 @@
       "marketplace": "Marktplaats"
     },
     "marketplace": {
-      "intro": "Plugins uit de Inventoros-marktplaats zijn ondertekend. Elke download wordt vóór installatie gecontroleerd met de marktplaatssleutel, ook wanneer ZIP-uploads zijn uitgeschakeld.",
+      "intro": "Plugins uit de GRAVEL-marktplaats zijn ondertekend. Elke download wordt vóór installatie gecontroleerd met de marktplaatssleutel, ook wanneer ZIP-uploads zijn uitgeschakeld.",
       "notConfigured": "Installaties vanuit de marktplaats zijn uitgeschakeld omdat er geen ondertekeningssleutel voor de marktplaats is geconfigureerd. Stel INVENTOROS_MARKETPLACE_PUBLIC_KEY in om ze in te schakelen.",
       "unavailable": "De marktplaats kon niet worden geladen.",
       "empty": "Er zijn nog geen plugins beschikbaar in de marktplaats.",
@@ -2677,7 +2689,7 @@
   },
   "install": {
     "server": {
-      "alreadyInstalled": "Inventoros is al geïnstalleerd.",
+      "alreadyInstalled": "GRAVEL is al geïnstalleerd.",
       "connectionSuccessful": "Verbinding met de database geslaagd.",
       "connectionFailed": "Verbinding met de database mislukt. Controleer host, poort, databasenaam, gebruiker en wachtwoord.",
       "databaseInstalled": "Database geïnstalleerd.",
@@ -2688,10 +2700,10 @@
       "unlocked": "Installatieprogramma ontgrendeld."
     },
     "welcome": {
-      "title": "Welkom bij Inventoros",
+      "title": "Welkom bij GRAVEL",
       "subtitle": "Voorraadbeheer voor iedereen",
       "wizard": "Installatiewizard",
-      "description": "Bedankt voor het kiezen van Inventoros! Deze installatiewizard begeleidt u door het installatieproces.",
+      "description": "Bedankt voor het kiezen van GRAVEL! Deze installatiewizard begeleidt u door het installatieproces.",
       "includes": "Het installatieproces omvat",
       "step1": "Systeemvereisten controleren",
       "step1Desc": "Controleren of uw server aan alle vereisten voldoet",
@@ -2700,7 +2712,7 @@
       "step3": "Beheerdersaccount aanmaken",
       "step3Desc": "Uw organisatie en beheerdersgebruiker aanmaken",
       "step4": "Installatie voltooien",
-      "step4Desc": "Installatie afronden en beginnen met Inventoros",
+      "step4Desc": "Installatie afronden en beginnen met GRAVEL",
       "beforeBegin": "Voordat u begint",
       "beforeBeginDesc": "Zorg ervoor dat PHP 8.4.1+, MySQL/PostgreSQL en de vereiste PHP-extensies zijn geïnstalleerd.",
       "startInstallation": "Installatie starten",
@@ -2708,7 +2720,7 @@
       "unlockTitle": "Installatieprogramma ontgrendelen",
       "unlockDesc": "Voer het installatietoken in om verder te gaan. Zo kan alleen iemand met toegang tot de server de installatie voltooien.",
       "tokenEnv": "Geïnstalleerd met het installatiescript of Docker: het is INVENTOROS_SETUP_TOKEN in het bestand .env.",
-      "tokenFile": "Anders (cPanel of handmatige installatie): het staat in het bestand storage/app/private/setup-token in de Inventoros-map op de server.",
+      "tokenFile": "Anders (cPanel of handmatige installatie): het staat in het bestand storage/app/private/setup-token in de GRAVEL-map op de server.",
       "tokenLabel": "Installatietoken",
       "unlock": "Ontgrendelen",
       "unlocking": "Ontgrendelen...",
@@ -2721,7 +2733,7 @@
       "title": "Systeemvereisten",
       "subtitle": "Uw serverconfiguratie controleren",
       "allMet": "Aan alle vereisten voldaan!",
-      "allMetDesc": "Uw server voldoet aan alle vereisten om Inventoros uit te voeren.",
+      "allMetDesc": "Uw server voldoet aan alle vereisten om GRAVEL uit te voeren.",
       "notMet": "Niet aan alle vereisten voldaan",
       "notMetDesc": "Los onderstaande problemen op voordat u verdergaat.",
       "current": "Huidig",
@@ -2747,7 +2759,7 @@
       "testing": "Verbinding testen...",
       "dbExistsHint": "Zorg ervoor dat uw database bestaat voordat u verdergaat. Het installatieprogramma maakt de benodigde tabellen aan.",
       "resetTitle": "Deze database bevat tabellen van een onvoltooide installatie",
-      "resetWarning": "Resetten verwijdert alle tabellen in deze database, ook tabellen die niet bij Inventoros horen, en installeert daarna opnieuw. Ga alleen verder als deze database uitsluitend voor Inventoros wordt gebruikt.",
+      "resetWarning": "Resetten verwijdert alle tabellen in deze database, ook tabellen die niet bij GRAVEL horen, en installeert daarna opnieuw. Ga alleen verder als deze database uitsluitend voor GRAVEL wordt gebruikt.",
       "resetConfirm": "Ik begrijp dat alle tabellen in deze database worden verwijderd",
       "resetAndInstall": "Database resetten en installeren",
       "installDatabase": "Database installeren",
@@ -2767,7 +2779,7 @@
       "passwordHint": "Minimaal 8 tekens",
       "confirmPassword": "Wachtwoord bevestigen",
       "confirmPasswordHint": "Bevestig uw wachtwoord",
-      "accessNote": "Dit beheerdersaccount heeft volledige toegang tot uw Inventoros-installatie.",
+      "accessNote": "Dit beheerdersaccount heeft volledige toegang tot uw GRAVEL-installatie.",
       "completeInstallation": "Installatie voltooien",
       "creatingAccount": "Account aanmaken...",
       "orgNamePlaceholder": "Acme B.V.",
@@ -2776,7 +2788,7 @@
     },
     "complete": {
       "title": "Installatie voltooid!",
-      "description": "Inventoros is succesvol geïnstalleerd en geconfigureerd.",
+      "description": "GRAVEL is succesvol geïnstalleerd en geconfigureerd.",
       "whatsNext": "Wat nu?",
       "step1": "Log in met uw beheerdersaccount",
       "step2": "Stel uw productcategorieën en locaties in",
@@ -2787,7 +2799,7 @@
       "community": "Communitydiscussies",
       "issues": "Problemen melden",
       "goToLogin": "Naar inloggen",
-      "thankYou": "Bedankt voor het kiezen van Inventoros!"
+      "thankYou": "Bedankt voor het kiezen van GRAVEL!"
     }
   },
   "errors": {
@@ -4384,7 +4396,7 @@
       "providerMissing": "De gekozen bron \"{provider}\" is niet beschikbaar, dus inkooporders krijgen geen nieuwe koersen. De plugin is mogelijk inactief. Kies een andere bron.",
       "fallbackMissing": "De reservebron \"{provider}\" is niet beschikbaar. Kies een andere of geen.",
       "provider": "Koersbron",
-      "providerHelp": "Waar de koersen vandaan komen. Inventoros schakelt nooit uit zichzelf over op een andere bron.",
+      "providerHelp": "Waar de koersen vandaan komen. GRAVEL schakelt nooit uit zichzelf over op een andere bron.",
       "defaultProvider": "Standaardbron",
       "fromPlugin": "Plugin: {plugin}",
       "capability": {
@@ -4438,5 +4450,24 @@
       "noManualRates": "Geen handmatige koersen ingevoerd.",
       "confirmDeleteRate": "De koers voor {currency} van {date} verwijderen? Inkooporders die hem gebruikten behouden hun koers."
     }
+  }
+,
+  "productUnits": {
+      "title": "Stock and selling units",
+      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+      "base": "Base stock unit",
+      "alternate": "Alternative selling unit",
+      "storedIn": "Stock is stored in this unit",
+      "remove": "Remove",
+      "name": "Unit name",
+      "namePlaceholder": "Metre / Roll",
+      "abbreviation": "Short label",
+      "abbreviationPlaceholder": "m / roll",
+      "factor": "Base units per unit",
+      "price": "Selling price",
+      "pricePlaceholder": "Use product price",
+      "wholesalePrice": "Wholesale price",
+      "wholesalePlaceholder": "Optional",
+      "add": "+ Add selling unit"
   }
 }
