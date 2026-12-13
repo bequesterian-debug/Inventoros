@@ -749,7 +749,7 @@ final class StockReservationService
 
             $this->markReleased($rows, $reason);
 
-            return (float) $rows->sum('quantity');
+            return (int) $rows->sum('quantity');
         });
     }
 
