@@ -2203,7 +2203,7 @@ final class OrderService
      *
      * @throws InvalidOrderItemException
      */
-    private function soldKitDraws(Product $kit, ?ProductVariant $variant, array $sold, int $requested, Collection $products): array
+    private function soldKitDraws(Product $kit, ?ProductVariant $variant, array $sold, float $requested, Collection $products): array
     {
         $this->refuseKitVariant($kit, $variant);
 
