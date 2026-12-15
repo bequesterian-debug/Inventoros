@@ -197,7 +197,7 @@ class StockAdjustment extends Model
      */
     public static function adjust(
         Product $product,
-        int|float|string $quantity,
+        int $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
@@ -328,7 +328,7 @@ class StockAdjustment extends Model
      */
     public static function adjustVariant(
         ProductVariant $variant,
-        int|float|string $quantity,
+        int $quantity,
         string $type,
         ?string $reason = null,
         ?string $notes = null,
