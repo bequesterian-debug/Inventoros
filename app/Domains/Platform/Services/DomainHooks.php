@@ -6,7 +6,6 @@ namespace App\Domains\Platform\Services;
 
 use App\Domains\Catalog\Models\Product;
 use App\Domains\Catalog\Models\ProductVariant;
-use App\Domains\Stock\Casts\Quantity;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
@@ -137,13 +136,20 @@ final class DomainHooks
 
         $this->stock[$key] ??= $this->emptyStockEntry($productId, $variantId);
         $this->stock[$key]['reserved'] = [
-            'before' => Quantity::normalize($this->stock[$key]['reserved']['before'] ?? $before) ?? 0,
-            'after' => Quantity::normalize($after) ?? 0,
+            'before' => $this->normalizeQuantity($this->stock[$key]['reserved']['before'] ?? $before),
+            'after' => $this->normalizeQuantity($after),
         ];
 
         if ($new) {
             $this->register($key, $subject->getConnection(), fn () => $this->fireStockChanged($key));
         }
+    }
+
+    private function normalizeQuantity(int|float $quantity): int|float
+    {
+        return abs($quantity - round($quantity)) < 0.0000001
+            ? (int) round($quantity)
+            : $quantity;
     }
 
     private function stockKey(int $productId, ?int $variantId): string
