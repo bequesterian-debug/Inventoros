@@ -437,6 +437,50 @@ class ProductControllerTest extends TestCase
         $response->assertSessionHasErrors(['category_id']);
     }
 
+    public function test_product_creation_rejects_fractional_stock_quantities(): void
+    {
+        $response = $this->actingAs($this->admin)
+            ->post(route('products.store'), [
+                'sku' => 'FRACTIONAL-STOCK',
+                'name' => 'Fractional Stock Product',
+                'price' => 10.00,
+                'currency' => 'USD',
+                'stock' => '1.5',
+                'min_stock' => 0,
+            ]);
+
+        $response->assertSessionHasErrors(['stock']);
+        $this->assertDatabaseMissing('products', ['sku' => 'FRACTIONAL-STOCK']);
+    }
+
+    public function test_product_creation_rejects_fractional_selling_unit_conversion(): void
+    {
+        $response = $this->actingAs($this->admin)
+            ->post(route('products.store'), [
+                'sku' => 'FRACTIONAL-UNIT',
+                'name' => 'Fractional Unit Product',
+                'price' => 10.00,
+                'currency' => 'USD',
+                'stock' => 10,
+                'min_stock' => 0,
+                'units' => [
+                    [
+                        'name' => 'Piece',
+                        'conversion_factor' => '1',
+                        'is_base' => true,
+                    ],
+                    [
+                        'name' => 'Half piece',
+                        'conversion_factor' => '0.5',
+                        'is_base' => false,
+                    ],
+                ],
+            ]);
+
+        $response->assertSessionHasErrors(['units.1.conversion_factor']);
+        $this->assertDatabaseMissing('products', ['sku' => 'FRACTIONAL-UNIT']);
+    }
+
     // ==================== SHOW TESTS ====================
 
     public function test_admin_can_view_product(): void
