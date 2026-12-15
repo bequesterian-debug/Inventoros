@@ -258,11 +258,18 @@ final class ProductService
         $retained = [];
 
         foreach ($rows as $index => $row) {
+            $factor = filter_var($row['conversion_factor'] ?? null, FILTER_VALIDATE_INT);
+            if ($factor === false || $factor < 1) {
+                throw ValidationException::withMessages([
+                    "units.{$index}.conversion_factor" => 'A selling unit must convert to a positive whole number of base stock units.',
+                ]);
+            }
+
             $payload = [
                 'organization_id' => $product->organization_id,
                 'name' => trim((string) $row['name']),
                 'abbreviation' => filled($row['abbreviation'] ?? null) ? trim((string) $row['abbreviation']) : null,
-                'conversion_factor' => number_format((float) $row['conversion_factor'], 3, '.', ''),
+                'conversion_factor' => (string) $factor,
                 'price' => ($row['price'] ?? '') === '' ? null : $row['price'],
                 'wholesale_price' => ($row['wholesale_price'] ?? '') === '' ? null : $row['wholesale_price'],
                 'is_base' => filter_var($row['is_base'] ?? false, FILTER_VALIDATE_BOOLEAN),
