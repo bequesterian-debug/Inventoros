@@ -46,7 +46,7 @@ final class UpdateProductRequest extends FormRequest
             'units.*.id' => 'nullable|integer',
             'units.*.name' => 'required_with:units|string|max:80',
             'units.*.abbreviation' => 'nullable|string|max:24',
-            'units.*.conversion_factor' => 'required_with:units|numeric|decimal:0,3|gt:0|max:999999999.999',
+            'units.*.conversion_factor' => 'required_with:units|integer|min:1|max:999999999',
             'units.*.price' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999.99',
             'units.*.wholesale_price' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999.99',
             'units.*.is_base' => 'required_with:units|boolean',
@@ -57,12 +57,11 @@ final class UpdateProductRequest extends FormRequest
             // No `stock`: on-hand only moves through stock adjustments, so a
             // stale edit form cannot put sold units back. A submitted value is
             // dropped (ProductService::update ignores it too).
-            'min_stock' => 'required|numeric|decimal:0,3|min:0',
-            'max_stock' => 'nullable|numeric|decimal:0,3|min:0',
+            'min_stock' => 'required|integer|min:0|max:2147483647',
+            'max_stock' => 'nullable|integer|min:0|max:2147483647',
             'reorder_point' => 'nullable|integer|min:0',
             'reorder_quantity' => 'nullable|integer|min:0',
             'allow_backorder' => 'boolean',
-            'allow_fractional_sales' => 'sometimes|boolean',
             'release_date' => 'nullable|date',
             'barcode' => ['nullable', 'string', 'max:255', new BarcodeMatchesType($this->exists('barcode_type') ? $this->input('barcode_type') : $product->barcode_type)],
             'barcode_type' => ['nullable', Rule::enum(BarcodeType::class)],
