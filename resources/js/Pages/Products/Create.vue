@@ -44,7 +44,7 @@ const form = useForm({
     sku: '',
     price: '',
     wholesale_price: '',
-    units: [{ name: 'Piece', abbreviation: 'pc', conversion_factor: '1.000', price: '', wholesale_price: '', is_base: true, is_active: true }],
+    units: [{ name: 'Piece', abbreviation: 'pc', conversion_factor: '1', price: '', wholesale_price: '', is_base: true, is_active: true }],
     purchase_price: '',
     tax_rate: '',
     currency: props.defaultCurrency || 'USD',
@@ -54,7 +54,6 @@ const form = useForm({
     reorder_point: '',
     reorder_quantity: '',
     allow_backorder: props.backorderDefaultAllow,
-    allow_fractional_sales: false,
     release_date: '',
     category_id: '',
     location_id: '',
@@ -495,14 +494,6 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <span>
                                 <span class="block text-sm font-medium text-text-primary">{{ t('products.form.allowBackorder') }}</span>
                                 <span class="block text-xs text-text-tertiary">{{ t('products.form.allowBackorderHint') }}</span>
-                            </span>
-                        </label>
-
-                        <label v-if="form.type === 'standard' && !form.has_variants && form.tracking_type === 'none'" class="flex items-start gap-3">
-                            <input id="allow_fractional_sales" v-model="form.allow_fractional_sales" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border-subtle text-brand focus:ring-ds-focus-ring" />
-                            <span>
-                                <span class="block text-sm font-medium text-text-primary">{{ t('products.form.allowFractionalSales') }}</span>
-                                <span class="block text-xs text-text-tertiary">{{ t('products.form.allowFractionalSalesHint') }}</span>
                             </span>
                         </label>
 
