@@ -593,6 +593,25 @@ class OrderControllerTest extends TestCase
         $response->assertSessionHasErrors(['items.0.product_id']);
     }
 
+    public function test_order_creation_rejects_fractional_physical_quantities(): void
+    {
+        $response = $this->actingAs($this->admin)
+            ->post(route('orders.store'), [
+                'customer_name' => '',
+                'status' => 'pending',
+                'order_date' => now()->format('Y-m-d'),
+                'items' => [[
+                    'product_id' => $this->product->id,
+                    'quantity' => 1.5,
+                    'unit_price' => 99.99,
+                ]],
+            ]);
+
+        $response->assertSessionHasErrors(['items.0.quantity']);
+        $this->assertDatabaseMissing('orders', ['customer_name' => '']);
+        $this->assertEquals(100, (int) $this->product->fresh()->stock);
+    }
+
     public function test_order_creation_validates_quantity(): void
     {
         $response = $this->actingAs($this->admin)
