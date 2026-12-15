@@ -1190,20 +1190,9 @@ final class OrderService
             }
 
             $requestedQuantity = (float) $item['quantity'];
-            $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001;
-            if ($hasFraction && (
-                ! $product->allow_fractional_sales
-                || $product->has_variants
-                || $product->isKit()
-                || $product->tracking_type !== TrackingType::NONE
-            )) {
+            if (! is_finite($requestedQuantity) || $requestedQuantity <= 0 || floor($requestedQuantity) !== $requestedQuantity) {
                 throw ValidationException::withMessages([
-                    "items.{$index}.quantity" => "Fractional quantities are not enabled for {$product->name}. Enable fractional sales only for standard, untracked products.",
-                ]);
-            }
-            if ($hasFraction && abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
-                throw ValidationException::withMessages([
-                    "items.{$index}.quantity" => "Fractional quantities can have no more than two decimal places.",
+                    "items.{$index}.quantity" => "Quantity must be a positive whole number. Use a whole number of the selected selling unit.",
                 ]);
             }
 
