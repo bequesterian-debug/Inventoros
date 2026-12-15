@@ -803,7 +803,7 @@ final class OrderService
         if ($item->product_variant_id !== null && $item->variant !== null) {
             StockAdjustment::adjustVariant(
                 $item->variant,
-                $quantity,
+                (int) $quantity,
                 'order_cancellation',
                 $reason,
                 null,
@@ -817,7 +817,7 @@ final class OrderService
         if ($item->product !== null) {
             StockAdjustment::adjust(
                 $item->product,
-                $quantity,
+                (int) $quantity,
                 'order_cancellation',
                 $reason,
                 null,
