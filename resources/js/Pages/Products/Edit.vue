@@ -71,14 +71,14 @@ const prepareExistingUnits = () => {
         id: unit.id,
         name: unit.name,
         abbreviation: unit.abbreviation || '',
-        conversion_factor: unit.conversion_factor,
+        conversion_factor: Number.isInteger(Number(unit.conversion_factor)) ? String(Number(unit.conversion_factor)) : unit.conversion_factor,
         price: unit.price ?? '',
         wholesale_price: unit.wholesale_price ?? '',
         is_base: !!unit.is_base,
         is_active: unit.is_active ?? true,
     }));
     return units.length ? units : [{
-        name: 'Unit', abbreviation: '', conversion_factor: '1.000',
+        name: 'Unit', abbreviation: '', conversion_factor: '1',
         price: '', wholesale_price: '', is_base: true, is_active: true,
     }];
 };
@@ -111,7 +111,6 @@ const form = useForm({
     reorder_point: props.product.reorder_point || '',
     reorder_quantity: props.product.reorder_quantity || '',
     allow_backorder: !!props.product.allow_backorder,
-    allow_fractional_sales: !!props.product.allow_fractional_sales,
     release_date: props.product.release_date ?? '',
     category_id: props.product.category_id,
     location_id: props.product.location_id,
@@ -508,14 +507,6 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <span>
                                 <span class="block text-sm font-medium text-text-primary">{{ t('products.form.allowBackorder') }}</span>
                                 <span class="block text-xs text-text-tertiary">{{ t('products.form.allowBackorderHint') }}</span>
-                            </span>
-                        </label>
-
-                        <label v-if="form.type === 'standard' && !form.has_variants && form.tracking_type === 'none'" class="flex items-start gap-3">
-                            <input id="allow_fractional_sales" v-model="form.allow_fractional_sales" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border-subtle text-brand focus:ring-ds-focus-ring" />
-                            <span>
-                                <span class="block text-sm font-medium text-text-primary">{{ t('products.form.allowFractionalSales') }}</span>
-                                <span class="block text-xs text-text-tertiary">{{ t('products.form.allowFractionalSalesHint') }}</span>
                             </span>
                         </label>
 
