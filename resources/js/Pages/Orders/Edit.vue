@@ -29,7 +29,7 @@ const props = defineProps({
     awaitingRelease: { type: String, default: null },
 });
 
-const allowsFractional = (productId) => !!props.products.find(product => product.id === productId)?.allow_fractional_sales;
+// GRAVEL physical stock quantities are whole units only.
 
 // Status only moves forward (the server enforces it): cancelled and delivered
 // are final and a shipped order can only be delivered.
@@ -194,8 +194,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <CustomerPicker :selected="selectedCustomer" @select="selectCustomer" @clear="clearCustomer" />
                             <p v-if="form.errors.customer_id" :class="fieldError">{{ form.errors.customer_id }}</p>
                             <div>
-                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }}</label>
-                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" required />
+                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">({{ t('common.optional') }})</span></label>
+                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" />
                                 <p v-if="form.errors.customer_name" :class="fieldError">{{ form.errors.customer_name }}</p>
                             </div>
                             <div>
@@ -283,8 +283,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                                 :id="`quantity-${index}`"
                                                 v-model.number="item.quantity"
                                                 type="number"
-                                                :min="allowsFractional(item.product_id) ? 0.01 : 1"
-                                                :step="allowsFractional(item.product_id) ? 0.01 : 1"
+                                                :min="1"
+                                                step="1"
                                                 :class="fieldInput"
                                                 required
                                             />
