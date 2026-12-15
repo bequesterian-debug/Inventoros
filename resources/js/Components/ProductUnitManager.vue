@@ -13,7 +13,7 @@ const update = (index, key, value) => {
 };
 const addUnit = () => {
     emit('update:modelValue', [...props.modelValue, {
-        name: '', abbreviation: '', conversion_factor: '1.000',
+        name: '', abbreviation: '', conversion_factor: '1',
         price: '', wholesale_price: '', is_base: false, is_active: true,
     }]);
 };
@@ -47,7 +47,7 @@ const removeUnit = (index) => {
                 </label>
                 <label class="text-xs text-text-secondary">
                     {{ t('productUnits.factor') }}
-                    <input :value="unit.conversion_factor" :disabled="unit.is_base" type="number" min="0.001" step="0.001" required class="mt-1 h-9 w-full rounded-md border border-border-subtle bg-surface-canvas px-3 text-sm text-text-primary disabled:opacity-60" @input="update(index, 'conversion_factor', $event.target.value)" />
+                    <input :value="unit.conversion_factor" :disabled="unit.is_base" type="number" min="1" step="1" required class="mt-1 h-9 w-full rounded-md border border-border-subtle bg-surface-canvas px-3 text-sm text-text-primary disabled:opacity-60" @input="update(index, 'conversion_factor', $event.target.value)" />
                 </label>
                 <label class="text-xs text-text-secondary">
                     {{ t('productUnits.price') }} ({{ currencySymbol }})
