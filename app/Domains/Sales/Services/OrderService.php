@@ -917,7 +917,7 @@ final class OrderService
         // backordered units were never decremented. Subtract both the still
         // outstanding backorder and what returns already brought back.
         return $order->items->mapWithKeys(fn (OrderItem $item) => [
-            $item->id => max(0, (float) $item->quantity - (float) $item->quantity_backordered - (int) ($returned[$item->id] ?? 0)),
+            $item->id => \\App\\Domains\\Stock\\Casts\\Quantity::normalize(max(0, (float) $item->quantity - (float) $item->quantity_backordered - (int) ($returned[$item->id] ?? 0))) ?? 0,
         ])->all();
     }
 
