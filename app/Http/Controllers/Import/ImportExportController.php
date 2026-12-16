@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Import;
 
 use App\Domains\Catalog\Imports\ProductsImport;
+use App\Domains\Catalog\Imports\ElectroManagerWorkbook;
+use App\Domains\Catalog\Exports\ElectroManagerProductsExport;
 use App\Domains\Catalog\Models\ProductCategory;
 use App\Domains\Catalog\Support\ProductCurrencyColumns;
 use App\Domains\Organizations\Imports\UsersImport;
@@ -24,6 +26,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -98,6 +101,58 @@ class ImportExportController extends Controller
         $filters = $request->only(['category_id', 'location_id', 'status', 'low_stock']);
 
         return $this->streamOrQueueExport($request, 'products', $filters);
+    }
+
+    /** Download the four-column ElectroManager workbook. */
+    public function exportElectroManagerProducts(Request $request): BinaryFileResponse
+    {
+        return Excel::download(
+            new ElectroManagerProductsExport((int) $request->user()->organization_id),
+            'GRAVEL-ElectroManager-Inventory.xlsx',
+        );
+    }
+
+    /** Parse and validate an ElectroManager workbook without writing products. */
+    public function previewElectroManagerImport(Request $request, ElectroManagerWorkbook $workbook): JsonResponse
+    {
+        $request->validate(['file' => self::IMPORT_FILE_RULE]);
+
+        $preview = $workbook->preview((string) $request->file('file')->getRealPath());
+        $token = Str::random(64);
+        Cache::put('electromanager.preview.'.hash('sha256', $token), [
+            'user_id' => (int) $request->user()->id,
+            'organization_id' => (int) $request->user()->organization_id,
+            'preview' => $preview,
+        ], now()->addMinutes(30));
+
+        return response()->json(['token' => $token, ...$preview]);
+    }
+
+    /** Commit a valid preview in one database transaction. */
+    public function commitElectroManagerImport(Request $request, ElectroManagerWorkbook $workbook): JsonResponse
+    {
+        $validated = $request->validate(['token' => ['required', 'string', 'size:64']]);
+        $cacheKey = 'electromanager.preview.'.hash('sha256', $validated['token']);
+        $entry = Cache::get($cacheKey);
+
+        abort_unless(
+            is_array($entry)
+                && $entry['user_id'] === (int) $request->user()->id
+                && $entry['organization_id'] === (int) $request->user()->organization_id,
+            404,
+        );
+
+        if (! ($entry['preview']['valid'] ?? false)) {
+            return response()->json([
+                'message' => 'Resolve the workbook validation errors before importing.',
+                'errors' => $entry['preview']['errors'] ?? [],
+            ], 422);
+        }
+
+        $result = $workbook->import($entry['preview'], $request->user());
+        Cache::forget($cacheKey);
+
+        return response()->json(['result' => $result]);
     }
 
     /**

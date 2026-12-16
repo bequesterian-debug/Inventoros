@@ -11,6 +11,7 @@ import FileDrop from '@/Components/ImportExport/FileDrop.vue';
 import ImportResult from '@/Components/ImportExport/ImportResult.vue';
 import { usePermissions } from '@/composables/usePermissions';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatNumber } from '@/lib/money';
@@ -109,6 +110,12 @@ const exportFilters = ref({
 });
 
 const showExportFilters = ref(false);
+const electroManagerFile = ref(null);
+const electroManagerPreview = ref(null);
+const electroManagerToken = ref('');
+const electroManagerBusy = ref(false);
+const electroManagerMessage = ref('');
+const electroManagerError = ref('');
 
 const submitProductImport = () => {
     productImport.post(route('import-export.import-products'), {
@@ -122,6 +129,44 @@ const exportProducts = () => {
         ...exportFilters.value,
         low_stock: exportFilters.value.low_stock ? '1' : '',
     });
+};
+
+const previewElectroManager = async () => {
+    electroManagerError.value = '';
+    electroManagerMessage.value = '';
+    electroManagerPreview.value = null;
+    electroManagerToken.value = '';
+    if (!electroManagerFile.value) return;
+
+    const body = new FormData();
+    body.append('file', electroManagerFile.value);
+    electroManagerBusy.value = true;
+    try {
+        const { data } = await axios.post(route('import-export.electromanager.preview'), body);
+        electroManagerPreview.value = data;
+        electroManagerToken.value = data.token;
+    } catch (error) {
+        electroManagerError.value = error.response?.data?.message || 'The workbook could not be read.';
+    } finally {
+        electroManagerBusy.value = false;
+    }
+};
+
+const commitElectroManager = async () => {
+    electroManagerBusy.value = true;
+    electroManagerError.value = '';
+    electroManagerMessage.value = '';
+    try {
+        const { data } = await axios.post(route('import-export.electromanager.commit'), { token: electroManagerToken.value });
+        electroManagerMessage.value = `Import complete: ${data.result.created} created, ${data.result.updated} updated.`;
+        electroManagerPreview.value = null;
+        electroManagerToken.value = '';
+        electroManagerFile.value = null;
+    } catch (error) {
+        electroManagerError.value = error.response?.data?.message || 'The import could not be committed.';
+    } finally {
+        electroManagerBusy.value = false;
+    }
 };
 
 const clearFilters = () => {
@@ -365,6 +410,72 @@ const code = 'rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-text
                         </form>
                     </Card>
                 </div>
+
+                <Card v-if="canImportProducts || canExportProducts" class="mt-4">
+                    <h3 class="text-sm font-semibold text-text-primary">ElectroManager workbook</h3>
+                    <p class="mt-1 text-sm text-text-tertiary">Uses Item Description, Buying Price (KES), Selling Price (KES), and Quantity across all workbook sheets. The original workbook is read only.</p>
+
+                    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        <div v-if="canExportProducts" class="space-y-2">
+                            <p class="text-sm text-text-secondary">Download a compatible workbook containing exactly those four columns.</p>
+                            <Button as="a" variant="secondary" class="w-full" :href="route('import-export.export-electromanager-products')">
+                                <Download :size="15" /> Export ElectroManager workbook
+                            </Button>
+                        </div>
+
+                        <div v-if="canImportProducts" class="space-y-2">
+                            <label for="electromanager_file" class="block text-sm font-medium text-text-secondary">Choose an .xlsx workbook</label>
+                            <input id="electromanager_file" type="file" accept=".xlsx,.xls" class="block w-full text-sm text-text-secondary" @change="electroManagerFile = $event.target.files?.[0] || null; electroManagerPreview = null; electroManagerToken = ''" />
+                            <Button type="button" variant="default" class="w-full" :disabled="!electroManagerFile || electroManagerBusy" :loading="electroManagerBusy" @click="previewElectroManager">
+                                <span v-if="electroManagerBusy">Reading workbook…</span>
+                                <span v-else>Preview and validate</span>
+                            </Button>
+                        </div>
+                    </div>
+
+                    <p v-if="electroManagerError" class="mt-3 text-sm text-status-danger" role="alert">{{ electroManagerError }}</p>
+                    <p v-if="electroManagerMessage" class="mt-3 text-sm text-status-success" role="status">{{ electroManagerMessage }}</p>
+
+                    <div v-if="electroManagerPreview" class="mt-4 space-y-4">
+                        <div class="flex flex-wrap gap-2 text-xs">
+                            <Badge v-for="sheet in electroManagerPreview.worksheets" :key="sheet.name" variant="secondary">
+                                {{ sheet.name }} · {{ sheet.header_sections }} header sections · {{ sheet.product_rows }} products
+                            </Badge>
+                        </div>
+
+                        <div v-if="electroManagerPreview.errors.length" class="max-h-48 overflow-auto rounded-md border border-status-danger/30 bg-status-danger/5 p-3">
+                            <p class="mb-2 text-sm font-medium text-status-danger">Fix these rows before importing:</p>
+                            <ul class="space-y-1 text-sm text-status-danger">
+                                <li v-for="(issue, index) in electroManagerPreview.errors" :key="index">
+                                    {{ issue.worksheet }}<template v-if="issue.row"> row {{ issue.row }}</template>: {{ issue.errors.join(' ') }}
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="max-h-72 overflow-auto rounded-md border border-border-subtle">
+                            <table class="min-w-full text-sm">
+                                <thead class="sticky top-0 bg-surface-sunken text-start text-xs text-text-secondary">
+                                    <tr><th class="px-3 py-2">Worksheet / row</th><th class="px-3 py-2">Item Description</th><th class="px-3 py-2 text-end">Buying Price (KES)</th><th class="px-3 py-2 text-end">Selling Price (KES)</th><th class="px-3 py-2 text-end">Quantity</th><th class="px-3 py-2">Generated SKU</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="row in electroManagerPreview.rows" :key="`${row.worksheet}:${row.row}`" class="border-t border-border-subtle">
+                                        <td class="whitespace-nowrap px-3 py-2 text-text-tertiary">{{ row.worksheet }} / {{ row.row }}</td>
+                                        <td class="px-3 py-2">{{ row.name }}</td>
+                                        <td class="px-3 py-2 text-end tabular-nums">{{ row.purchase_price }}</td>
+                                        <td class="px-3 py-2 text-end tabular-nums">{{ row.price }}</td>
+                                        <td class="px-3 py-2 text-end tabular-nums">{{ row.quantity }}</td>
+                                        <td class="px-3 py-2 font-mono text-xs">{{ row.sku }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <Button v-if="canImportProducts" type="button" variant="default" class="w-full" :disabled="!electroManagerPreview.valid || electroManagerBusy" :loading="electroManagerBusy" @click="commitElectroManager">
+                            Import {{ electroManagerPreview.rows.length }} validated product rows
+                        </Button>
+                        <p v-if="!electroManagerPreview.valid && !electroManagerPreview.errors.length" class="text-sm text-status-danger">No product rows were found; nothing can be imported.</p>
+                    </div>
+                </Card>
 
                 <Card v-if="canImportProducts" class="mt-4">
                     <h3 class="mb-4 text-sm font-semibold text-text-primary">{{ t('importExport.import.instructions') }}</h3>

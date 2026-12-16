@@ -75,6 +75,9 @@ Route::prefix('import-export')->name('import-export.')->group(function () {
     Route::get('/', [ImportExportController::class, 'index'])->middleware('permission:export_data|import_data')->name('index');
     // An export returns the whole table, so it also needs that table's view permission.
     Route::get('/export-products', [ImportExportController::class, 'exportProducts'])->middleware(['permission:export_data', 'permission:view_products'])->name('export-products');
+    Route::get('/export-electromanager-products', [ImportExportController::class, 'exportElectroManagerProducts'])->middleware(['permission:export_data', 'permission:view_products'])->name('export-electromanager-products');
+    Route::post('/electromanager/preview', [ImportExportController::class, 'previewElectroManagerImport'])->middleware(['permission:import_data', 'permission:create_products|edit_products'])->name('electromanager.preview');
+    Route::post('/electromanager/commit', [ImportExportController::class, 'commitElectroManagerImport'])->middleware(['permission:import_data', 'permission:create_products|edit_products'])->name('electromanager.commit');
     Route::get('/export-orders', [ImportExportController::class, 'exportOrders'])->middleware(['permission:export_data', 'permission:view_orders'])->name('export-orders');
     // The user list (emails, roles) is only for people who may view users.
     Route::get('/export-users', [ImportExportController::class, 'exportUsers'])->middleware(['permission:export_data', 'permission:view_users'])->name('export-users');
