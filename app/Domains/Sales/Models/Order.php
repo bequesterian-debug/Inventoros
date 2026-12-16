@@ -678,7 +678,7 @@ class Order extends Model
     public function hasOutstandingBackorder(): bool
     {
         if ($this->relationLoaded('items')) {
-            return $this->items->contains(fn (OrderItem $item) => (int) $item->quantity_backordered > 0);
+            return $this->items->contains(fn (OrderItem $item) => (float) $item->quantity_backordered > 0);
         }
 
         return $this->items()->where('quantity_backordered', '>', 0)->exists();
