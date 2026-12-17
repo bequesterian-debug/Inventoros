@@ -150,6 +150,22 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // No-op when SENTRY_LARAVEL_DSN is empty (the default), so this is
         // inert until an operator opts in.
         Integration::handles($exceptions);
+        // Laravel's default exception log omitted the matched route. Adding
+        // only the route name and method makes production 500s diagnosable
+        // without recording request bodies, query strings, or customer data.
+        $exceptions->context(function (\Throwable $exception, array $context): array {
+            try {
+                $request = request();
+
+                return [
+                    'route_name' => $request->route()?->getName(),
+                    'http_method' => $request->method(),
+                ];
+            } catch (\Throwable) {
+                // Fatal errors can occur before Laravel binds the request.
+                return [];
+            }
+        });
         $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $exception, Request $request) {
             // Staff browser visits receive the same localized recovery page as
             // Inertia navigation. JSON/API and customer-portal contracts stay intact.

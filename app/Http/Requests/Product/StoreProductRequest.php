@@ -58,7 +58,9 @@ final class StoreProductRequest extends FormRequest
             'price_in_currencies.*.price' => 'required|numeric|min:0',
             'stock' => 'required|numeric|decimal:0,3|min:0',
             'min_stock' => 'required|integer|min:0',
-            'max_stock' => 'nullable|numeric|decimal:0,3|min:0',
+            // Reorder thresholds remain whole units in both SQLite and
+            // PostgreSQL schemas; fractional sale stock is stored separately.
+            'max_stock' => 'nullable|integer|min:0',
             'reorder_point' => 'nullable|integer|min:0',
             'reorder_quantity' => 'nullable|integer|min:0',
             'allow_backorder' => 'boolean',

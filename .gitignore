@@ -20,7 +20,13 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/testing/*
+/storage/framework/views/*
+/storage/logs/*
 /vendor
+/runtime
 Homestead.json
 Homestead.yaml
 Thumbs.db
@@ -33,6 +39,7 @@ Thumbs.db
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+/work/
 
 # README demo GIF recorder (scripts/generate-demo.js)
 /recordings/

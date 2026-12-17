@@ -16,6 +16,12 @@ final class UpdateAdministration
 {
     public static function canManage(?User $user): bool
     {
+        // The legacy update page and service install Inventoros packages. Keep
+        // it hidden for both GRAVEL editions until the GRAVEL updater is ready.
+        if (config('gravel.offline') || in_array(config('gravel.edition'), ['offline', 'network'], true)) {
+            return false;
+        }
+
         return $user !== null
             && $user->is_admin
             && $user->hasPermission('manage_organization')

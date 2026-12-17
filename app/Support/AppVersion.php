@@ -12,7 +12,10 @@ final class AppVersion
 {
     public static function current(): string
     {
-        $file = base_path(config('gravel.offline') ? 'GRAVEL_VERSION' : 'VERSION');
+        // Both GRAVEL editions share one application release; standalone and
+        // network installs must not read the upstream Inventoros VERSION.
+        $isGravel = config('gravel.offline') || in_array(config('gravel.edition'), ['offline', 'network'], true);
+        $file = base_path($isGravel ? 'GRAVEL_VERSION' : 'VERSION');
 
         $version = is_file($file) ? trim((string) file_get_contents($file)) : '';
 

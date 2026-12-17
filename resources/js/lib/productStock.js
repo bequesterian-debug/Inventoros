@@ -15,12 +15,12 @@ const toNumber = (value) => {
 
 export function onHandStock(product, variants = []) {
     if (product?.effective_stock !== undefined && product?.effective_stock !== null) {
-        return Math.trunc(toNumber(product.effective_stock));
+        return toNumber(product.effective_stock);
     }
     if (sellsByVariant(product, variants)) {
-        return activeVariants(variants).reduce((sum, v) => sum + Math.trunc(toNumber(v.stock)), 0);
+        return activeVariants(variants).reduce((sum, v) => sum + toNumber(v.stock), 0);
     }
-    return Math.trunc(toNumber(product?.stock));
+    return toNumber(product?.stock);
 }
 
 // Value of the on-hand stock at `price` or `purchase_price`: each active

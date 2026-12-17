@@ -75,6 +75,7 @@ $values = [ordered]@{
     APP_URL = $PublicUrl.TrimEnd('/')
     APP_TIMEZONE = 'Africa/Nairobi'
     GRAVEL_OFFLINE = 'false'
+    GRAVEL_EDITION = 'network'
     GRAVEL_DATA_PATH = $DataRoot
     DEFAULT_CURRENCY = 'KES'
     DB_CONNECTION = 'pgsql'

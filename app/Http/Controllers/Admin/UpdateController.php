@@ -32,6 +32,11 @@ class UpdateController extends Controller
      */
     public function __construct(UpdateService $updateService)
     {
+        abort_if(
+            config('gravel.offline') || in_array(config('gravel.edition'), ['offline', 'network'], true),
+            404,
+            'The Inventoros updater is not available in GRAVEL editions.',
+        );
         $this->updateService = $updateService;
     }
 

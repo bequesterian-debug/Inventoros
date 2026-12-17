@@ -13,6 +13,10 @@ return [
     */
     'offline' => (bool) env('GRAVEL_OFFLINE', false),
 
+    // `offline` and `network` are both GRAVEL editions; an unset edition
+    // preserves the standard Inventoros application profile.
+    'edition' => env('GRAVEL_EDITION', env('GRAVEL_OFFLINE', false) ? 'offline' : null),
+
     'data_path' => env('GRAVEL_DATA_PATH'),
 
     'default_currency' => env('DEFAULT_CURRENCY', env('GRAVEL_OFFLINE', false) ? 'KES' : 'USD'),

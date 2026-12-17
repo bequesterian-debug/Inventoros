@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\GravelUpdate\SignedReleaseVerifier;
+use App\Support\AppVersion;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -27,6 +28,7 @@ final class VerifyGravelUpdateCommand extends Command
                 (string) file_get_contents((string) $this->argument('signature')),
                 (string) $this->argument('package'),
                 (string) config('gravel_updates.edition'),
+                AppVersion::current(),
                 $key,
             );
             $this->info("Verified GRAVEL {$manifest['edition']} update {$manifest['version']} ({$manifest['sha256']}).");

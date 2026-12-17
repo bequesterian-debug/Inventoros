@@ -169,8 +169,12 @@ class AppServiceProvider extends ServiceProvider
         ProductLocation::observe(ProductLocationObserver::class);
         Warehouse::observe(WarehouseObserver::class);
 
-        // Load active plugins
-        if (file_exists(base_path('plugins'))) {
+        // GRAVEL offline installations explicitly disable plugins. Loading
+        // their registry on every request still issued a database query (and
+        // attempted plugin autoload work) even though no plugin could run.
+        // The network edition retains the full hosted plugin behaviour.
+        $pluginsEnabled = ! config('gravel.offline') || config('gravel.features.plugins', true);
+        if ($pluginsEnabled && file_exists(base_path('plugins'))) {
             $pluginService = app(PluginService::class);
             $pluginService->loadActivePlugins();
         }
