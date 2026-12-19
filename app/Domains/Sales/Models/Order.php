@@ -141,6 +141,7 @@ class Order extends Model
         'amount_paid',
         'payment_status',
         'currency',
+        'pricing_mode',
         'order_date',
         'shipped_at',
         'delivered_at',

@@ -188,31 +188,62 @@ final class ElectroManagerWorkbook
         }
 
         DB::transaction(function () use ($preview, $actor, $nameOccurrences, &$created, &$updated): void {
-            foreach ($preview['rows'] as $row) {
-                $organizationId = (int) $actor->organization_id;
-                abort_unless($organizationId > 0, 403);
+            $organizationId = (int) $actor->organization_id;
+            abort_unless($organizationId > 0, 403);
+            $matchedProductIds = [];
+            $nameQueues = [];
 
+            foreach ($preview['rows'] as $row) {
+                $nameKey = mb_strtolower(trim((string) $row['name']));
                 $product = Product::withTrashed()
                     ->where('organization_id', $organizationId)
                     ->where('sku', $row['sku'])
                     ->lockForUpdate()
                     ->first();
 
-                // The export intentionally has no SKU. For a round trip, a
-                // unique description identifies the existing product safely.
-                if ($product === null && $nameOccurrences[mb_strtolower(trim((string) $row['name']))] === 1) {
-                    $matches = Product::withTrashed()
-                        ->where('organization_id', $organizationId)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($row['name'])])
-                        ->lockForUpdate()
-                        ->limit(2)
-                        ->get();
-                    if ($matches->count() > 1) {
-                        throw ValidationException::withMessages([
-                            'file' => "{$row['worksheet']} row {$row['row']}: item description matches multiple existing products; resolve the duplicate names before importing.",
-                        ]);
+                // The four-column export intentionally omits SKU and category.
+                // Match unique names directly; for repeated descriptions (e.g.
+                // same item name in different sections), pair deterministically
+                // 1-to-1 when counts agree so export -> re-import never duplicates.
+                if ($product === null) {
+                    if ($nameOccurrences[$nameKey] === 1) {
+                        $matches = Product::withTrashed()
+                            ->where('organization_id', $organizationId)
+                            ->whereRaw('LOWER(name) = ?', [$nameKey])
+                            ->when($matchedProductIds !== [], fn ($q) => $q->whereNotIn('id', $matchedProductIds))
+                            ->lockForUpdate()
+                            ->limit(2)
+                            ->get();
+                        if ($matches->count() > 1) {
+                            throw ValidationException::withMessages([
+                                'file' => "{$row['worksheet']} row {$row['row']}: item description matches multiple existing products; resolve the duplicate names before importing.",
+                            ]);
+                        }
+                        $product = $matches->first();
+                    } else {
+                        if (! array_key_exists($nameKey, $nameQueues)) {
+                            $existing = Product::withTrashed()
+                                ->where('organization_id', $organizationId)
+                                ->whereRaw('LOWER(name) = ?', [$nameKey])
+                                ->orderBy('id')
+                                ->lockForUpdate()
+                                ->get();
+                            if ($existing->count() > 0 && $existing->count() !== $nameOccurrences[$nameKey]) {
+                                throw ValidationException::withMessages([
+                                    'file' => "{$row['worksheet']} row {$row['row']}: '{$row['name']}' appears {$nameOccurrences[$nameKey]} time(s) in this workbook but {$existing->count()} time(s) in inventory; resolve the mismatch before importing.",
+                                ]);
+                            }
+                            $nameQueues[$nameKey] = $existing->all();
+                        }
+
+                        if ($nameQueues[$nameKey] !== []) {
+                            $product = array_shift($nameQueues[$nameKey]);
+                        }
                     }
-                    $product = $matches->first();
+                }
+
+                if ($product !== null) {
+                    $matchedProductIds[] = (int) $product->id;
                 }
 
                 if ($product !== null) {

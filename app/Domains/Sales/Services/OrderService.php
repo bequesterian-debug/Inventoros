@@ -7,6 +7,7 @@ namespace App\Domains\Sales\Services;
 use App\Domains\Approvals\Support\ApprovalSettings;
 use App\Domains\Catalog\Models\Product;
 use App\Domains\Catalog\Models\ProductComponent;
+use App\Domains\Catalog\Models\ProductUnit;
 use App\Domains\Catalog\Models\ProductVariant;
 use App\Domains\Catalog\Services\KitSaleService;
 use App\Domains\Currency\Support\LineTax;
@@ -155,13 +156,20 @@ final class OrderService
         $this->assertCreatableWhileAwaitingApproval($data);
         // Orders are in the organization's currency unless the caller names one.
         $data['currency'] = $this->currencyCode($data['currency'] ?? null, (int) $creator->organization_id);
+        $data['pricing_mode'] = $this->normalizePricingMode($data['pricing_mode'] ?? null);
+        if (array_key_exists('customer_name', $data) && is_string($data['customer_name'])) {
+            $trimmedName = trim($data['customer_name']);
+            $data['customer_name'] = $trimmedName === '' ? null : $trimmedName;
+        }
+        $checkoutPayments = is_array($data['payments'] ?? null) ? array_values($data['payments']) : [];
+        unset($data['payments']);
         // An order with no date is dated today in the organization's time
         // zone: order_date is a calendar day, not the server's UTC day.
         $data['order_date'] ??= OrganizationCalendar::today($creator->organization)->toDateString();
         [$reservationOwner, $reservationReference] = $this->reservationFrom($data);
         unset($data['reservation_owner'], $data['reservation_reference']);
 
-        $order = SequenceNumberRetry::create(fn () => DB::transaction(function () use ($data, $creator, $adjustStock, $reservationOwner, $reservationReference) {
+        $order = SequenceNumberRetry::create(fn () => DB::transaction(function () use ($data, $creator, $adjustStock, $reservationOwner, $reservationReference, $checkoutPayments) {
             $orgId = $data['organization_id'];
             $data['order_number'] = Order::generateOrderNumber($orgId);
             // Short lines are accepted as backorders only when the org's
@@ -195,6 +203,17 @@ final class OrderService
                     ->get()
                     ->keyBy('id');
 
+            $unitIds = array_values(array_unique(array_filter(
+                array_map(fn ($item) => $item['product_unit_id'] ?? null, $data['items'])
+            )));
+            $units = $unitIds === []
+                ? collect()
+                : ProductUnit::whereIn('id', $unitIds)
+                    ->where('organization_id', $orgId)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
             // Resolve each line's stock draws once: a specific variant when one
             // is chosen (validating ownership), otherwise the product itself,
             // or, for a kit, each of its components (see resolveLineDraws).
@@ -206,8 +225,12 @@ final class OrderService
                     throw new \Exception("Product not found: {$pid}");
                 }
                 $product = $products[$pid];
+                $unit = $this->resolveSellingUnit($item['product_unit_id'] ?? null, $product, $units, $index, requireActive: true);
+                $conversionFactor = $unit !== null ? (float) $unit->conversion_factor : 1.0;
                 $requestedQuantity = (float) $item['quantity'];
-                $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001;
+                $baseQuantity = round($requestedQuantity * $conversionFactor, 3);
+                $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001
+                    || abs($baseQuantity - round($baseQuantity)) > 0.0000001;
                 if ($hasFraction && (
                     ! $product->allow_fractional_sales
                     || $product->has_variants
@@ -218,9 +241,9 @@ final class OrderService
                         "items.{$index}.quantity" => "Fractional quantities are not enabled for {$product->name}. Enable fractional sales only for standard, untracked products.",
                     ]);
                 }
-                if ($hasFraction && abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
+                if (abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
                     throw ValidationException::withMessages([
-                        "items.{$index}.quantity" => "Fractional quantities can have no more than two decimal places.",
+                        "items.{$index}.quantity" => 'Fractional quantities can have no more than two decimal places.',
                     ]);
                 }
                 if ($adjustStock) {
@@ -250,6 +273,11 @@ final class OrderService
                 $draws = $isKit && ! $adjustStock ? [] : $this->resolveLineDraws($product, $variant);
 
                 if ($isKit) {
+                    if ($unit !== null && abs($conversionFactor - 1.0) > 0.0000001) {
+                        throw ValidationException::withMessages([
+                            "items.{$index}.product_unit_id" => 'Selling units with a conversion factor other than 1 cannot be used on kit products.',
+                        ]);
+                    }
                     // Draw on the locked component rows. A component missing
                     // from the batch (the BOM changed since it was read) is
                     // locked now, before any balance is read.
@@ -258,10 +286,13 @@ final class OrderService
                     $key = null;
                 } else {
                     ['target' => $target, 'key' => $key] = $draws[0];
+                    if ($unit !== null && ! empty($draws)) {
+                        $draws[0]['per'] = $conversionFactor;
+                    }
                 }
 
-                $lines[] = compact('item', 'product', 'variant', 'target', 'key', 'index', 'draws', 'isKit')
-                    + ['qty' => (float) $item['quantity'], 'fulfillQty' => (float) $item['quantity'], 'backorderedQty' => 0];
+                $lines[] = compact('item', 'product', 'variant', 'unit', 'conversionFactor', 'baseQuantity', 'target', 'key', 'index', 'draws', 'isKit')
+                    + ['qty' => $requestedQuantity, 'fulfillQty' => $requestedQuantity, 'backorderedQty' => 0];
             }
 
             // An order fulfilling a reservation consumes its holds first, so
@@ -333,9 +364,17 @@ final class OrderService
                     $targets[$key] = $line['target'];
                 }
 
+                $unit = $line['unit'];
+                $conversionFactor = $line['conversionFactor'];
+                $baseQty = $line['baseQuantity'];
+                $fulfillBaseQty = round($line['fulfillQty'] * $conversionFactor, 3);
+                $linePricingMode = $this->normalizePricingMode($item['pricing_mode'] ?? $data['pricing_mode']);
+
                 // unit_price is optional: callers may omit it and get the
-                // product's price in the order's currency (see unitPriceFor).
-                $unitPrice = $this->unitPriceFor($item, $product, $variant, $data['currency'], $line['index']);
+                // product's/unit's price in the order's currency (see unitPriceFor).
+                $unitPrice = $this->unitPriceFor($item, $product, $variant, $data['currency'], $line['index'], $unit, $linePricingMode);
+                $baseCost = OrderItem::costAtSale($product, $variant);
+                $unitCost = $baseCost === null ? null : number_format((float) $baseCost * $conversionFactor, 2, '.', '');
                 // Price the whole line (the customer is charged for every unit,
                 // including backordered ones they will receive once it arrives),
                 // and validate its discount before anything is written so a bad
@@ -343,23 +382,29 @@ final class OrderService
                 $orderItemRows[] = [
                     'product_id' => $product->id,
                     'product_variant_id' => $variant?->id,
+                    'product_unit_id' => $unit?->id,
+                    'unit_name' => $unit?->name,
+                    'unit_abbreviation' => $unit?->abbreviation,
+                    'unit_conversion_factor' => number_format($conversionFactor, 3, '.', ''),
                     'product_name' => $product->name,
                     'sku' => $variant?->sku ?? $product->sku,
                     'quantity' => $qty,
                     'quantity_backordered' => $line['backorderedQty'],
+                    'base_quantity' => $baseQty,
                     'unit_price' => $unitPrice,
+                    'pricing_mode' => $linePricingMode,
                     // Cost at the time of sale, for margin and turnover reports.
-                    'unit_cost' => OrderItem::costAtSale($product, $variant),
+                    'unit_cost' => $unitCost,
                 ] + $this->priceLine($unitPrice, $qty, $item, $line['index']);
 
-                // Only the fulfilled portion leaves stock; a backordered
+                // Only the fulfilled portion leaves stock (in base units); a backordered
                 // remainder writes no ledger row and draws no bins until it is
                 // reconciled when stock arrives. A kit line moves no stock of
                 // its own: its components are taken after the insert below.
-                if ($fulfillQty > 0 && ! $line['isKit']) {
-                    $perTargetQty[$key] = ($perTargetQty[$key] ?? 0) + $fulfillQty;
+                if ($fulfillBaseQty > 0 && ! $line['isKit']) {
+                    $perTargetQty[$key] = ($perTargetQty[$key] ?? 0) + $fulfillBaseQty;
                     $beforeForEntry = $threadStock[$key] ?? (float) $line['target']->stock;
-                    $afterForEntry = $beforeForEntry - $fulfillQty;
+                    $afterForEntry = round($beforeForEntry - $fulfillBaseQty, 3);
                     $threadStock[$key] = $afterForEntry;
 
                     $adjustmentRows[] = [
@@ -370,7 +415,7 @@ final class OrderService
                         'type' => 'order_fulfillment',
                         'quantity_before' => $beforeForEntry,
                         'quantity_after' => $afterForEntry,
-                        'adjustment_quantity' => -$fulfillQty,
+                        'adjustment_quantity' => -$fulfillBaseQty,
                         'reason' => null,  // set after order_number known
                         'notes' => null,
                         'reference_type' => (new Order)->getMorphClass(),
@@ -483,7 +528,7 @@ final class OrderService
                     continue;
                 }
                 $product = $products->get($orderItem->product_id);
-                $fulfilled = (float) $orderItem->quantity_fulfilled;
+                $fulfilled = round((float) $orderItem->quantity_fulfilled * (float) ($orderItem->unit_conversion_factor ?: 1), 3);
                 // A variant line draws on the variant's stock, never the
                 // parent's serials/batches (replaceItems skips them too), and
                 // only the fulfilled portion of a backordered line allocates.
@@ -494,6 +539,17 @@ final class OrderService
 
             if ($claimed !== null) {
                 $reservations->recordConsumer($claimed, $order);
+            }
+
+            if ($checkoutPayments !== []) {
+                $paymentService = app(OrderPaymentService::class);
+                foreach ($checkoutPayments as $paymentData) {
+                    if (! is_array($paymentData)) {
+                        continue;
+                    }
+                    $paymentService->record($order, $creator, $paymentData);
+                }
+                $order->refresh();
             }
 
             return $order;
@@ -926,9 +982,17 @@ final class OrderService
 
         // Only the fulfilled portion ever left stock, so only it can come back:
         // backordered units were never decremented. Subtract both the still
-        // outstanding backorder and what returns already brought back.
+        // outstanding backorder and what returns already brought back, and
+        // convert to base stock units using the line's snapshot factor.
         return $order->items->mapWithKeys(fn (OrderItem $item) => [
-            $item->id => max(0, (float) $item->quantity - (float) $item->quantity_backordered - (int) ($returned[$item->id] ?? 0)),
+            $item->id => max(
+                0,
+                round(
+                    ((float) $item->quantity - (float) $item->quantity_backordered - (float) ($returned[$item->id] ?? 0))
+                    * (float) ($item->unit_conversion_factor ?: 1),
+                    3,
+                ),
+            ),
         ])->all();
     }
 
@@ -1183,6 +1247,15 @@ final class OrderService
                 ->get()
                 ->keyBy('id');
 
+        $unitIds = collect($items)->pluck('product_unit_id')->filter()->unique()->sort()->values();
+        $units = $unitIds->isEmpty()
+            ? collect()
+            : ProductUnit::whereIn('id', $unitIds)
+                ->where('organization_id', $order->organization_id)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
         // 3. Resolve each line's stock draws (its variant, its product, or a
         //    kit's components; see resolveLineDraws) and validate availability
         //    across all lines on the running balances create() uses (see
@@ -1200,8 +1273,12 @@ final class OrderService
                 throw new InvalidOrderItemException("Product not found: {$item['product_id']}");
             }
 
+            $unit = $this->resolveSellingUnit($item['product_unit_id'] ?? null, $product, $units, $index, requireActive: false);
+            $conversionFactor = $unit !== null ? (float) $unit->conversion_factor : 1.0;
             $requestedQuantity = (float) $item['quantity'];
-            $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001;
+            $baseQuantity = round($requestedQuantity * $conversionFactor, 3);
+            $hasFraction = abs($requestedQuantity - round($requestedQuantity)) > 0.0000001
+                || abs($baseQuantity - round($baseQuantity)) > 0.0000001;
             if ($hasFraction && (
                 ! $product->allow_fractional_sales
                 || $product->has_variants
@@ -1212,9 +1289,9 @@ final class OrderService
                     "items.{$index}.quantity" => "Fractional quantities are not enabled for {$product->name}. Enable fractional sales only for standard, untracked products.",
                 ]);
             }
-            if ($hasFraction && abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
+            if (abs($requestedQuantity - round($requestedQuantity, 2)) > 0.0000001) {
                 throw ValidationException::withMessages([
-                    "items.{$index}.quantity" => "Fractional quantities can have no more than two decimal places.",
+                    "items.{$index}.quantity" => 'Fractional quantities can have no more than two decimal places.',
                 ]);
             }
 
@@ -1245,11 +1322,18 @@ final class OrderService
                 $draws = $this->resolveLineDraws($product, $variant);
             }
             if ($isKit) {
+                if ($unit !== null && abs($conversionFactor - 1.0) > 0.0000001) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.product_unit_id" => 'Selling units with a conversion factor other than 1 cannot be used on kit products.',
+                    ]);
+                }
                 $draws = $this->lockDrawTargets($draws, $products, (int) $order->organization_id);
+            } elseif ($unit !== null && ! empty($draws)) {
+                $draws[0]['per'] = $conversionFactor;
             }
             $key = $isKit ? null : $draws[0]['key'];
 
-            $qty = (float) $item['quantity'];
+            $qty = $requestedQuantity;
             if ($commitsStock && $viewer !== null) {
                 $this->authorizeTrackedStock($product, $viewer);
             }
@@ -1277,10 +1361,13 @@ final class OrderService
 
             // Price (and validate the discount on) every line before anything
             // is written, so a bad discount cannot leave a half-edited order.
+            $linePricingMode = $this->normalizePricingMode($item['pricing_mode'] ?? $order->pricing_mode);
             $unitPrice = $this->unitPriceFor(
                 $item, $product, $variant,
                 $this->currencyCode($order->currency, (int) $order->organization_id),
                 $index,
+                $unit,
+                $linePricingMode,
             );
             $priced = $this->priceLine($unitPrice, $qty, [
                 'discount_type' => $item['discount_type'] ?? null,
@@ -1289,7 +1376,7 @@ final class OrderService
                 'tax' => $item['tax'] ?? null,
             ], $index);
 
-            $resolved[] = compact('item', 'product', 'variant', 'qty', 'fulfillQty', 'backorderedQty', 'unitPrice', 'priced', 'draws', 'isKit');
+            $resolved[] = compact('item', 'product', 'variant', 'unit', 'conversionFactor', 'baseQuantity', 'linePricingMode', 'qty', 'fulfillQty', 'backorderedQty', 'unitPrice', 'priced', 'draws', 'isKit');
         }
 
         // 4. Fulfil each line: create the item, then decrement the right target —
@@ -1306,16 +1393,26 @@ final class OrderService
 
             $subtotal = Money::add($subtotal, $line['priced']['subtotal']);
 
+            $unit = $line['unit'];
+            $conversionFactor = $line['conversionFactor'];
+            $baseCost = OrderItem::costAtSale($product, $variant);
+            $unitCost = $baseCost === null ? null : number_format((float) $baseCost * $conversionFactor, 2, '.', '');
             $orderItem = $order->items()->create([
                 'product_id' => $product->id,
                 'product_variant_id' => $variant?->id,
+                'product_unit_id' => $unit?->id,
+                'unit_name' => $unit?->name,
+                'unit_abbreviation' => $unit?->abbreviation,
+                'unit_conversion_factor' => number_format($conversionFactor, 3, '.', ''),
                 'product_name' => $product->name,
                 'sku' => $variant?->sku ?? $product->sku,
                 'quantity' => $qty,
                 'quantity_backordered' => $line['backorderedQty'],
+                'base_quantity' => $line['baseQuantity'],
                 'unit_price' => $line['unitPrice'],
+                'pricing_mode' => $line['linePricingMode'],
             ] + $line['priced'] + ($originalCosts[$product->id.':'.($variant?->id ?? '')] ?? [
-                'unit_cost' => OrderItem::costAtSale($product, $variant),
+                'unit_cost' => $unitCost,
                 'unit_cost_backfilled_at' => null,
             ]));
 
@@ -1332,7 +1429,7 @@ final class OrderService
 
                 continue;
             }
-            $this->fulfilLine($order, $product, $variant, $orderItem, $line['fulfillQty'], "Order {$order->order_number} edited", $actor, $viewer);
+            $this->fulfilLine($order, $product, $variant, $orderItem, round($line['fulfillQty'] * $conversionFactor, 3), "Order {$order->order_number} edited", $actor, $viewer);
         }
 
         // Keep the order's backorder flag in step with the new line split: keep
@@ -1675,8 +1772,9 @@ final class OrderService
 
         $current = $order->items->map(fn (OrderItem $i) => [
             'item' => $i,
-            'key' => ((int) $i->product_id).'|'.((int) ($i->product_variant_id ?? 0)).'|'.((int) $i->quantity),
+            'key' => ((int) $i->product_id).'|'.((int) ($i->product_variant_id ?? 0)).'|'.((int) ($i->product_unit_id ?? 0)).'|'.number_format((float) $i->quantity, 3, '.', ''),
             'unit_price' => $money($i->unit_price),
+            'pricing_mode' => $i->pricing_mode,
             'discount_type' => $i->discount_type instanceof \BackedEnum ? $i->discount_type->value : ($i->discount_type ?: null),
             'discount_value' => $money($i->discount_value ?? null),
         ])->values()->all();
@@ -1687,7 +1785,7 @@ final class OrderService
 
         $matched = [];
         foreach ($items as $submittedIndex => $submitted) {
-            $key = ((int) ($submitted['product_id'] ?? 0)).'|'.((int) ($submitted['product_variant_id'] ?? 0)).'|'.((int) ($submitted['quantity'] ?? 0));
+            $key = ((int) ($submitted['product_id'] ?? 0)).'|'.((int) ($submitted['product_variant_id'] ?? 0)).'|'.((int) ($submitted['product_unit_id'] ?? 0)).'|'.number_format((float) ($submitted['quantity'] ?? 0), 3, '.', '');
             $found = null;
 
             foreach ($current as $index => $line) {
@@ -1695,6 +1793,9 @@ final class OrderService
                     continue;
                 }
                 if (array_key_exists('unit_price', $submitted) && $money($submitted['unit_price']) !== $line['unit_price']) {
+                    continue;
+                }
+                if (array_key_exists('pricing_mode', $submitted) && $this->normalizePricingMode($submitted['pricing_mode']) !== ($line['pricing_mode'] ?? 'retail')) {
                     continue;
                 }
                 // A line submitted without a discount means no discount (the
@@ -1756,8 +1857,15 @@ final class OrderService
      *
      * @throws ValidationException when no price exists in the order's currency
      */
-    private function unitPriceFor(array $item, Product $product, ?ProductVariant $variant, string $currency, int $index): mixed
-    {
+    private function unitPriceFor(
+        array $item,
+        Product $product,
+        ?ProductVariant $variant,
+        string $currency,
+        int $index,
+        ?ProductUnit $unit = null,
+        string $pricingMode = 'retail',
+    ): mixed {
         if (($item['unit_price'] ?? null) !== null && $item['unit_price'] !== '') {
             return $item['unit_price'];
         }
@@ -1765,6 +1873,25 @@ final class OrderService
         $productCurrency = $this->currencyCode($product->currency, (int) $product->organization_id);
 
         if ($currency === $productCurrency) {
+            if ($pricingMode === 'wholesale' && $variant === null) {
+                if ($unit !== null && $unit->wholesale_price !== null) {
+                    return $unit->wholesale_price;
+                }
+                if ($product->wholesale_price !== null) {
+                    return $unit !== null
+                        ? number_format((float) $product->wholesale_price * (float) $unit->conversion_factor, 2, '.', '')
+                        : $product->wholesale_price;
+                }
+            }
+
+            if ($variant === null && $unit !== null) {
+                if ($unit->price !== null) {
+                    return $unit->price;
+                }
+
+                return number_format((float) ($product->selling_price ?? $product->price ?? 0) * (float) $unit->conversion_factor, 2, '.', '');
+            }
+
             return $variant?->price ?? $product->selling_price ?? $product->price ?? 0;
         }
 
@@ -1772,7 +1899,9 @@ final class OrderService
         $price = $prices[$currency] ?? null;
 
         if ($variant?->price === null && is_numeric($price)) {
-            return $price;
+            return $unit !== null
+                ? number_format((float) $price * (float) $unit->conversion_factor, 2, '.', '')
+                : $price;
         }
 
         $label = $variant !== null
@@ -1782,6 +1911,52 @@ final class OrderService
         throw ValidationException::withMessages([
             "items.{$index}.unit_price" => "{$label} has no price in {$currency}. Enter a unit price for this line.",
         ]);
+    }
+
+    private function normalizePricingMode(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'retail';
+        }
+
+        $mode = strtolower(trim((string) $value));
+        if (! in_array($mode, ['retail', 'wholesale'], true)) {
+            throw ValidationException::withMessages([
+                'pricing_mode' => 'Pricing mode must be either retail or wholesale.',
+            ]);
+        }
+
+        return $mode;
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, ProductUnit>  $units
+     */
+    private function resolveSellingUnit(
+        mixed $unitId,
+        Product $product,
+        \Illuminate\Support\Collection $units,
+        int $index,
+        bool $requireActive,
+    ): ?ProductUnit {
+        if ($unitId === null || $unitId === '') {
+            return null;
+        }
+
+        $unit = $units->get((int) $unitId);
+        if ($unit === null || (int) $unit->product_id !== (int) $product->id) {
+            throw ValidationException::withMessages([
+                "items.{$index}.product_unit_id" => "The selected selling unit does not belong to {$product->name}.",
+            ]);
+        }
+
+        if ($requireActive && ! $unit->is_active) {
+            throw ValidationException::withMessages([
+                "items.{$index}.product_unit_id" => "The selected selling unit {$unit->name} is inactive.",
+            ]);
+        }
+
+        return $unit;
     }
 
     /**

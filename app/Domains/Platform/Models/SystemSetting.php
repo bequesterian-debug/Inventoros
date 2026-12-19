@@ -72,7 +72,7 @@ class SystemSetting extends Model
      * @param string|null $description
      * @return void
      */
-    public static function set(string $key, mixed $value, string $type = 'string', string $description = null): void
+    public static function set(string $key, mixed $value, string $type = 'string', ?string $description = null): void
     {
         static::updateOrCreate(
             ['key' => $key],

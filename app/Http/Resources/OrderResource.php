@@ -71,6 +71,7 @@ class OrderResource extends JsonResource
                 'payments' => $this->whenLoaded('payments', fn () => OrderPaymentResource::collection($this->payments)->resolve($request)),
             ]),
             'currency' => $this->currency,
+            'pricing_mode' => $this->pricing_mode ?? 'retail',
             'order_date' => $this->order_date?->toIso8601String(),
             'shipped_at' => $this->shipped_at?->toIso8601String(),
             'delivered_at' => $this->delivered_at?->toIso8601String(),

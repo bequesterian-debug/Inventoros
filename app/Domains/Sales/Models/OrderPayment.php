@@ -49,6 +49,7 @@ class OrderPayment extends Model
         'amount',
         'method',
         'reference',
+        'normalized_reference',
         'paid_at',
         'notes',
         'voided_at',

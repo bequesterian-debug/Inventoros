@@ -173,6 +173,12 @@ class OrderController extends Controller
             // New orders wait for approval (and cannot start out shipped)
             // when the organization requires order approval.
             'ordersNeedApproval' => ApprovalSettings::forOrganization((int) $request->user()->organization_id)->ordersEnabled,
+            'canRecordPayments' => $request->user()->hasPermission(Permission::RECORD_PAYMENTS),
+            'defaultPaymentMethod' => PaymentMethod::CASH->value,
+            'paymentMethods' => array_map(
+                fn (PaymentMethod $method) => ['value' => $method->value, 'label' => $method->label()],
+                PaymentMethod::cases(),
+            ),
         ]);
     }
 
@@ -187,6 +193,10 @@ class OrderController extends Controller
         $organizationId = $request->user()->organization_id;
 
         $validated = $request->validated();
+
+        if (! empty($validated['payments']) && ! $request->user()->hasPermission(Permission::RECORD_PAYMENTS)) {
+            abort(403, 'Recording payments requires the record_payments permission.');
+        }
 
         // Resolve warehouse: explicit > session > org default
         if (empty($validated['warehouse_id'])) {

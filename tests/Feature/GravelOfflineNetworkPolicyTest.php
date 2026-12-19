@@ -39,7 +39,7 @@ final class GravelOfflineNetworkPolicyTest extends TestCase
         config(['gravel.offline' => true]);
 
         $this->artisan('app:update --check')
-            ->expectsOutput('The standard updater is disabled in the GRAVEL offline edition. Use the GRAVEL Windows backup and verified offline-package procedures instead.')
+            ->expectsOutput('The Inventoros updater is disabled for GRAVEL. GRAVEL updates remain unavailable until its official signed release feed and Windows apply/rollback workflow are configured.')
             ->assertExitCode(UpdateCommand::FAILURE);
     }
 

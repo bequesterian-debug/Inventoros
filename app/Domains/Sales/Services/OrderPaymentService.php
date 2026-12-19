@@ -13,6 +13,7 @@ use App\Domains\Sales\Enums\PaymentStatus;
 use App\Domains\Sales\Enums\PaymentType;
 use App\Domains\Sales\Models\Order;
 use App\Domains\Sales\Models\OrderPayment;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -45,7 +46,7 @@ final class OrderPaymentService
     /**
      * Record a payment received against an order.
      *
-     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool}  $data
+     * @param  array{amount: mixed, method: string, reference?: string|null, paid_at?: mixed, notes?: string|null, allow_overpayment?: bool, allow_duplicate_reference?: bool}  $data
      *
      * @throws ValidationException
      */
@@ -168,6 +169,7 @@ final class OrderPaymentService
                 'voided_at' => now(),
                 'voided_by' => $actor->id,
                 'void_reason' => $reason,
+                'normalized_reference' => null,
             ])->save();
 
             $this->settle($locked);
@@ -367,6 +369,49 @@ final class OrderPaymentService
             ]);
         }
 
+        $reference = trim((string) ($data['reference'] ?? ''));
+        $normalizedReference = null;
+
+        if ($method === PaymentMethod::MPESA && $reference !== '') {
+            $candidate = mb_strtoupper($reference);
+
+            // Serialize M-Pesa reference checks across orders in this
+            // organization. The unique index acts as the final guard.
+            DB::table('organizations')
+                ->where('id', $order->organization_id)
+                ->lockForUpdate()
+                ->first();
+
+            $duplicatePaymentIds = OrderPayment::withoutGlobalScopes()
+                ->where('organization_id', $order->organization_id)
+                ->where('method', PaymentMethod::MPESA->value)
+                ->whereNull('voided_at')
+                ->whereRaw('UPPER(TRIM(reference)) = ?', [$candidate])
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+
+            $allowDuplicateReference = filter_var(
+                $data['allow_duplicate_reference'] ?? false,
+                FILTER_VALIDATE_BOOLEAN,
+            );
+
+            if ($duplicatePaymentIds !== [] && ! $allowDuplicateReference) {
+                $matchingPayments = implode(', ', array_map(
+                    static fn ($id): string => '#'.$id,
+                    $duplicatePaymentIds,
+                ));
+
+                throw ValidationException::withMessages([
+                    'reference' => "This M-Pesa reference is already recorded on payment(s) {$matchingPayments}. Review those entries before continuing.",
+                ]);
+            }
+
+            if ($duplicatePaymentIds === []) {
+                $normalizedReference = $candidate;
+            }
+        }
+
         $payment = new OrderPayment([
             'organization_id' => $order->organization_id,
             'order_id' => $order->id,
@@ -374,11 +419,27 @@ final class OrderPaymentService
             'type' => $type,
             'amount' => $amount,
             'method' => $method,
-            'reference' => $data['reference'] ?? null,
+            'reference' => $reference !== '' ? $reference : null,
+            'normalized_reference' => $normalizedReference,
             'paid_at' => $this->paidAt($data['paid_at'] ?? null),
             'notes' => $data['notes'] ?? null,
         ]);
-        $payment->save();
+        try {
+            $payment->save();
+        } catch (QueryException $exception) {
+            $databaseMessage = strtolower($exception->getMessage());
+
+            if ($normalizedReference !== null && (
+                str_contains($databaseMessage, 'normalized_reference')
+                || str_contains($databaseMessage, 'order_payments_org_normalized_ref_unique')
+            )) {
+                throw ValidationException::withMessages([
+                    'reference' => 'This M-Pesa reference was recorded at the same time. Review the payment ledger before retrying.',
+                ]);
+            }
+
+            throw $exception;
+        }
 
         return $payment;
     }

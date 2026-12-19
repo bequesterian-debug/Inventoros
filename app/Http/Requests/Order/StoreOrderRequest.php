@@ -6,6 +6,7 @@ namespace App\Http\Requests\Order;
 
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Sales\Enums\DiscountType;
+use App\Domains\Sales\Enums\PaymentMethod;
 use App\Http\Requests\Concerns\ValidatesVariantLines;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -54,6 +55,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('organization_id', $organizationId)->whereNull('deleted_at')],
             // Blank means the organization's currency (OrderService).
             'currency' => ['nullable', 'string', Rule::in(self::currencyCodes((int) $organizationId))],
+            'pricing_mode' => ['nullable', 'string', Rule::in(['retail', 'wholesale'])],
             'customer_name' => 'nullable|string|max:255',
             'customer_email' => 'nullable|email|max:255',
             'customer_address' => 'nullable|string',
@@ -68,6 +70,8 @@ final class StoreOrderRequest extends FormRequest
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['required', Rule::exists('products', 'id')->where('organization_id', $organizationId)],
             'items.*.product_variant_id' => ['nullable', Rule::exists('product_variants', 'id')->where('organization_id', $organizationId)],
+            'items.*.product_unit_id' => ['nullable', 'integer', Rule::exists('product_units', 'id')->where('organization_id', $organizationId)],
+            'items.*.pricing_mode' => ['nullable', 'string', Rule::in(['retail', 'wholesale'])],
             'items.*.quantity' => 'required|numeric|decimal:0,2|gt:0|max:2147483647',
             'items.*.unit_price' => 'required|numeric|decimal:0,2|min:0|max:99999999.99',
             'items.*.discount_type' => ['nullable', Rule::in(DiscountType::values())],
@@ -76,6 +80,16 @@ final class StoreOrderRequest extends FormRequest
             // a rate, a line's tax is the amount sent (imported lines keep theirs).
             'items.*.tax_rate' => 'nullable|numeric|decimal:0,3|min:0|max:100',
             'items.*.tax' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99',
+            // Optional POS checkout payments (split payments supported).
+            // Payment references are always optional.
+            'payments' => ['nullable', 'array', 'max:10'],
+            'payments.*.amount' => ['required_with:payments', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+            'payments.*.method' => ['required_with:payments', Rule::in(PaymentMethod::values())],
+            'payments.*.reference' => ['nullable', 'string', 'max:255'],
+            'payments.*.paid_at' => ['nullable', 'date'],
+            'payments.*.notes' => ['nullable', 'string', 'max:2000'],
+            'payments.*.allow_overpayment' => ['sometimes', 'boolean'],
+            'payments.*.allow_duplicate_reference' => ['sometimes', 'boolean'],
         ];
     }
 }

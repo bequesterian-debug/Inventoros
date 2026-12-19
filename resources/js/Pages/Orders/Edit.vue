@@ -50,6 +50,7 @@ const form = useForm({
     customer_email: props.order.customer_email,
     customer_address: props.order.customer_address,
     status: props.order.status,
+    pricing_mode: props.order.pricing_mode || 'retail',
     order_date: toIsoDate(props.order.order_date),
     shipping: props.order.shipping || 0,
     tax: parseFloat(props.orderLevelTax) || 0,
@@ -60,6 +61,8 @@ const form = useForm({
         id: item.id,
         product_id: item.product_id,
         product_variant_id: item.product_variant_id ?? null,
+        product_unit_id: item.product_unit_id ?? null,
+        pricing_mode: item.pricing_mode || props.order.pricing_mode || 'retail',
         quantity: item.quantity,
         unit_price: parseFloat(item.unit_price),
         discount_type: item.discount_type ?? '',
@@ -194,8 +197,8 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             <CustomerPicker :selected="selectedCustomer" @select="selectCustomer" @clear="clearCustomer" />
                             <p v-if="form.errors.customer_id" :class="fieldError">{{ form.errors.customer_id }}</p>
                             <div>
-                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }}</label>
-                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" required />
+                                <label for="customer_name" :class="fieldLabel">{{ t('orders.create.customerName') }} <span class="font-normal text-text-muted">({{ t('common.optional') }})</span></label>
+                                <input id="customer_name" v-model="form.customer_name" type="text" :class="fieldInput" />
                                 <p v-if="form.errors.customer_name" :class="fieldError">{{ form.errors.customer_name }}</p>
                             </div>
                             <div>
@@ -273,6 +276,18 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                             </template>
                                             <p v-if="form.errors[`items.${index}.product_variant_id`]" :class="fieldError">
                                                 {{ form.errors[`items.${index}.product_variant_id`] }}
+                                            </p>
+                                            <template v-if="productFor(item.product_id)?.units?.length">
+                                                <label :for="`unit-${index}`" class="mb-1 mt-3 block text-sm font-medium text-text-secondary">Unit</label>
+                                                <select :id="`unit-${index}`" v-model="item.product_unit_id" :class="fieldInput">
+                                                    <option :value="null">Base unit</option>
+                                                    <option v-for="unit in productFor(item.product_id).units" :key="unit.id" :value="unit.id">
+                                                        {{ unit.name }}<template v-if="unit.abbreviation"> ({{ unit.abbreviation }})</template>
+                                                    </option>
+                                                </select>
+                                            </template>
+                                            <p v-if="form.errors[`items.${index}.product_unit_id`]" :class="fieldError">
+                                                {{ form.errors[`items.${index}.product_unit_id`] }}
                                             </p>
                                         </div>
 

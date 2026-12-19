@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Sales\Models;
 
 use App\Domains\Catalog\Models\Product;
+use App\Domains\Catalog\Models\ProductUnit;
 use App\Domains\Catalog\Models\ProductVariant;
 use App\Domains\Currency\Support\Money;
 use App\Domains\Sales\Enums\DiscountType;
@@ -56,11 +57,17 @@ class OrderItem extends Model
         'order_id',
         'product_id',
         'product_variant_id',
+        'product_unit_id',
+        'unit_name',
+        'unit_abbreviation',
+        'unit_conversion_factor',
         'product_name',
         'sku',
         'quantity',
         'quantity_backordered',
+        'base_quantity',
         'unit_price',
+        'pricing_mode',
         'unit_cost',
         'unit_cost_backfilled_at',
         'subtotal',
@@ -82,8 +89,11 @@ class OrderItem extends Model
     {
         return [
             'product_variant_id' => 'integer',
+            'product_unit_id' => 'integer',
+            'unit_conversion_factor' => 'decimal:3',
             'quantity' => \App\Domains\Stock\Casts\Quantity::class,
             'quantity_backordered' => \App\Domains\Stock\Casts\Quantity::class,
+            'base_quantity' => \App\Domains\Stock\Casts\Quantity::class,
             'unit_price' => 'decimal:2',
             'unit_cost' => 'decimal:2',
             'unit_cost_backfilled_at' => 'datetime',
@@ -143,6 +153,16 @@ class OrderItem extends Model
         $cost = $variant?->purchase_price ?? $product->purchase_price;
 
         return $cost === null ? null : (string) $cost;
+    }
+
+    /**
+     * Get the selling unit snapshot associated with the order item.
+     *
+     * @return BelongsTo<ProductUnit, $this>
+     */
+    public function productUnit(): BelongsTo
+    {
+        return $this->belongsTo(ProductUnit::class, 'product_unit_id');
     }
 
     /**

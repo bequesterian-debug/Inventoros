@@ -35,6 +35,9 @@ const props = defineProps({
     // The organization's currency, and the currencies an order can be in.
     defaultCurrency: { type: String, default: 'USD' },
     currencies: { type: Array, default: () => [] },
+    canRecordPayments: { type: Boolean, default: false },
+    defaultPaymentMethod: { type: String, default: 'cash' },
+    paymentMethods: { type: Array, default: () => [] },
 });
 
 const form = useForm({
@@ -43,6 +46,7 @@ const form = useForm({
     customer_email: '',
     customer_address: '',
     currency: props.defaultCurrency,
+    pricing_mode: 'retail',
     status: 'pending',
     order_date: todayIsoDate(),
     shipping: 0,
@@ -51,6 +55,7 @@ const form = useForm({
     discount_value: null,
     notes: '',
     items: [],
+    payments: [],
 });
 const { errorSummary, errorId, fieldErrorAttrs, focusErrors } = useFormFeedback(form);
 const errorTargets = computed(() => ({
@@ -91,11 +96,13 @@ const clearCustomer = () => {
 
 const selectedProduct = ref(null);
 const selectedVariant = ref(null);
+const selectedUnit = ref(null);
 const quantity = ref(1);
 const wholesaleMode = ref(false);
 const variantError = ref('');
 
 const chosenProduct = computed(() => props.products.find(p => p.id === selectedProduct.value) ?? null);
+const availableUnits = computed(() => chosenProduct.value?.units ?? []);
 const allowsFractional = (productId) => !!props.products.find(p => p.id === productId)?.allow_fractional_sales;
 
 // A variant-tracked product is sold by variant, so its own stock is not the
@@ -112,15 +119,35 @@ const productTaxRate = (product) => (product?.tax_rate != null && product.tax_ra
 
 // Wholesale prices are stored in the product's base currency. When an order
 // uses another currency, retain the normal currency-aware retail conversion.
-const saleUnitPrice = (product, variant, currency) => {
-    if (wholesaleMode.value && !variant && product?.wholesale_price !== null && product?.wholesale_price !== undefined && String(product.currency || '').toUpperCase() === String(currency || '').toUpperCase()) {
-        return product.wholesale_price;
+const saleUnitPrice = (product, variant, currency, unit = null) => {
+    const sameCurrency = String(product?.currency || '').toUpperCase() === String(currency || '').toUpperCase();
+    const factor = unit ? (parseFloat(unit.conversion_factor) || 1) : 1;
+
+    if (wholesaleMode.value && !variant && sameCurrency) {
+        if (unit?.wholesale_price !== null && unit?.wholesale_price !== undefined) {
+            return unit.wholesale_price;
+        }
+        if (product?.wholesale_price !== null && product?.wholesale_price !== undefined) {
+            return (parseFloat(product.wholesale_price) * factor).toFixed(2);
+        }
     }
+
+    if (!variant && unit && sameCurrency) {
+        if (unit.price !== null && unit.price !== undefined) {
+            return unit.price;
+        }
+        const baseRetail = linePrice(product, null, currency);
+        return baseRetail !== null ? (baseRetail * factor).toFixed(2) : null;
+    }
+
     return linePrice(product, variant, currency);
 };
 
 const onProductChange = () => {
     selectedVariant.value = null;
+    const units = chosenProduct.value?.units ?? [];
+    const baseUnit = units.find(u => u.is_base) ?? units[0] ?? null;
+    selectedUnit.value = baseUnit ? baseUnit.id : null;
     variantError.value = '';
 };
 
@@ -137,21 +164,32 @@ const addItem = () => {
         }
     }
 
+    const unit = (product.units ?? []).find(u => u.id === selectedUnit.value) ?? null;
     const variantId = variant?.id ?? null;
-    const existingIndex = form.items.findIndex(item => item.product_id === product.id && item.product_variant_id === variantId);
+    const unitId = unit?.id ?? null;
+    const existingIndex = form.items.findIndex(item =>
+        item.product_id === product.id &&
+        item.product_variant_id === variantId &&
+        (item.product_unit_id ?? null) === unitId
+    );
     if (existingIndex >= 0) {
-        form.items[existingIndex].quantity += quantity.value;
+        form.items[existingIndex].quantity = Number((form.items[existingIndex].quantity + quantity.value).toFixed(2));
     } else {
         form.items.push({
             product_id: product.id,
             product_variant_id: variantId,
+            product_unit_id: unitId,
+            unit_name: unit?.name ?? null,
+            unit_abbreviation: unit?.abbreviation ?? null,
+            unit_conversion_factor: unit?.conversion_factor ?? '1.000',
             product_name: product.name,
             variant_title: variant?.title ?? null,
             sku: variant?.sku || product.sku,
             quantity: quantity.value,
             // The catalogue price in the order's currency (the variant's own
             // price in the product's currency); blank when there is none.
-            unit_price: saleUnitPrice(product, variant, form.currency) ?? '',
+            unit_price: saleUnitPrice(product, variant, form.currency, unit) ?? '',
+            pricing_mode: wholesaleMode.value ? 'wholesale' : 'retail',
             discount_type: '',
             discount_value: null,
             tax_rate: productTaxRate(product),
@@ -159,6 +197,7 @@ const addItem = () => {
     }
     selectedProduct.value = null;
     selectedVariant.value = null;
+    selectedUnit.value = null;
     variantError.value = '';
     quantity.value = 1;
 };
@@ -266,15 +305,37 @@ const totals = useOrderTotals(form);
 
 const money = (value) => formatMoney(value, form.currency);
 
-// Changing the order's currency re-prices every line from the catalogue in
-// that currency; a line with no price in it is left blank to fill in.
+// Changing the order's currency or wholesale mode re-prices every line from
+// the catalogue; a line with no price in that currency is left blank.
 function repriceLines() {
+    form.pricing_mode = wholesaleMode.value ? 'wholesale' : 'retail';
     for (const item of form.items) {
         const product = props.products.find(p => p.id === item.product_id);
         const variant = product?.variants?.find(v => v.id === item.product_variant_id) ?? null;
-        item.unit_price = product ? (saleUnitPrice(product, variant, form.currency) ?? '') : item.unit_price;
+        const unit = product?.units?.find(u => u.id === item.product_unit_id) ?? null;
+        item.pricing_mode = form.pricing_mode;
+        item.unit_price = product ? (saleUnitPrice(product, variant, form.currency, unit) ?? '') : item.unit_price;
     }
 }
+
+const checkoutPaidTotal = computed(() =>
+    form.payments.reduce((sum, p) => sum + (Number.parseFloat(p.amount) || 0), 0)
+);
+const checkoutBalanceDue = computed(() => Math.max(0, totals.value.total - checkoutPaidTotal.value));
+
+const addPaymentRow = () => {
+    const remaining = Math.max(0, Number((totals.value.total - checkoutPaidTotal.value).toFixed(2)));
+    form.payments.push({
+        method: props.defaultPaymentMethod || 'cash',
+        amount: remaining > 0 ? remaining : '',
+        reference: '',
+        notes: '',
+    });
+};
+
+const removePaymentRow = (index) => {
+    form.payments.splice(index, 1);
+};
 
 const submit = () => {
     if (form.processing) return;
@@ -409,6 +470,14 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                         </select>
                                         <p v-if="variantError" :class="fieldError">{{ variantError }}</p>
                                     </div>
+                                    <div v-if="availableUnits.length > 0" class="@lg:col-span-3">
+                                        <label for="add_unit" :class="fieldLabel">Unit</label>
+                                        <select id="add_unit" v-model="selectedUnit" :class="fieldInput">
+                                            <option v-for="unit in availableUnits" :key="unit.id" :value="unit.id">
+                                                {{ unit.name }}<template v-if="unit.abbreviation"> ({{ unit.abbreviation }})</template>
+                                            </option>
+                                        </select>
+                                    </div>
                                     <div class="@lg:col-span-3">
                                         <label :for="fieldIdPrefix + '-1'" :class="fieldLabel">{{ t('common.quantity') }}</label>
                                         <input :id="fieldIdPrefix + '-1'" v-model.number="quantity" type="number" :min="chosenProduct?.allow_fractional_sales ? 0.01 : 1" :step="chosenProduct?.allow_fractional_sales ? 0.01 : 1" :class="fieldInput" />
@@ -428,8 +497,9 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                      are laid out by the card's width, not the viewport's. -->
                                 <div class="flex items-start gap-3">
                                     <div class="min-w-0 flex-1">
-                                        <p class="font-medium text-text-primary">{{ item.product_name }}</p>
+                                        <p class="font-medium text-text-primary">{{ item.product_name }}<span v-if="item.unit_name" class="ms-1 text-xs font-normal text-text-secondary">({{ item.unit_abbreviation || item.unit_name }})</span></p>
                                         <p v-if="item.variant_title" class="text-xs text-text-secondary">{{ t('orders.create.variant') }}: {{ item.variant_title }}</p>
+                                        <p v-if="item.pricing_mode === 'wholesale'" class="text-xs font-medium text-status-info">Wholesale price</p>
                                         <p class="truncate text-xs text-text-tertiary" :title="`SKU: ${item.sku}`">SKU: {{ item.sku }}</p>
                                         <p v-if="form.errors[`items.${index}.product_variant_id`]" :class="fieldError" :id="errorId(`items.${index}.product_variant_id`)">{{ form.errors[`items.${index}.product_variant_id`] }}</p>
                                         <p v-if="form.errors[`items.${index}.unit_price`]" :class="fieldError" :id="errorId(`items.${index}.unit_price`)">{{ form.errors[`items.${index}.unit_price`] }}</p>
@@ -568,6 +638,44 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                             </div>
                             <p v-if="form.errors.total" :class="fieldError" :id="errorId('total')">{{ form.errors.total }}</p>
                             <p class="text-xs text-text-tertiary">{{ t('discounts.totalsComputedOnSave') }}</p>
+                        </div>
+                    </Card>
+
+                    <Card v-if="canRecordPayments && paymentMethods.length > 0" :padded="false">
+                        <div class="flex items-center justify-between px-5 pt-5">
+                            <h3 class="text-sm font-semibold text-text-primary">Payment (optional)</h3>
+                            <Button type="button" variant="secondary" size="sm" @click="addPaymentRow">
+                                <Plus :size="14" /> Add payment
+                            </Button>
+                        </div>
+                        <div class="space-y-3 p-5">
+                            <p v-if="form.payments.length === 0" class="text-xs text-text-tertiary">Leave blank to record payment later, or add one or more split payments now.</p>
+                            <div v-for="(payment, pIndex) in form.payments" :key="pIndex" class="space-y-2 rounded-lg border border-border-subtle bg-surface-canvas p-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <select v-model="payment.method" :class="fieldInput">
+                                        <option v-for="method in paymentMethods" :key="method.value" :value="method.value">{{ method.label }}</option>
+                                    </select>
+                                    <button type="button" @click="removePaymentRow(pIndex)" class="shrink-0 rounded-md p-1.5 text-text-tertiary hover:bg-surface-sunken hover:text-status-danger" aria-label="Remove payment">
+                                        <Trash2 :size="15" />
+                                    </button>
+                                </div>
+                                <input v-model="payment.amount" type="number" step="0.01" min="0.01" placeholder="Amount" :class="fieldInput" />
+                                <input v-model="payment.reference" type="text" maxlength="255" placeholder="Reference (optional)" :class="fieldInput" />
+                                <p v-if="form.errors[`payments.${pIndex}.amount`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.amount`] }}</p>
+                                <p v-if="form.errors[`payments.${pIndex}.method`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.method`] }}</p>
+                                <p v-if="form.errors[`payments.${pIndex}.reference`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.reference`] }}</p>
+                            </div>
+                            <div v-if="form.payments.length > 0" class="space-y-1 border-t border-border-subtle pt-3 text-sm">
+                                <div class="flex justify-between">
+                                    <span class="text-text-secondary">Amount paid</span>
+                                    <span class="font-medium tabular-nums text-text-primary">{{ money(checkoutPaidTotal) }}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-text-secondary">Balance due</span>
+                                    <span class="font-semibold tabular-nums text-text-primary">{{ money(checkoutBalanceDue) }}</span>
+                                </div>
+                            </div>
+                            <p v-if="form.errors.payments" :class="fieldError">{{ form.errors.payments }}</p>
                         </div>
                     </Card>
 
