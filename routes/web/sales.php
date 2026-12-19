@@ -93,6 +93,8 @@ Route::post('/orders/{order}/payments/{payment}/void', [OrderPaymentController::
 // Order Invoice PDF
 Route::get('/orders/{order}/invoice/download', [InvoiceController::class, 'download'])->name('orders.invoice.download')->middleware('permission:view_orders');
 Route::get('/orders/{order}/invoice/preview', [InvoiceController::class, 'preview'])->name('orders.invoice.preview')->middleware('permission:view_orders');
+Route::get('/orders/{order}/receipt/download', [InvoiceController::class, 'downloadReceipt'])->name('orders.receipt.download')->middleware('permission:view_orders');
+Route::get('/orders/{order}/receipt/preview', [InvoiceController::class, 'previewReceipt'])->name('orders.receipt.preview')->middleware('permission:view_orders');
 Route::post('/orders/{order}/invoice/email', [InvoiceController::class, 'email'])->name('orders.invoice.email')->middleware('permission:edit_orders');
 
 // Basic fulfillment documents are available without a paid plugin.

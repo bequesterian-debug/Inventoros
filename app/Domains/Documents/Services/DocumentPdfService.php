@@ -100,47 +100,77 @@ class DocumentPdfService
     }
 
     /**
-     * Persist the latest issued invoice privately on the local disk. In the
-     * GRAVEL Windows profile this resolves beneath the external data folder's
-     * Storage directory, which Backup-Gravel.ps1 already includes.
+     * Render a GRAVEL-branded sales receipt PDF for an order.
+     */
+    public function orderReceipt(Order $order, bool $forCustomerPortal = false, bool $showPayments = true): DomPdf
+    {
+        return Pdf::loadView(
+            'pdf.invoice',
+            $this->orderInvoiceViewData($order, $forCustomerPortal, $showPayments, 'receipt'),
+        );
+    }
+
+    /**
+     * Persist the latest issued invoice or receipt privately on the local disk.
+     * In the GRAVEL Windows profile this resolves beneath the external data
+     * folder's Storage directory, which Backup-Gravel.ps1 already includes.
      *
      * @return string Relative path on the local disk.
      */
-    public function archiveOrderInvoice(Order $order, DomPdf $pdf): string
+    public function archiveOrderInvoice(Order $order, DomPdf $pdf, string $folder = 'invoices'): string
     {
         $invoiceNumber = $this->invoiceNumbers->ensureAssigned($order);
         $contents = $pdf->output();
-        // Content-addressed filenames preserve earlier invoice snapshots if a
+        if (! str_starts_with($contents, '%PDF')) {
+            throw new RuntimeException('Generated document is not a valid PDF.');
+        }
+
+        // Content-addressed filenames preserve earlier snapshots if a
         // later payment changes the PDF while keeping duplicate downloads tidy.
         $digest = substr(hash('sha256', $contents), 0, 20);
-        $path = sprintf('invoices/%d/%s/%s.pdf', (int) $order->organization_id, $invoiceNumber, $digest);
+        $directory = in_array($folder, ['invoices', 'receipts'], true) ? $folder : 'invoices';
+        $path = sprintf('%s/%d/%s/%s.pdf', $directory, (int) $order->organization_id, $invoiceNumber, $digest);
         $disk = Storage::disk('local');
 
         if (! $disk->exists($path) && ! $disk->put($path, $contents)) {
-            throw new RuntimeException("Unable to archive invoice PDF: {$path}");
+            throw new RuntimeException("Unable to archive PDF document: {$path}");
+        }
+
+        if (! $disk->exists($path) || $disk->size($path) <= 0) {
+            throw new RuntimeException("Archived PDF document verification failed: {$path}");
         }
 
         return $path;
     }
 
     /**
-     * The data the invoice view renders: the order with its lines, the
+     * The data the invoice/receipt view renders: the order with its lines, the
      * payments and refunds that still stand (voided ones are left off the
      * customer's document), and the discount and balance figures.
      *
      * @return array<string, mixed>
      */
-    public function orderInvoiceViewData(Order $order, bool $forCustomerPortal = false, bool $showPayments = true): array
+    public function orderInvoiceViewData(Order $order, bool $forCustomerPortal = false, bool $showPayments = true, string $documentType = 'invoice'): array
     {
         $this->invoiceNumbers->ensureAssigned($order);
 
         $order->loadMissing(['items', 'organization']);
+        $isReceipt = $documentType === 'receipt';
+        $isGravel = (bool) config('gravel.offline') || in_array(config('gravel.edition'), ['offline', 'network'], true);
+        $timezone = $order->organization?->timezone ?: config('app.timezone', 'UTC');
+        $generatedAt = now($timezone);
 
         return [
             'order' => $order,
             'organization' => $order->organization,
             'invoiceNumber' => $order->invoice_number,
-            'generatedDate' => now()->format('F j, Y'),
+            'documentType' => $isReceipt ? 'receipt' : 'invoice',
+            'documentTitle' => $isReceipt ? 'RECEIPT' : 'INVOICE',
+            'documentLabel' => $isReceipt ? 'Receipt' : 'Invoice',
+            'isGravel' => $isGravel,
+            'isWholesaleOrder' => ($order->pricing_mode ?? 'retail') === 'wholesale',
+            'generatedDate' => $generatedAt->format('F j, Y'),
+            'generatedDateTime' => $generatedAt->format('F j, Y H:i'),
             'lineDiscountTotal' => $order->lineDiscountTotal(),
             'orderDiscountAmount' => $order->orderDiscountAmount(),
             // Lines carry their own tax (by rate or as an amount): the lines
@@ -162,5 +192,12 @@ class DocumentPdfService
         $this->invoiceNumbers->ensureAssigned($order);
 
         return $order->invoice_number.'.pdf';
+    }
+
+    public function orderReceiptFilename(Order $order): string
+    {
+        $this->invoiceNumbers->ensureAssigned($order);
+
+        return 'RECEIPT-'.$order->invoice_number.'.pdf';
     }
 }

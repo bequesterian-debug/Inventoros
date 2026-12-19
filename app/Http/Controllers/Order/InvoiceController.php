@@ -56,6 +56,34 @@ class InvoiceController extends Controller
     }
 
     /**
+     * Download the GRAVEL sales receipt PDF for an order and archive it locally.
+     */
+    public function downloadReceipt(Request $request, Order $order): Response
+    {
+        $this->authorizeOrder($request, $order);
+
+        $pdf = $this->pdfs->orderReceipt($order, showPayments: PaymentVisibility::allows($request->user()));
+        $filename = $this->pdfs->orderReceiptFilename($order);
+        $this->pdfs->archiveOrderInvoice($order, $pdf, 'receipts');
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Preview the GRAVEL sales receipt PDF for an order in the browser.
+     */
+    public function previewReceipt(Request $request, Order $order): Response
+    {
+        $this->authorizeOrder($request, $order);
+
+        $pdf = $this->pdfs->orderReceipt($order, showPayments: PaymentVisibility::allows($request->user()));
+        $filename = $this->pdfs->orderReceiptFilename($order);
+        $this->pdfs->archiveOrderInvoice($order, $pdf, 'receipts');
+
+        return $pdf->stream($filename);
+    }
+
+    /**
      * Email the invoice PDF to the order's customer.
      */
     public function email(SendDocumentEmailRequest $request, Order $order, OrderInvoiceEmailService $emails): RedirectResponse

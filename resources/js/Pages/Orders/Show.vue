@@ -220,6 +220,16 @@ const formatOrderDate = (date, long = false) =>
                     variant="secondary"
                     size="sm"
                     as="a"
+                    :href="route('orders.receipt.download', order.id)"
+                >
+                    <Download :size="14" />
+                    Receipt PDF
+                </Button>
+                <Button
+                    v-if="hasPermission('view_orders')"
+                    variant="secondary"
+                    size="sm"
+                    as="a"
                     :href="route('orders.invoice.download', order.id)"
                 >
                     <Download :size="14" />

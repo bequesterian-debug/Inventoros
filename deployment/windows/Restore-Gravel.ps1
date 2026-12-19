@@ -44,6 +44,24 @@ $backupVersion = if ($backupVersionLine) { $backupVersionLine.Line.Substring(8).
 if ($currentVersion -ne $backupVersion) {
     throw "Backup version $backupVersion does not match installed GRAVEL version $currentVersion. Restore with the matching application version to avoid a schema mismatch."
 }
+
+$expectedDbHashLine = Select-String -Path $manifest -Pattern '^DatabaseSha256=' | Select-Object -First 1
+if ($expectedDbHashLine) {
+    $expectedDbHash = $expectedDbHashLine.Line.Substring(15).Trim().ToLowerInvariant()
+    $actualDbHash = (Get-FileHash -LiteralPath $backupDatabase -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualDbHash -ne $expectedDbHash) {
+        throw 'Backup database checksum verification failed. The backup may be corrupted or modified. Restore cancelled.'
+    }
+}
+$expectedEnvHashLine = Select-String -Path $manifest -Pattern '^EnvSha256=' | Select-Object -First 1
+if ($expectedEnvHashLine) {
+    $expectedEnvHash = $expectedEnvHashLine.Line.Substring(10).Trim().ToLowerInvariant()
+    $actualEnvHash = (Get-FileHash -LiteralPath $backupEnv -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualEnvHash -ne $expectedEnvHash) {
+        throw 'Backup environment checksum verification failed. The backup may be corrupted or modified. Restore cancelled.'
+    }
+}
+
 if (-not $Force) {
     $confirmation = Read-Host 'This replaces the current GRAVEL database, environment key, and uploaded files. Type RESTORE to continue'
     if ($confirmation -cne 'RESTORE') {
@@ -85,13 +103,33 @@ $shmSwapped = $false
 $envSwapped = $false
 $storageSwapped = $false
 
+$tempRestoreScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-restore-" + [guid]::NewGuid().ToString('N') + '.php')
+
 try {
     if (Test-Path -LiteralPath $databasePath) {
         & (Join-Path $PSScriptRoot 'Backup-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot
     }
 
-    $restoreCode = '$source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY); $target = new SQLite3($argv[2]); $ok = $source->backup($target); $target->close(); $source->close(); if (!$ok) { fwrite(STDERR, "SQLite restore staging failed.".PHP_EOL); exit(3); } $check = new SQLite3($argv[2], SQLITE3_OPEN_READONLY); $result = $check->querySingle("PRAGMA integrity_check"); $check->close(); if ($result !== "ok") { fwrite(STDERR, "Restored database integrity check failed: ".$result.PHP_EOL); exit(4); }'
-    & $phpPath -r $restoreCode $backupDatabase $stageDatabase
+    [System.IO.File]::WriteAllText($tempRestoreScript, @'
+<?php
+$source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY);
+$target = new SQLite3($argv[2]);
+$ok = $source->backup($target);
+$target->close();
+$source->close();
+if (!$ok) {
+    fwrite(STDERR, 'SQLite restore staging failed.' . PHP_EOL);
+    exit(3);
+}
+$check = new SQLite3($argv[2], SQLITE3_OPEN_READONLY);
+$result = $check->querySingle('PRAGMA integrity_check');
+$check->close();
+if ($result !== 'ok') {
+    fwrite(STDERR, 'Restored database integrity check failed: ' . $result . PHP_EOL);
+    exit(4);
+}
+'@, ([System.Text.UTF8Encoding]::new($false)))
+    & $phpPath $tempRestoreScript $backupDatabase $stageDatabase
     if ($LASTEXITCODE -ne 0) { throw 'The backup database failed verification; the live data was not replaced.' }
 
     Copy-Item -LiteralPath $backupEnv -Destination $stageEnv -Force
@@ -133,6 +171,7 @@ try {
     if (Test-Path -LiteralPath $oldShm) { Move-Item -LiteralPath $oldShm -Destination "$databasePath-shm" }
     throw
 } finally {
+    Remove-Item -LiteralPath $tempRestoreScript -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $stageDatabase -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $stageEnv -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $stageStorage -Recurse -Force -ErrorAction SilentlyContinue
