@@ -320,7 +320,7 @@ if (!function_exists('get_page_components')) {
      */
     function get_page_components(string $page, string $slot): array
     {
-        if (config('gravel.offline') && ! config('gravel.features.plugins', true)) {
+        if (! \App\Support\GravelEdition::featureEnabled('plugins')) {
             return [];
         }
 

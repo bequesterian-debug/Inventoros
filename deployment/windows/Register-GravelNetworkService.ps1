@@ -1,0 +1,51 @@
+[CmdletBinding()]
+param(
+    [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$DataRoot = (Join-Path $env:ProgramData 'GRAVEL\Network'),
+    [string]$TaskName = 'GRAVEL-Network-Server',
+    [string]$PostgresServiceName = 'postgresql-x64-17',
+    [int]$HttpPort = 8080,
+    [int]$FastCgiPort = 9000,
+    [string]$CaddyPath
+)
+
+$ErrorActionPreference = 'Stop'
+$AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
+$DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$startScript = Join-Path $AppRoot 'deployment\windows\Start-GravelNetwork.ps1'
+if (-not (Test-Path -LiteralPath $startScript)) {
+    throw "Start-GravelNetwork.ps1 not found at $startScript"
+}
+
+$argList = "-NoProfile -ExecutionPolicy Bypass -File `"$startScript`" -AppRoot `"$AppRoot`" -DataRoot `"$DataRoot`" -HttpPort $HttpPort -FastCgiPort $FastCgiPort"
+if ($CaddyPath) {
+    $argList += " -CaddyPath `"$CaddyPath`""
+}
+
+# Run as the current Windows account so DPAPI-encrypted postgres-password.xml remains decryptable.
+$currentUser = "$env:USERDOMAIN\$env:USERNAME"
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argList -WorkingDirectory $AppRoot
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -RestartCount 5 `
+    -RestartInterval (New-TimeSpan -Minutes 1) `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -MultipleInstances IgnoreNew
+
+Register-ScheduledTask `
+    -TaskName $TaskName `
+    -Action $action `
+    -Trigger $trigger `
+    -Settings $settings `
+    -User $currentUser `
+    -RunLevel Highest `
+    -Description "GRAVEL Network Edition central server (Caddy + php-cgi fronting loopback PostgreSQL service $PostgresServiceName)." `
+    -Force | Out-Null
+
+Write-Host "Registered Windows startup task '$TaskName' under account '$currentUser'."
+Write-Host "It starts automatically at boot and retries up to 5 times (1-minute interval) on failure."
+Write-Host "To start now:   Start-ScheduledTask -TaskName '$TaskName'"
+Write-Host "To check state: Get-ScheduledTaskInfo -TaskName '$TaskName'"

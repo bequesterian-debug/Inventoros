@@ -1,52 +1,102 @@
-# GRAVEL network edition for Windows
+# GRAVEL Network Edition for Windows
 
-The network edition has one central shop computer, one PostgreSQL database on that computer, and one browser application served by that computer. Owner and employee devices use a browser; they do not install GRAVEL and do not receive local databases. The offline edition remains a separate single-computer SQLite installation using `Install-Gravel.ps1` and `Start-Gravel.ps1`.
+The network edition runs on **one central shop computer** hosting **one PostgreSQL database** (loopback only) and **one production web application stack** (`Caddy` + bundled `php-cgi.exe` over FastCGI on loopback). Owner and employee devices connect through a standard web browser; they do not install GRAVEL or keep local databases.
+
+The standalone SQLite offline edition (`Install-Gravel.ps1`, `Start-Gravel.ps1`, `Backup-Gravel.ps1`, `Restore-Gravel.ps1`) remains completely separate and unaffected.
 
 ```text
-Owner/employee browser ── HTTPS ──┐
-                                 ├── central Windows shop computer
-LAN browser ───────────── HTTPS ─┘      ├── GRAVEL PHP app (loopback only)
-                                        ├── PostgreSQL (loopback only)
-                                        └── protected GRAVEL data/backups
+Remote Owner Browser ── Tailscale (HTTPS) ──┐
+                                            ├── Central Windows Shop Computer
+Shop LAN Browsers ───── HTTP/HTTPS (LAN) ───┘      ├── Caddy web server (reverse proxy)
+                                                   ├── php-cgi.exe FastCGI (127.0.0.1:9000)
+                                                   ├── PostgreSQL service (127.0.0.1:5432 ONLY)
+                                                   └── Protected Data / Storage / Backups
 ```
 
-## First installation
+## Security Boundaries
 
-Run these commands in an elevated PowerShell session on the central shop computer. Keep the application and data paths separate. `Install-GravelNetwork.ps1` refuses an existing target and never mirrors over an existing application.
+- **PostgreSQL (`127.0.0.1:5432`):** MUST stay bound to `listen_addresses = '127.0.0.1'` in `postgresql.conf`. Never open port `5432` on Windows Firewall or the router. `Start-GravelNetwork.ps1` refuses to start if `network.json` specifies a non-loopback PostgreSQL host.
+- **PHP FastCGI (`127.0.0.1:9000`):** Bundled `php-cgi.exe` binds to loopback only. `php artisan serve` is **not** used in the network edition.
+- **No cloud database & no Cloudflare Tunnel:** All remote owner access uses **Tailscale** private networking.
+- **Windows Firewall (Private profile only):** Allow inbound TCP `8080` (or configured `HttpPort`) on the **Private** network profile only for shop LAN computers. Never allow `Public` profile inbound access, port `9000`, or port `5432`.
 
 ```powershell
-.\Install-GravelNetwork.ps1 -SourceRoot 'C:\path\to\GRAVEL-Windows-Offline' `
+# Run elevated on the central shop computer (Private LAN profile only)
+New-NetFirewallRule -DisplayName "GRAVEL Network Web (Private LAN)" `
+    -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -Action Allow
+```
+
+## First Installation
+
+1. Install **PostgreSQL 16/17** as a Windows service on the central shop computer. Confirm `listen_addresses = '127.0.0.1'` and create one database (`gravel`) and one application role (`gravel_app`).
+2. Install **Caddy** (`caddy.exe`) under `runtime\caddy\caddy.exe` or on system `PATH`.
+3. Run elevated PowerShell scripts:
+
+```powershell
+.\Install-GravelNetwork.ps1 -SourceRoot 'C:\path\to\GRAVEL' `
   -InstallRoot 'C:\Program Files\GRAVEL\Network\Current' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network'
 
 .\Initialize-GravelNetwork.ps1 `
-  -PublicUrl 'https://gravel.shop.example' `
+  -PublicUrl 'http://127.0.0.1:8080' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
   -DatabaseHost '127.0.0.1' -DatabaseName 'gravel' -DatabaseUser 'gravel_app'
 ```
 
-Install PostgreSQL as a service on that same central computer first. Create one database and a least-privilege application role, and keep PostgreSQL listening on loopback. Initialize GRAVEL under the Windows account that will run it; the PostgreSQL password is stored with Windows DPAPI encryption for that account. The profile contains no SQLite database.
+Initialize under the exact Windows account that will run the server; `postgres-password.xml` is encrypted with Windows DPAPI for that account.
 
-Start GRAVEL with `Start-GravelNetwork.ps1`. It checks for PHP 8.4.1+ with PDO PostgreSQL and starts the app on `127.0.0.1:43127`. The app port is loopback-only; never open it on the router or Windows Firewall. Migrations are not run at startup. Complete the one-time installer through the HTTPS proxy at `/install`, then save the owner account credentials securely.
+## Service Startup & Automatic Recovery
 
-## Browser access and TLS
+Register the auto-start Windows Scheduled Task (runs at boot under the same Windows account, retries up to 5 times at 1-minute intervals on failure):
 
-Place an HTTPS reverse proxy on the central computer in front of `http://127.0.0.1:43127`. Use `https://gravel.shop.example` as the shared browser address. For the LAN, configure split-horizon DNS so that hostname resolves to the central computer's private address and the local reverse proxy presents a valid certificate for that hostname. For remote access, use an outbound Cloudflare Tunnel protected by Cloudflare Access (owner identity allowlist and MFA); route it to the loopback reverse proxy. The tunnel makes no inbound router port mapping. Set `TRUSTED_PROXIES` to the exact local proxy address; do not trust arbitrary proxy headers.
+```powershell
+.\Register-GravelNetworkService.ps1 `
+  -AppRoot 'C:\Program Files\GRAVEL\Network\Current' `
+  -DataRoot 'C:\ProgramData\GRAVEL\Network' `
+  -HttpPort 8080 -FastCgiPort 9000
+```
 
-Staff and owners need only a browser and their existing identity provider sign-in. Both routes reach the same central GRAVEL process and PostgreSQL database. Do not configure per-device databases, synchronization jobs, public PostgreSQL access, or direct public access to the PHP port. The LAN hostname can work without Internet when local DNS, certificate, and reverse proxy stay on the shop network; remote access requires the Internet and the tunnel service.
+Manual control:
+- Start: `.\Start-GravelNetwork.ps1 -AppRoot ... -DataRoot ...`
+- Stop:  `.\Stop-GravelNetwork.ps1 -DataRoot ...`
+- Unregister task (keeps business data intact): `.\Unregister-GravelNetworkService.ps1 -DataRoot ...`
 
-The public hostname, DNS provider, certificate mechanism, and Cloudflare Access identities must be chosen for the real shop before deployment. No tunnel, certificate, firewall rule, or live service is created by this development change.
+## Local LAN & Remote Owner Access (Tailscale)
 
-## Backups
+- **Shop LAN computers:** Open `http://<SHOP-COMPUTER-LAN-IP>:8080` in a browser. Works even without internet access as long as the local network and shop computer stay running.
+- **Remote owner device:** Install Tailscale on both the central shop computer and the owner's remote device, join the same tailnet, and run on the shop computer:
 
-Run `Backup-GravelNetwork.ps1` on the central computer under the same Windows account. It briefly stops the GRAVEL web process, writes a PostgreSQL custom-format dump with `pg_dump`, verifies that `pg_restore --list` can read it, copies GRAVEL storage/configuration, and writes a SHA-256 manifest. PostgreSQL remains local; browser devices never connect to port 5432.
+```powershell
+tailscale serve --bg 8080
+```
 
-Use an encrypted, access-controlled volume for `C:\ProgramData\GRAVEL\Network\Backups` and copy verified backups to a separate protected destination. A PostgreSQL restore/rollback workflow is a separate operation and must restore into a staging database before replacing the live database; do not use `pg_restore --clean` against customer data as an ad hoc recovery step.
+Tailscale provides an encrypted HTTPS URL (`https://<shop-pc>.<tailnet>.ts.net`) visible only to authorized devices in the tailnet. Set `TRUSTED_PROXIES=127.0.0.1` in `.env` when fronting with `tailscale serve`.
 
-## Boundaries
+## Owner & Employee Roles
 
-- SQLite, backups, configuration and uploads for standalone edition stay in its per-install data root.
-- PostgreSQL, sessions, cache, configuration, uploads and backups for network edition stay on the central shop computer.
-- Network clients receive HTML/JS over HTTPS and hold no authoritative business data.
-- Only the central application account connects to PostgreSQL; the database does not accept employee/owner device connections.
-- Updating the network edition will back up the one central PostgreSQL database and app data, migrate that database once, health-check the central app, and switch all browsers to that updated app. No device synchronization is involved.
+Use `App\Domains\Organizations\Support\GravelRoles::ensureForOrganization($org)`:
+- **Shop Owner (`gravel-owner-{orgId}`):** Full oversight — users, roles, settings, reports, exports/imports, activity/audit logs, products, orders, payments, deletes.
+- **Shop Employee (`gravel-employee-{orgId}`):** Daily POS operations — view products, manage customers, create/edit/view orders, record payments, download receipts. Explicitly denied (HTTP `403`) users, roles, settings, activity logs, reports, import/export, and destructive deletes.
+
+## Backups & Safe Staging Restore
+
+- **Backup:** Run `.\Backup-GravelNetwork.ps1`. Stops Caddy/php-cgi briefly, writes a custom-format PostgreSQL dump (`pg_dump --format=custom`), validates readability with `pg_restore --list`, copies `.env`, `network.json`, `postgres-password.xml`, and `Storage` (including archived PDF receipts), records SHA-256 checksums in `BACKUP-MANIFEST.txt`, and restarts the web stack.
+- **Restore (staging + atomic cutover):** Run `.\Restore-GravelNetwork.ps1 -BackupDirectory <path>`.
+  1. Verifies manifest version and SHA-256 checksums for dump, `.env`, `network.json`, and encrypted secret.
+  2. Stops Caddy and php-cgi.
+  3. Takes a mandatory pre-restore safety backup of the current live DB and Storage.
+  4. Restores into a **new staging database** (`<db>_staging_<timestamp>`) and verifies all 5 core tables exist.
+  5. Terminates remaining active DB connections and atomically swaps databases via `ALTER DATABASE ... RENAME`.
+  6. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back automatically on failure.
+
+## SQLite-to-PostgreSQL Migration (Optional / Secondary)
+
+Migrating an existing standalone SQLite database into a fresh PostgreSQL network database is intentionally treated as an optional, separate step and does not block core network deployment. Always verify counts, decimal quantities, and receipts in a disposable staging PostgreSQL database before cutover.
+
+## Verification Checklist (Live Two-Device Testing Required)
+
+- [ ] Two separate computers on the shop LAN can log in concurrently and see shared stock/orders.
+- [ ] Remote owner device over Tailscale (`https://<shop-pc>.<tailnet>.ts.net`) can view dashboard, reports, payments, and audit logs.
+- [ ] Confirm port `5432` and port `9000` are unreachable from another LAN device.
+- [ ] Confirm employee account receives `403` on owner-only routes.
+- [ ] Reboot central shop computer and confirm PostgreSQL + GRAVEL task restart cleanly without manual intervention.

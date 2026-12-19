@@ -173,7 +173,7 @@ class AppServiceProvider extends ServiceProvider
         // their registry on every request still issued a database query (and
         // attempted plugin autoload work) even though no plugin could run.
         // The network edition retains the full hosted plugin behaviour.
-        $pluginsEnabled = ! config('gravel.offline') || config('gravel.features.plugins', true);
+        $pluginsEnabled = \App\Support\GravelEdition::featureEnabled('plugins');
         if ($pluginsEnabled && file_exists(base_path('plugins'))) {
             $pluginService = app(PluginService::class);
             $pluginService->loadActivePlugins();
