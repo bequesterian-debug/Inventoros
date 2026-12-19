@@ -439,7 +439,7 @@ const searchKeys = isMac ? 'Meta+K' : 'Control+K';
                 @pointerleave="tooltipsHidden = false"
             >
                 <div class="workspace-rail-logo">
-                    <img src="/images/brand/gravel.svg" alt="GRAVEL" />
+                    <img src="/images/brand/gravel-icon.png" alt="GRAVEL" class="rounded-md object-contain" />
                 </div>
                 <nav class="workspace-rail-sections" :aria-label="t('nav.sectionSwitcher')">
                     <button

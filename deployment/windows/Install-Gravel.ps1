@@ -148,12 +148,16 @@ New-Item -ItemType Directory -Force -Path $programs | Out-Null
 
 if (-not $NoShortcuts) {
     $shell = New-Object -ComObject WScript.Shell
+    $iconPath = Join-Path $InstallRoot 'public\images\brand\gravel-icon.ico'
     function New-GravelShortcut([string]$Path, [string]$Script, [string]$Label) {
         $shortcut = $shell.CreateShortcut($Path)
         $shortcut.TargetPath = $powershell
         $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '" -DataRoot "' + $DataRoot + '"'
         $shortcut.WorkingDirectory = $InstallRoot
         $shortcut.Description = $Label
+        if (Test-Path -LiteralPath $iconPath) {
+            $shortcut.IconLocation = "$iconPath,0"
+        }
         $shortcut.Save()
     }
     New-GravelShortcut (Join-Path $programs 'GRAVEL.lnk') $startScript 'Start GRAVEL inventory management'

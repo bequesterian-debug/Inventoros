@@ -244,7 +244,16 @@
                 <tr>
                     <td style="width: 60%;">
                         @if($isGravel ?? false)
-                            <div class="brand-mark">GRAVEL</div>
+                            @php
+                                $gravelIconPath = public_path('images/brand/gravel-icon.png');
+                                $gravelIconUri = is_file($gravelIconPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($gravelIconPath)) : null;
+                            @endphp
+                            <div style="margin-bottom: 6px;">
+                                @if($gravelIconUri)
+                                    <img src="{{ $gravelIconUri }}" alt="GRAVEL" style="height: 28px; width: 28px; vertical-align: middle; margin-right: 6px;" />
+                                @endif
+                                <span class="brand-mark" style="vertical-align: middle; margin-bottom: 0;">GRAVEL</span>
+                            </div>
                         @endif
                         <div class="company-name">{{ $organization->name }}</div>
                         <div class="company-details">

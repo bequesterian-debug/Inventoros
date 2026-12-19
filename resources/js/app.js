@@ -10,7 +10,7 @@ import { applyRegionalProp } from './lib/formatSettings';
 import { applyActiveOrganization, withOrganizationHeader } from './lib/activeOrganization';
 import { installPluginRuntime, loadPluginAssets, resolveRuntimePage } from './plugins/runtime';
 
-const appName = document.querySelector('meta[name="application-name"]')?.content || 'Inventoros';
+const appName = document.querySelector('meta[name="application-name"]')?.content || 'GRAVEL';
 
 // window.Inventoros: Vue plus the plugin SDK, for pre-built plugin bundles
 // that are imported at runtime (see ./plugins/runtime.js).
