@@ -84,7 +84,18 @@ $env:DB_USERNAME = [string]$network.database_user
 $env:APP_URL = [string]$network.public_url
 
 $logsDir = Join-Path $DataRoot 'Logs'
-New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+$requiredDirs = @(
+    $logsDir,
+    (Join-Path $DataRoot 'Storage\app\public'),
+    (Join-Path $DataRoot 'Storage\framework\cache\data'),
+    (Join-Path $DataRoot 'Storage\framework\sessions'),
+    (Join-Path $DataRoot 'Storage\framework\views'),
+    (Join-Path $DataRoot 'Storage\logs'),
+    (Join-Path $DataRoot 'Storage\receipts')
+)
+foreach ($dir in $requiredDirs) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+}
 
 # Verify central PostgreSQL connectivity before starting web processes
 $tempCheckScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-pg-check-" + [guid]::NewGuid().ToString('N') + '.php')

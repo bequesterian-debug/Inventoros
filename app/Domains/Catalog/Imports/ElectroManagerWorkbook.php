@@ -190,16 +190,39 @@ final class ElectroManagerWorkbook
         DB::transaction(function () use ($preview, $actor, $nameOccurrences, &$created, &$updated): void {
             $organizationId = (int) $actor->organization_id;
             abort_unless($organizationId > 0, 403);
+
+            // Preload existing products and categories once under row locks so
+            // large workbooks (1,000+ rows) avoid O(N^2) per-row NOT IN / LOWER
+            // full-table scans on both SQLite and PostgreSQL.
+            $existingProducts = Product::withTrashed()
+                ->where('organization_id', $organizationId)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $productsBySku = [];
+            $productsByName = [];
+            foreach ($existingProducts as $existingProduct) {
+                if ($existingProduct->sku !== null && $existingProduct->sku !== '') {
+                    $productsBySku[(string) $existingProduct->sku] = $existingProduct;
+                }
+                $key = mb_strtolower(trim((string) $existingProduct->name));
+                $productsByName[$key][] = $existingProduct;
+            }
+
+            $categoriesByName = [];
+            foreach (ProductCategory::query()->where('organization_id', $organizationId)->get() as $existingCategory) {
+                $categoriesByName[mb_strtolower(trim((string) $existingCategory->name))] = $existingCategory;
+            }
+
+            $warehouseAccess = app(WarehouseAccessService::class);
+            $approvalService = app(ApprovalService::class);
             $matchedProductIds = [];
             $nameQueues = [];
 
             foreach ($preview['rows'] as $row) {
                 $nameKey = mb_strtolower(trim((string) $row['name']));
-                $product = Product::withTrashed()
-                    ->where('organization_id', $organizationId)
-                    ->where('sku', $row['sku'])
-                    ->lockForUpdate()
-                    ->first();
+                $product = $productsBySku[(string) $row['sku']] ?? null;
 
                 // The four-column export intentionally omits SKU and category.
                 // Match unique names directly; for repeated descriptions (e.g.
@@ -207,33 +230,27 @@ final class ElectroManagerWorkbook
                 // 1-to-1 when counts agree so export -> re-import never duplicates.
                 if ($product === null) {
                     if ($nameOccurrences[$nameKey] === 1) {
-                        $matches = Product::withTrashed()
-                            ->where('organization_id', $organizationId)
-                            ->whereRaw('LOWER(name) = ?', [$nameKey])
-                            ->when($matchedProductIds !== [], fn ($q) => $q->whereNotIn('id', $matchedProductIds))
-                            ->lockForUpdate()
-                            ->limit(2)
-                            ->get();
-                        if ($matches->count() > 1) {
-                            throw ValidationException::withMessages([
-                                'file' => "{$row['worksheet']} row {$row['row']}: item description matches multiple existing products; resolve the duplicate names before importing.",
-                            ]);
+                        $unmatched = [];
+                        foreach ($productsByName[$nameKey] ?? [] as $candidate) {
+                            if (! isset($matchedProductIds[(int) $candidate->id])) {
+                                $unmatched[] = $candidate;
+                                if (count($unmatched) > 1) {
+                                    throw ValidationException::withMessages([
+                                        'file' => "{$row['worksheet']} row {$row['row']}: item description matches multiple existing products; resolve the duplicate names before importing.",
+                                    ]);
+                                }
+                            }
                         }
-                        $product = $matches->first();
+                        $product = $unmatched[0] ?? null;
                     } else {
                         if (! array_key_exists($nameKey, $nameQueues)) {
-                            $existing = Product::withTrashed()
-                                ->where('organization_id', $organizationId)
-                                ->whereRaw('LOWER(name) = ?', [$nameKey])
-                                ->orderBy('id')
-                                ->lockForUpdate()
-                                ->get();
-                            if ($existing->count() > 0 && $existing->count() !== $nameOccurrences[$nameKey]) {
+                            $existing = $productsByName[$nameKey] ?? [];
+                            if ($existing !== [] && count($existing) !== $nameOccurrences[$nameKey]) {
                                 throw ValidationException::withMessages([
-                                    'file' => "{$row['worksheet']} row {$row['row']}: '{$row['name']}' appears {$nameOccurrences[$nameKey]} time(s) in this workbook but {$existing->count()} time(s) in inventory; resolve the mismatch before importing.",
+                                    'file' => "{$row['worksheet']} row {$row['row']}: '{$row['name']}' appears {$nameOccurrences[$nameKey]} time(s) in this workbook but ".count($existing)." time(s) in inventory; resolve the mismatch before importing.",
                                 ]);
                             }
-                            $nameQueues[$nameKey] = $existing->all();
+                            $nameQueues[$nameKey] = $existing;
                         }
 
                         if ($nameQueues[$nameKey] !== []) {
@@ -243,7 +260,7 @@ final class ElectroManagerWorkbook
                 }
 
                 if ($product !== null) {
-                    $matchedProductIds[] = (int) $product->id;
+                    $matchedProductIds[(int) $product->id] = true;
                 }
 
                 if ($product !== null) {
@@ -257,16 +274,15 @@ final class ElectroManagerWorkbook
 
                 $categoryId = $product?->category_id;
                 if (filled($row['category'])) {
-                    $category = ProductCategory::query()
-                        ->where('organization_id', $organizationId)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($row['category'])])
-                        ->first();
+                    $catKey = mb_strtolower(trim((string) $row['category']));
+                    $category = $categoriesByName[$catKey] ?? null;
                     if ($category === null) {
                         $category = ProductCategory::create([
                             'organization_id' => $organizationId,
                             'name' => $row['category'],
                             'is_active' => true,
                         ]);
+                        $categoriesByName[$catKey] = $category;
                     }
                     $categoryId = $category->id;
                 }
@@ -276,15 +292,14 @@ final class ElectroManagerWorkbook
                 if (abs($delta) >= 0.005) {
                     $this->requirePermission($actor, Permission::MANAGE_STOCK, 'Changing stock requires manage_stock.');
                     if ($product !== null) {
-                        app(WarehouseAccessService::class)->authorizeLocation($actor, $product->location_id === null ? null : (int) $product->location_id);
+                        $warehouseAccess->authorizeLocation($actor, $product->location_id === null ? null : (int) $product->location_id);
                     } elseif ($delta > 0) {
                         // ElectroManager has no location field, so opening
                         // stock is unassigned; warehouse-restricted users
                         // cannot place stock outside their assigned bins.
-                        app(WarehouseAccessService::class)->authorizeLocation($actor, null);
+                        $warehouseAccess->authorizeLocation($actor, null);
                     }
-                    $stockProduct = $product;
-                    if ($stockProduct !== null && app(ApprovalService::class)->stockAdjustmentNeedsApproval($stockProduct, null, $delta)) {
+                    if ($product !== null && $approvalService->stockAdjustmentNeedsApproval($product, null, $delta)) {
                         throw ValidationException::withMessages([
                             'file' => "{$row['worksheet']} row {$row['row']}: the stock adjustment requires approval and was not imported.",
                         ]);
@@ -307,6 +322,9 @@ final class ElectroManagerWorkbook
                         'organization_id' => $organizationId,
                         'stock' => 0,
                     ]);
+                    $productsBySku[(string) $product->sku] = $product;
+                    $productsByName[$nameKey][] = $product;
+                    $matchedProductIds[(int) $product->id] = true;
                 } else {
                     $product->update($data);
                 }
