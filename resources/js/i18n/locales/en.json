@@ -661,6 +661,16 @@
         "title": "Wholesale pricing",
         "description": "Use saved wholesale prices for eligible products added to this sale.",
         "toggle": "Wholesale"
+      },
+      "unit": "Unit",
+      "wholesalePriceBadge": "Wholesale price",
+      "checkoutPayment": {
+        "title": "Payment (optional)",
+        "add": "Add payment",
+        "hint": "Leave blank to record payment later, or add one or more split payments now.",
+        "remove": "Remove payment",
+        "amountPlaceholder": "Amount",
+        "referencePlaceholder": "Reference (optional)"
       }
     },
     "show": {
@@ -708,7 +718,8 @@
       "reject": "Reject",
       "downloadInvoice": "Download Invoice",
       "previewInvoice": "Preview Invoice",
-      "createReturn": "Create Return"
+      "createReturn": "Create Return",
+      "downloadReceipt": "Receipt PDF"
     },
     "edit": {
       "title": "Edit Order",
@@ -726,7 +737,8 @@
       "updatingOrder": "Updating Order...",
       "updateOrder": "Update Order",
       "viewDetails": "View Order Details",
-      "removeItem": "Remove item"
+      "removeItem": "Remove item",
+      "baseUnit": "Base unit"
     },
     "index": {
       "description": "Customer orders from every channel."
@@ -1490,6 +1502,27 @@
         "failed": "Failed",
         "expired": "Expired"
       }
+    },
+    "electromanager": {
+      "title": "ElectroManager workbook",
+      "description": "Uses Item Description, Buying Price (KES), Selling Price (KES), and Quantity across all workbook sheets. The original workbook is read only.",
+      "exportDescription": "Download a compatible workbook containing exactly those four columns.",
+      "exportButton": "Export ElectroManager workbook",
+      "chooseFile": "Choose an .xlsx workbook",
+      "reading": "Reading workbook...",
+      "previewButton": "Preview and validate",
+      "sheetSummary": "{name} · {sections} header sections · {products} products",
+      "fixErrors": "Fix these rows before importing:",
+      "errorWithRow": "{worksheet} row {row}: {errors}",
+      "errorWithoutRow": "{worksheet}: {errors}",
+      "colLocation": "Worksheet / row",
+      "colDescription": "Item Description",
+      "colBuyingPrice": "Buying Price (KES)",
+      "colSellingPrice": "Selling Price (KES)",
+      "colQuantity": "Quantity",
+      "colGeneratedSku": "Generated SKU",
+      "importButton": "Import {count} validated product rows",
+      "noRows": "No product rows were found; nothing can be imported."
     }
   },
   "notifications": {
@@ -4450,24 +4483,23 @@
       "noManualRates": "No manual rates entered.",
       "confirmDeleteRate": "Delete the {currency} rate for {date}? Purchase orders that used it keep their rate."
     }
-  }
-,
+  },
   "productUnits": {
-      "title": "Stock and selling units",
-      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
-      "base": "Base stock unit",
-      "alternate": "Alternative selling unit",
-      "storedIn": "Stock is stored in this unit",
-      "remove": "Remove",
-      "name": "Unit name",
-      "namePlaceholder": "Metre / Roll",
-      "abbreviation": "Short label",
-      "abbreviationPlaceholder": "m / roll",
-      "factor": "Base units per unit",
-      "price": "Selling price",
-      "pricePlaceholder": "Use product price",
-      "wholesalePrice": "Wholesale price",
-      "wholesalePlaceholder": "Optional",
-      "add": "+ Add selling unit"
+    "title": "Stock and selling units",
+    "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+    "base": "Base stock unit",
+    "alternate": "Alternative selling unit",
+    "storedIn": "Stock is stored in this unit",
+    "remove": "Remove",
+    "name": "Unit name",
+    "namePlaceholder": "Metre / Roll",
+    "abbreviation": "Short label",
+    "abbreviationPlaceholder": "m / roll",
+    "factor": "Base units per unit",
+    "price": "Selling price",
+    "pricePlaceholder": "Use product price",
+    "wholesalePrice": "Wholesale price",
+    "wholesalePlaceholder": "Optional",
+    "add": "+ Add selling unit"
   }
 }

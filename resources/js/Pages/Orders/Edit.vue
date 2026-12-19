@@ -278,9 +278,9 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                                 {{ form.errors[`items.${index}.product_variant_id`] }}
                                             </p>
                                             <template v-if="productFor(item.product_id)?.units?.length">
-                                                <label :for="`unit-${index}`" class="mb-1 mt-3 block text-sm font-medium text-text-secondary">Unit</label>
+                                                <label :for="`unit-${index}`" class="mb-1 mt-3 block text-sm font-medium text-text-secondary">{{ t('orders.create.unit') }}</label>
                                                 <select :id="`unit-${index}`" v-model="item.product_unit_id" :class="fieldInput">
-                                                    <option :value="null">Base unit</option>
+                                                    <option :value="null">{{ t('orders.edit.baseUnit') }}</option>
                                                     <option v-for="unit in productFor(item.product_id).units" :key="unit.id" :value="unit.id">
                                                         {{ unit.name }}<template v-if="unit.abbreviation"> ({{ unit.abbreviation }})</template>
                                                     </option>

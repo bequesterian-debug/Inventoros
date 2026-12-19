@@ -790,6 +790,16 @@
         "title": "도매 가격",
         "description": "이번 판매에 추가되는 해당 상품에 저장된 도매 가격을 사용합니다.",
         "toggle": "도매"
+      },
+      "unit": "Unit",
+      "wholesalePriceBadge": "Wholesale price",
+      "checkoutPayment": {
+        "title": "Payment (optional)",
+        "add": "Add payment",
+        "hint": "Leave blank to record payment later, or add one or more split payments now.",
+        "remove": "Remove payment",
+        "amountPlaceholder": "Amount",
+        "referencePlaceholder": "Reference (optional)"
       }
     },
     "show": {
@@ -837,7 +847,8 @@
       "reject": "거부",
       "downloadInvoice": "청구서 다운로드",
       "previewInvoice": "청구서 미리보기",
-      "createReturn": "반품 생성"
+      "createReturn": "반품 생성",
+      "downloadReceipt": "Receipt PDF"
     },
     "edit": {
       "title": "주문 편집",
@@ -855,7 +866,8 @@
       "updatingOrder": "주문 업데이트 중...",
       "updateOrder": "주문 업데이트",
       "viewDetails": "주문 상세 보기",
-      "removeItem": "품목 제거"
+      "removeItem": "품목 제거",
+      "baseUnit": "Base unit"
     },
     "index": {
       "description": "모든 채널의 고객 주문입니다."
@@ -1619,6 +1631,27 @@
         "failed": "실패",
         "expired": "만료됨"
       }
+    },
+    "electromanager": {
+      "title": "ElectroManager workbook",
+      "description": "Uses Item Description, Buying Price (KES), Selling Price (KES), and Quantity across all workbook sheets. The original workbook is read only.",
+      "exportDescription": "Download a compatible workbook containing exactly those four columns.",
+      "exportButton": "Export ElectroManager workbook",
+      "chooseFile": "Choose an .xlsx workbook",
+      "reading": "Reading workbook...",
+      "previewButton": "Preview and validate",
+      "sheetSummary": "{name} · {sections} header sections · {products} products",
+      "fixErrors": "Fix these rows before importing:",
+      "errorWithRow": "{worksheet} row {row}: {errors}",
+      "errorWithoutRow": "{worksheet}: {errors}",
+      "colLocation": "Worksheet / row",
+      "colDescription": "Item Description",
+      "colBuyingPrice": "Buying Price (KES)",
+      "colSellingPrice": "Selling Price (KES)",
+      "colQuantity": "Quantity",
+      "colGeneratedSku": "Generated SKU",
+      "importButton": "Import {count} validated product rows",
+      "noRows": "No product rows were found; nothing can be imported."
     }
   },
   "notifications": {
@@ -4450,24 +4483,23 @@
       "noManualRates": "직접 입력한 환율이 없습니다.",
       "confirmDeleteRate": "{date}의 {currency} 환율을 삭제할까요? 이 환율을 사용한 구매 주문은 환율이 유지됩니다."
     }
-  }
-,
+  },
   "productUnits": {
-      "title": "Stock and selling units",
-      "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
-      "base": "Base stock unit",
-      "alternate": "Alternative selling unit",
-      "storedIn": "Stock is stored in this unit",
-      "remove": "Remove",
-      "name": "Unit name",
-      "namePlaceholder": "Metre / Roll",
-      "abbreviation": "Short label",
-      "abbreviationPlaceholder": "m / roll",
-      "factor": "Base units per unit",
-      "price": "Selling price",
-      "pricePlaceholder": "Use product price",
-      "wholesalePrice": "Wholesale price",
-      "wholesalePlaceholder": "Optional",
-      "add": "+ Add selling unit"
+    "title": "Stock and selling units",
+    "help": "Set the base stock unit, then add selling units such as a 100-metre roll or a 6-metre rail. Conversion factors are measured in base units.",
+    "base": "Base stock unit",
+    "alternate": "Alternative selling unit",
+    "storedIn": "Stock is stored in this unit",
+    "remove": "Remove",
+    "name": "Unit name",
+    "namePlaceholder": "Metre / Roll",
+    "abbreviation": "Short label",
+    "abbreviationPlaceholder": "m / roll",
+    "factor": "Base units per unit",
+    "price": "Selling price",
+    "pricePlaceholder": "Use product price",
+    "wholesalePrice": "Wholesale price",
+    "wholesalePlaceholder": "Optional",
+    "add": "+ Add selling unit"
   }
 }

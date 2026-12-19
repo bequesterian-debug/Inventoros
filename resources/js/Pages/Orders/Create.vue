@@ -471,7 +471,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                         <p v-if="variantError" :class="fieldError">{{ variantError }}</p>
                                     </div>
                                     <div v-if="availableUnits.length > 0" class="@lg:col-span-3">
-                                        <label for="add_unit" :class="fieldLabel">Unit</label>
+                                        <label for="add_unit" :class="fieldLabel">{{ t('orders.create.unit') }}</label>
                                         <select id="add_unit" v-model="selectedUnit" :class="fieldInput">
                                             <option v-for="unit in availableUnits" :key="unit.id" :value="unit.id">
                                                 {{ unit.name }}<template v-if="unit.abbreviation"> ({{ unit.abbreviation }})</template>
@@ -499,7 +499,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                                     <div class="min-w-0 flex-1">
                                         <p class="font-medium text-text-primary">{{ item.product_name }}<span v-if="item.unit_name" class="ms-1 text-xs font-normal text-text-secondary">({{ item.unit_abbreviation || item.unit_name }})</span></p>
                                         <p v-if="item.variant_title" class="text-xs text-text-secondary">{{ t('orders.create.variant') }}: {{ item.variant_title }}</p>
-                                        <p v-if="item.pricing_mode === 'wholesale'" class="text-xs font-medium text-status-info">Wholesale price</p>
+                                        <p v-if="item.pricing_mode === 'wholesale'" class="text-xs font-medium text-status-info">{{ t('orders.create.wholesalePriceBadge') }}</p>
                                         <p class="truncate text-xs text-text-tertiary" :title="`SKU: ${item.sku}`">SKU: {{ item.sku }}</p>
                                         <p v-if="form.errors[`items.${index}.product_variant_id`]" :class="fieldError" :id="errorId(`items.${index}.product_variant_id`)">{{ form.errors[`items.${index}.product_variant_id`] }}</p>
                                         <p v-if="form.errors[`items.${index}.unit_price`]" :class="fieldError" :id="errorId(`items.${index}.unit_price`)">{{ form.errors[`items.${index}.unit_price`] }}</p>
@@ -643,35 +643,35 @@ const fieldError = 'mt-1 text-xs text-status-danger';
 
                     <Card v-if="canRecordPayments && paymentMethods.length > 0" :padded="false">
                         <div class="flex items-center justify-between px-5 pt-5">
-                            <h3 class="text-sm font-semibold text-text-primary">Payment (optional)</h3>
+                            <h3 class="text-sm font-semibold text-text-primary">{{ t('orders.create.checkoutPayment.title') }}</h3>
                             <Button type="button" variant="secondary" size="sm" @click="addPaymentRow">
-                                <Plus :size="14" /> Add payment
+                                <Plus :size="14" /> {{ t('orders.create.checkoutPayment.add') }}
                             </Button>
                         </div>
                         <div class="space-y-3 p-5">
-                            <p v-if="form.payments.length === 0" class="text-xs text-text-tertiary">Leave blank to record payment later, or add one or more split payments now.</p>
+                            <p v-if="form.payments.length === 0" class="text-xs text-text-tertiary">{{ t('orders.create.checkoutPayment.hint') }}</p>
                             <div v-for="(payment, pIndex) in form.payments" :key="pIndex" class="space-y-2 rounded-lg border border-border-subtle bg-surface-canvas p-3">
                                 <div class="flex items-center justify-between gap-2">
                                     <select v-model="payment.method" :class="fieldInput">
                                         <option v-for="method in paymentMethods" :key="method.value" :value="method.value">{{ method.label }}</option>
                                     </select>
-                                    <button type="button" @click="removePaymentRow(pIndex)" class="shrink-0 rounded-md p-1.5 text-text-tertiary hover:bg-surface-sunken hover:text-status-danger" aria-label="Remove payment">
+                                    <button type="button" @click="removePaymentRow(pIndex)" class="shrink-0 rounded-md p-1.5 text-text-tertiary hover:bg-surface-sunken hover:text-status-danger" :aria-label="t('orders.create.checkoutPayment.remove')">
                                         <Trash2 :size="15" />
                                     </button>
                                 </div>
-                                <input v-model="payment.amount" type="number" step="0.01" min="0.01" placeholder="Amount" :class="fieldInput" />
-                                <input v-model="payment.reference" type="text" maxlength="255" placeholder="Reference (optional)" :class="fieldInput" />
+                                <input v-model="payment.amount" type="number" step="0.01" min="0.01" :placeholder="t('orders.create.checkoutPayment.amountPlaceholder')" :class="fieldInput" />
+                                <input v-model="payment.reference" type="text" maxlength="255" :placeholder="t('orders.create.checkoutPayment.referencePlaceholder')" :class="fieldInput" />
                                 <p v-if="form.errors[`payments.${pIndex}.amount`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.amount`] }}</p>
                                 <p v-if="form.errors[`payments.${pIndex}.method`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.method`] }}</p>
                                 <p v-if="form.errors[`payments.${pIndex}.reference`]" :class="fieldError">{{ form.errors[`payments.${pIndex}.reference`] }}</p>
                             </div>
                             <div v-if="form.payments.length > 0" class="space-y-1 border-t border-border-subtle pt-3 text-sm">
                                 <div class="flex justify-between">
-                                    <span class="text-text-secondary">Amount paid</span>
+                                    <span class="text-text-secondary">{{ t('payments.amountPaid') }}</span>
                                     <span class="font-medium tabular-nums text-text-primary">{{ money(checkoutPaidTotal) }}</span>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span class="text-text-secondary">Balance due</span>
+                                    <span class="text-text-secondary">{{ t('payments.balanceDue') }}</span>
                                     <span class="font-semibold tabular-nums text-text-primary">{{ money(checkoutBalanceDue) }}</span>
                                 </div>
                             </div>

@@ -223,7 +223,7 @@ const formatOrderDate = (date, long = false) =>
                     :href="route('orders.receipt.download', order.id)"
                 >
                     <Download :size="14" />
-                    Receipt PDF
+                    {{ t('orders.show.downloadReceipt') }}
                 </Button>
                 <Button
                     v-if="hasPermission('view_orders')"

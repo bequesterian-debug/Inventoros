@@ -412,23 +412,23 @@ const code = 'rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-text
                 </div>
 
                 <Card v-if="canImportProducts || canExportProducts" class="mt-4">
-                    <h3 class="text-sm font-semibold text-text-primary">ElectroManager workbook</h3>
-                    <p class="mt-1 text-sm text-text-tertiary">Uses Item Description, Buying Price (KES), Selling Price (KES), and Quantity across all workbook sheets. The original workbook is read only.</p>
+                    <h3 class="text-sm font-semibold text-text-primary">{{ t('importExport.electromanager.title') }}</h3>
+                    <p class="mt-1 text-sm text-text-tertiary">{{ t('importExport.electromanager.description') }}</p>
 
                     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                         <div v-if="canExportProducts" class="space-y-2">
-                            <p class="text-sm text-text-secondary">Download a compatible workbook containing exactly those four columns.</p>
+                            <p class="text-sm text-text-secondary">{{ t('importExport.electromanager.exportDescription') }}</p>
                             <Button as="a" variant="secondary" class="w-full" :href="route('import-export.export-electromanager-products')">
-                                <Download :size="15" /> Export ElectroManager workbook
+                                <Download :size="15" /> {{ t('importExport.electromanager.exportButton') }}
                             </Button>
                         </div>
 
                         <div v-if="canImportProducts" class="space-y-2">
-                            <label for="electromanager_file" class="block text-sm font-medium text-text-secondary">Choose an .xlsx workbook</label>
+                            <label for="electromanager_file" class="block text-sm font-medium text-text-secondary">{{ t('importExport.electromanager.chooseFile') }}</label>
                             <input id="electromanager_file" type="file" accept=".xlsx,.xls" class="block w-full text-sm text-text-secondary" @change="electroManagerFile = $event.target.files?.[0] || null; electroManagerPreview = null; electroManagerToken = ''" />
                             <Button type="button" variant="default" class="w-full" :disabled="!electroManagerFile || electroManagerBusy" :loading="electroManagerBusy" @click="previewElectroManager">
-                                <span v-if="electroManagerBusy">Reading workbook…</span>
-                                <span v-else>Preview and validate</span>
+                                <span v-if="electroManagerBusy">{{ t('importExport.electromanager.reading') }}</span>
+                                <span v-else>{{ t('importExport.electromanager.previewButton') }}</span>
                             </Button>
                         </div>
                     </div>
@@ -439,23 +439,30 @@ const code = 'rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-text
                     <div v-if="electroManagerPreview" class="mt-4 space-y-4">
                         <div class="flex flex-wrap gap-2 text-xs">
                             <Badge v-for="sheet in electroManagerPreview.worksheets" :key="sheet.name" variant="secondary">
-                                {{ sheet.name }} · {{ sheet.header_sections }} header sections · {{ sheet.product_rows }} products
+                                {{ t('importExport.electromanager.sheetSummary', { name: sheet.name, sections: sheet.header_sections, products: sheet.product_rows }) }}
                             </Badge>
                         </div>
 
                         <div v-if="electroManagerPreview.errors.length" class="max-h-48 overflow-auto rounded-md border border-status-danger/30 bg-status-danger/5 p-3">
-                            <p class="mb-2 text-sm font-medium text-status-danger">Fix these rows before importing:</p>
+                            <p class="mb-2 text-sm font-medium text-status-danger">{{ t('importExport.electromanager.fixErrors') }}</p>
                             <ul class="space-y-1 text-sm text-status-danger">
                                 <li v-for="(issue, index) in electroManagerPreview.errors" :key="index">
-                                    {{ issue.worksheet }}<template v-if="issue.row"> row {{ issue.row }}</template>: {{ issue.errors.join(' ') }}
+                                    {{ issue.row ? t('importExport.electromanager.errorWithRow', { worksheet: issue.worksheet, row: issue.row, errors: issue.errors.join(' ') }) : t('importExport.electromanager.errorWithoutRow', { worksheet: issue.worksheet, errors: issue.errors.join(' ') }) }}
                                 </li>
                             </ul>
                         </div>
 
-                        <div class="max-h-72 overflow-auto rounded-md border border-border-subtle">
+                        <TableViewport class="max-h-72 overflow-auto rounded-md border border-border-subtle">
                             <table class="min-w-full text-sm">
                                 <thead class="sticky top-0 bg-surface-sunken text-start text-xs text-text-secondary">
-                                    <tr><th class="px-3 py-2">Worksheet / row</th><th class="px-3 py-2">Item Description</th><th class="px-3 py-2 text-end">Buying Price (KES)</th><th class="px-3 py-2 text-end">Selling Price (KES)</th><th class="px-3 py-2 text-end">Quantity</th><th class="px-3 py-2">Generated SKU</th></tr>
+                                    <tr>
+                                        <th class="px-3 py-2">{{ t('importExport.electromanager.colLocation') }}</th>
+                                        <th class="px-3 py-2">{{ t('importExport.electromanager.colDescription') }}</th>
+                                        <th class="px-3 py-2 text-end">{{ t('importExport.electromanager.colBuyingPrice') }}</th>
+                                        <th class="px-3 py-2 text-end">{{ t('importExport.electromanager.colSellingPrice') }}</th>
+                                        <th class="px-3 py-2 text-end">{{ t('importExport.electromanager.colQuantity') }}</th>
+                                        <th class="px-3 py-2">{{ t('importExport.electromanager.colGeneratedSku') }}</th>
+                                    </tr>
                                 </thead>
                                 <tbody>
                                     <tr v-for="row in electroManagerPreview.rows" :key="`${row.worksheet}:${row.row}`" class="border-t border-border-subtle">
@@ -468,12 +475,12 @@ const code = 'rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-text
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableViewport>
 
                         <Button v-if="canImportProducts" type="button" variant="default" class="w-full" :disabled="!electroManagerPreview.valid || electroManagerBusy" :loading="electroManagerBusy" @click="commitElectroManager">
-                            Import {{ electroManagerPreview.rows.length }} validated product rows
+                            {{ t('importExport.electromanager.importButton', { count: electroManagerPreview.rows.length }) }}
                         </Button>
-                        <p v-if="!electroManagerPreview.valid && !electroManagerPreview.errors.length" class="text-sm text-status-danger">No product rows were found; nothing can be imported.</p>
+                        <p v-if="!electroManagerPreview.valid && !electroManagerPreview.errors.length" class="text-sm text-status-danger">{{ t('importExport.electromanager.noRows') }}</p>
                     </div>
                 </Card>
 
