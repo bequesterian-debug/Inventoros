@@ -18,7 +18,9 @@
         @endphp
         <!-- Favicon & app icons -->
         <link rel="icon" type="image/png" href="{{ $iconUrl('images/brand/gravel-icon.png') }}">
-        <link rel="apple-touch-icon" href="{{ $iconUrl('images/brand/gravel-icon.png') }}">
+        <link rel="icon" type="image/x-icon" href="{{ $iconUrl('favicon.ico') }}">
+        <link rel="shortcut icon" href="{{ $iconUrl('favicon.ico') }}">
+        <link rel="apple-touch-icon" href="{{ $iconUrl('apple-touch-icon.png') }}">
         <meta name="theme-color" content="#18212b">
 
         <!-- Scripts -->
