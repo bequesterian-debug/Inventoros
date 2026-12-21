@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "已保存手动汇率。",
     "Manual exchange rate deleted.": "已删除手动汇率。",
     "Contains": "包含",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "您不能更改可查看您无权查看的仓库的用户的邮箱或密码。"
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "您不能更改可查看您无权查看的仓库的用户的邮箱或密码。",
+    "Quotation :number created.": "报价单 :number 已创建。",
+    "Only draft quotations can be edited.": "只有草稿报价单可以编辑。",
+    "Quotation :number updated.": "报价单 :number 已更新。",
+    "Quotation :number reissued (Rev :revision).": "报价单 :number 已重新签发（修订 :revision）。",
+    "Quotation :number issued and archived.": "报价单 :number 已签发并归档。",
+    "Quotation marked as accepted.": "报价单已标记为已接受。",
+    "Quotation marked as rejected.": "报价单已标记为已拒绝。",
+    "Quotation cancelled.": "报价单已取消。",
+    "Duplicated into new draft :number.": "已复制为新草稿 :number。",
+    "Quotation :number converted to unpaid order :order.": "报价单 :number 已转换为未付款订单 :order。",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "已转换的报价单与销售订单关联，无法删除。",
+    "Quotation :number deleted.": "报价单 :number 已删除。"
 }

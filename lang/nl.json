@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Handmatige wisselkoers opgeslagen.",
     "Manual exchange rate deleted.": "Handmatige wisselkoers verwijderd.",
     "Contains": "Bevat",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "Je kunt het e-mailadres of wachtwoord niet wijzigen van iemand die magazijnen kan zien die jij niet ziet."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "Je kunt het e-mailadres of wachtwoord niet wijzigen van iemand die magazijnen kan zien die jij niet ziet.",
+    "Quotation :number created.": "Offerte :number aangemaakt.",
+    "Only draft quotations can be edited.": "Alleen concept-offertes kunnen worden bewerkt.",
+    "Quotation :number updated.": "Offerte :number bijgewerkt.",
+    "Quotation :number reissued (Rev :revision).": "Offerte :number opnieuw uitgegeven (Rev. :revision).",
+    "Quotation :number issued and archived.": "Offerte :number uitgegeven en gearchiveerd.",
+    "Quotation marked as accepted.": "Offerte gemarkeerd als geaccepteerd.",
+    "Quotation marked as rejected.": "Offerte gemarkeerd als afgewezen.",
+    "Quotation cancelled.": "Offerte geannuleerd.",
+    "Duplicated into new draft :number.": "Gedupliceerd naar nieuw concept :number.",
+    "Quotation :number converted to unpaid order :order.": "Offerte :number omgezet naar onbetaalde bestelling :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Geconverteerde offertes kunnen niet worden verwijderd omdat ze aan een verkooporder zijn gekoppeld.",
+    "Quotation :number deleted.": "Offerte :number verwijderd."
 }

@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "حُفظ سعر الصرف اليدوي.",
     "Manual exchange rate deleted.": "حُذف سعر الصرف اليدوي.",
     "Contains": "يحتوي على",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "لا يمكنك تغيير البريد الإلكتروني أو كلمة المرور لشخص يمكنه رؤية مستودعات لا يمكنك رؤيتها."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "لا يمكنك تغيير البريد الإلكتروني أو كلمة المرور لشخص يمكنه رؤية مستودعات لا يمكنك رؤيتها.",
+    "Quotation :number created.": "تم إنشاء عرض الأسعار :number.",
+    "Only draft quotations can be edited.": "يمكن تحرير عروض الأسعار المسودة فقط.",
+    "Quotation :number updated.": "تم تحديث عرض الأسعار :number.",
+    "Quotation :number reissued (Rev :revision).": "تمت إعادة إصدار عرض الأسعار :number (المراجعة :revision).",
+    "Quotation :number issued and archived.": "تم إصدار عرض الأسعار :number وأرشفته.",
+    "Quotation marked as accepted.": "تم وضع علامة على عرض الأسعار كمقبول.",
+    "Quotation marked as rejected.": "تم وضع علامة على عرض الأسعار كمرفوض.",
+    "Quotation cancelled.": "تم إلغاء عرض الأسعار.",
+    "Duplicated into new draft :number.": "تم النسخ إلى مسودة جديدة :number.",
+    "Quotation :number converted to unpaid order :order.": "تم تحويل عرض الأسعار :number إلى طلب غير مدفوع :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "لا يمكن حذف عروض الأسعار المحوّلة لأنها مرتبطة بطلب بيع.",
+    "Quotation :number deleted.": "تم حذف عرض الأسعار :number."
 }

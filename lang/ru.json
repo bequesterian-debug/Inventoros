@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Ручной курс сохранен.",
     "Manual exchange rate deleted.": "Ручной курс удален.",
     "Contains": "Содержит",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "Нельзя изменить адрес электронной почты или пароль пользователя, которому видны недоступные вам склады."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "Нельзя изменить адрес электронной почты или пароль пользователя, которому видны недоступные вам склады.",
+    "Quotation :number created.": "Коммерческое предложение :number создано.",
+    "Only draft quotations can be edited.": "Редактировать можно только черновики коммерческих предложений.",
+    "Quotation :number updated.": "Коммерческое предложение :number обновлено.",
+    "Quotation :number reissued (Rev :revision).": "Коммерческое предложение :number выпущено повторно (Ред. :revision).",
+    "Quotation :number issued and archived.": "Коммерческое предложение :number выпущено и архивировано.",
+    "Quotation marked as accepted.": "Коммерческое предложение отмечено как принятое.",
+    "Quotation marked as rejected.": "Коммерческое предложение отмечено как отклонённое.",
+    "Quotation cancelled.": "Коммерческое предложение отменено.",
+    "Duplicated into new draft :number.": "Создана копия черновика :number.",
+    "Quotation :number converted to unpaid order :order.": "Коммерческое предложение :number преобразовано в неоплаченный заказ :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Преобразованные коммерческие предложения нельзя удалить, так как они связаны с заказом на продажу.",
+    "Quotation :number deleted.": "Коммерческое предложение :number удалено."
 }

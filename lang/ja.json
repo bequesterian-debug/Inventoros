@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "手動の為替レートを保存しました。",
     "Manual exchange rate deleted.": "手動の為替レートを削除しました。",
     "Contains": "含む",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "あなたが閲覧できない倉庫を閲覧できるユーザーのメールアドレスやパスワードは変更できません。"
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "あなたが閲覧できない倉庫を閲覧できるユーザーのメールアドレスやパスワードは変更できません。",
+    "Quotation :number created.": "見積書 :number を作成しました。",
+    "Only draft quotations can be edited.": "編集できるのは下書きの見積書のみです。",
+    "Quotation :number updated.": "見積書 :number を更新しました。",
+    "Quotation :number reissued (Rev :revision).": "見積書 :number を再発行しました（改訂 :revision）。",
+    "Quotation :number issued and archived.": "見積書 :number を発行してアーカイブしました。",
+    "Quotation marked as accepted.": "見積書を承諾済みにしました。",
+    "Quotation marked as rejected.": "見積書を却下済みにしました。",
+    "Quotation cancelled.": "見積書を取り消しました。",
+    "Duplicated into new draft :number.": "新しい下書き :number に複製しました。",
+    "Quotation :number converted to unpaid order :order.": "見積書 :number を未入金の注文 :order に変換しました。",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "変換済みの見積書は販売注文にリンクされているため削除できません。",
+    "Quotation :number deleted.": "見積書 :number を削除しました。"
 }

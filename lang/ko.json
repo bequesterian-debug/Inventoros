@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "직접 입력 환율을 저장했습니다.",
     "Manual exchange rate deleted.": "직접 입력 환율을 삭제했습니다.",
     "Contains": "포함",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "내가 볼 수 없는 창고를 볼 수 있는 사용자의 이메일이나 비밀번호는 변경할 수 없습니다."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "내가 볼 수 없는 창고를 볼 수 있는 사용자의 이메일이나 비밀번호는 변경할 수 없습니다.",
+    "Quotation :number created.": "견적서 :number이(가) 생성되었습니다.",
+    "Only draft quotations can be edited.": "편집할 수 있는 것은 초안 견적서뿐입니다.",
+    "Quotation :number updated.": "견적서 :number이(가) 업데이트되었습니다.",
+    "Quotation :number reissued (Rev :revision).": "견적서 :number이(가) 재발행되었습니다(개정 :revision).",
+    "Quotation :number issued and archived.": "견적서 :number이(가) 발행되고 보관되었습니다.",
+    "Quotation marked as accepted.": "견적서가 승인됨으로 표시되었습니다.",
+    "Quotation marked as rejected.": "견적서가 거부됨으로 표시되었습니다.",
+    "Quotation cancelled.": "견적서가 취소되었습니다.",
+    "Duplicated into new draft :number.": "새 초안 :number(으)로 복제되었습니다.",
+    "Quotation :number converted to unpaid order :order.": "견적서 :number이(가) 미결제 주문 :order(으)로 변환되었습니다.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "변환된 견적서는 판매 주문에 연결되어 있어 삭제할 수 없습니다.",
+    "Quotation :number deleted.": "견적서 :number이(가) 삭제되었습니다."
 }

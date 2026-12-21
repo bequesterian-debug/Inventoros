@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Taux de change manuel enregistré.",
     "Manual exchange rate deleted.": "Taux de change manuel supprimé.",
     "Contains": "Contient",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "Vous ne pouvez pas modifier l’adresse e-mail ni le mot de passe d’une personne qui voit des entrepôts que vous ne voyez pas."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "Vous ne pouvez pas modifier l’adresse e-mail ni le mot de passe d’une personne qui voit des entrepôts que vous ne voyez pas.",
+    "Quotation :number created.": "Devis :number créé.",
+    "Only draft quotations can be edited.": "Seuls les devis brouillons peuvent être modifiés.",
+    "Quotation :number updated.": "Devis :number mis à jour.",
+    "Quotation :number reissued (Rev :revision).": "Devis :number réémis (Rév. :revision).",
+    "Quotation :number issued and archived.": "Devis :number émis et archivé.",
+    "Quotation marked as accepted.": "Devis marqué comme accepté.",
+    "Quotation marked as rejected.": "Devis marqué comme refusé.",
+    "Quotation cancelled.": "Devis annulé.",
+    "Duplicated into new draft :number.": "Dupliqué dans le brouillon :number.",
+    "Quotation :number converted to unpaid order :order.": "Devis :number converti en commande non payée :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Les devis convertis ne peuvent pas être supprimés car ils sont liés à une commande.",
+    "Quotation :number deleted.": "Devis :number supprimé."
 }

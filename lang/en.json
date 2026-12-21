@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Manual exchange rate saved.",
     "Manual exchange rate deleted.": "Manual exchange rate deleted.",
     "Contains": "Contains",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "You cannot change the email or password of someone who can see warehouses you cannot."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "You cannot change the email or password of someone who can see warehouses you cannot.",
+    "Quotation :number created.": "Quotation :number created.",
+    "Only draft quotations can be edited.": "Only draft quotations can be edited.",
+    "Quotation :number updated.": "Quotation :number updated.",
+    "Quotation :number reissued (Rev :revision).": "Quotation :number reissued (Rev :revision).",
+    "Quotation :number issued and archived.": "Quotation :number issued and archived.",
+    "Quotation marked as accepted.": "Quotation marked as accepted.",
+    "Quotation marked as rejected.": "Quotation marked as rejected.",
+    "Quotation cancelled.": "Quotation cancelled.",
+    "Duplicated into new draft :number.": "Duplicated into new draft :number.",
+    "Quotation :number converted to unpaid order :order.": "Quotation :number converted to unpaid order :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Converted quotations cannot be deleted because they are linked to a sales order.",
+    "Quotation :number deleted.": "Quotation :number deleted."
 }

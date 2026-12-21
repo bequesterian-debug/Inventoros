@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Tipo de cambio manual guardado.",
     "Manual exchange rate deleted.": "Tipo de cambio manual eliminado.",
     "Contains": "Contiene",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "No puede cambiar el correo ni la contraseña de alguien que puede ver almacenes que usted no ve."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "No puede cambiar el correo ni la contraseña de alguien que puede ver almacenes que usted no ve.",
+    "Quotation :number created.": "Presupuesto :number creado.",
+    "Only draft quotations can be edited.": "Solo se pueden editar los presupuestos en borrador.",
+    "Quotation :number updated.": "Presupuesto :number actualizado.",
+    "Quotation :number reissued (Rev :revision).": "Presupuesto :number reemitido (Rev. :revision).",
+    "Quotation :number issued and archived.": "Presupuesto :number emitido y archivado.",
+    "Quotation marked as accepted.": "Presupuesto marcado como aceptado.",
+    "Quotation marked as rejected.": "Presupuesto marcado como rechazado.",
+    "Quotation cancelled.": "Presupuesto cancelado.",
+    "Duplicated into new draft :number.": "Duplicado en nuevo borrador :number.",
+    "Quotation :number converted to unpaid order :order.": "Presupuesto :number convertido en pedido impagado :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Los presupuestos convertidos no se pueden eliminar porque están vinculados a un pedido de venta.",
+    "Quotation :number deleted.": "Presupuesto :number eliminado."
 }

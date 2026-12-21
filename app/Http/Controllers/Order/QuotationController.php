@@ -95,7 +95,7 @@ final class QuotationController extends Controller
 
         return redirect()
             ->route('quotations.show', $quotation)
-            ->with('success', "Quotation {$quotation->quotation_number} created.");
+            ->with('success', __('Quotation :number created.', ['number' => $quotation->quotation_number]));
     }
 
     public function show(Request $request, Quotation $quotation): Response
@@ -121,7 +121,7 @@ final class QuotationController extends Controller
         if (! $quotation->status->isEditable()) {
             return redirect()
                 ->route('quotations.show', $quotation)
-                ->with('error', 'Only draft quotations can be edited.');
+                ->with('error', __('Only draft quotations can be edited.'));
         }
 
         $organizationId = (int) $request->user()->organization_id;
@@ -148,7 +148,7 @@ final class QuotationController extends Controller
 
         return redirect()
             ->route('quotations.show', $updated)
-            ->with('success', "Quotation {$updated->quotation_number} updated.");
+            ->with('success', __('Quotation :number updated.', ['number' => $updated->quotation_number]));
     }
 
     public function issue(Request $request, Quotation $quotation): RedirectResponse
@@ -165,8 +165,8 @@ final class QuotationController extends Controller
         return redirect()
             ->route('quotations.show', $issued)
             ->with('success', $reissue
-                ? "Quotation {$issued->quotation_number} reissued (Rev {$issued->revision})."
-                : "Quotation {$issued->quotation_number} issued and archived.");
+                ? __('Quotation :number reissued (Rev :revision).', ['number' => $issued->quotation_number, 'revision' => $issued->revision])
+                : __('Quotation :number issued and archived.', ['number' => $issued->quotation_number]));
     }
 
     public function accept(Request $request, Quotation $quotation): RedirectResponse
@@ -178,7 +178,7 @@ final class QuotationController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Quotation marked as accepted.');
+        return back()->with('success', __('Quotation marked as accepted.'));
     }
 
     public function reject(Request $request, Quotation $quotation): RedirectResponse
@@ -191,7 +191,7 @@ final class QuotationController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Quotation marked as rejected.');
+        return back()->with('success', __('Quotation marked as rejected.'));
     }
 
     public function cancel(Request $request, Quotation $quotation): RedirectResponse
@@ -204,7 +204,7 @@ final class QuotationController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Quotation cancelled.');
+        return back()->with('success', __('Quotation cancelled.'));
     }
 
     public function duplicate(Request $request, Quotation $quotation): RedirectResponse
@@ -214,7 +214,7 @@ final class QuotationController extends Controller
 
         return redirect()
             ->route('quotations.edit', $copy)
-            ->with('success', "Duplicated into new draft {$copy->quotation_number}.");
+            ->with('success', __('Duplicated into new draft :number.', ['number' => $copy->quotation_number]));
     }
 
     public function convert(Request $request, Quotation $quotation): RedirectResponse
@@ -229,21 +229,21 @@ final class QuotationController extends Controller
 
         return redirect()
             ->route('orders.show', $order)
-            ->with('success', "Quotation {$quotation->quotation_number} converted to unpaid order {$order->order_number}.");
+            ->with('success', __('Quotation :number converted to unpaid order :order.', ['number' => $quotation->quotation_number, 'order' => $order->order_number]));
     }
 
     public function destroy(Request $request, Quotation $quotation): RedirectResponse
     {
         $this->authorizeOrg($request, $quotation);
         if ($quotation->status === QuotationStatus::CONVERTED || $quotation->converted_order_id !== null) {
-            return back()->with('error', 'Converted quotations cannot be deleted because they are linked to a sales order.');
+            return back()->with('error', __('Converted quotations cannot be deleted because they are linked to a sales order.'));
         }
 
         $quotation->delete();
 
         return redirect()
             ->route('quotations.index')
-            ->with('success', "Quotation {$quotation->quotation_number} deleted.");
+            ->with('success', __('Quotation :number deleted.', ['number' => $quotation->quotation_number]));
     }
 
     public function downloadPdf(Request $request, Quotation $quotation): HttpResponse

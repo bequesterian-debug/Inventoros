@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Kurs ręczny zapisany.",
     "Manual exchange rate deleted.": "Kurs ręczny usunięty.",
     "Contains": "Zawiera",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "Nie możesz zmienić adresu e-mail ani hasła osoby, która widzi magazyny niewidoczne dla Ciebie."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "Nie możesz zmienić adresu e-mail ani hasła osoby, która widzi magazyny niewidoczne dla Ciebie.",
+    "Quotation :number created.": "Oferta :number utworzona.",
+    "Only draft quotations can be edited.": "Tylko oferty w wersji roboczej można edytować.",
+    "Quotation :number updated.": "Oferta :number zaktualizowana.",
+    "Quotation :number reissued (Rev :revision).": "Oferta :number ponownie wystawiona (Wer. :revision).",
+    "Quotation :number issued and archived.": "Oferta :number wystawiona i zarchiwizowana.",
+    "Quotation marked as accepted.": "Oferta oznaczona jako zaakceptowana.",
+    "Quotation marked as rejected.": "Oferta oznaczona jako odrzucona.",
+    "Quotation cancelled.": "Oferta anulowana.",
+    "Duplicated into new draft :number.": "Zduplikowano do nowej wersji roboczej :number.",
+    "Quotation :number converted to unpaid order :order.": "Oferta :number przekonwertowana na nieopłacone zamówienie :order.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Przekonwertowanych ofert nie można usunąć, ponieważ są powiązane z zamówieniem sprzedaży.",
+    "Quotation :number deleted.": "Oferta :number usunięta."
 }

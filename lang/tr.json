@@ -222,5 +222,17 @@
     "Manual exchange rate saved.": "Elle girilen kur kaydedildi.",
     "Manual exchange rate deleted.": "Elle girilen kur silindi.",
     "Contains": "İçerir",
-    "You cannot change the email or password of someone who can see warehouses you cannot.": "Sizin göremediğiniz depoları görebilen birinin e-postasını veya parolasını değiştiremezsiniz."
+    "You cannot change the email or password of someone who can see warehouses you cannot.": "Sizin göremediğiniz depoları görebilen birinin e-postasını veya parolasını değiştiremezsiniz.",
+    "Quotation :number created.": "Teklif :number oluşturuldu.",
+    "Only draft quotations can be edited.": "Yalnızca taslak teklifler düzenlenebilir.",
+    "Quotation :number updated.": "Teklif :number güncellendi.",
+    "Quotation :number reissued (Rev :revision).": "Teklif :number yeniden düzenlendi (Rev. :revision).",
+    "Quotation :number issued and archived.": "Teklif :number düzenlendi ve arşivlendi.",
+    "Quotation marked as accepted.": "Teklif kabul edildi olarak işaretlendi.",
+    "Quotation marked as rejected.": "Teklif reddedildi olarak işaretlendi.",
+    "Quotation cancelled.": "Teklif iptal edildi.",
+    "Duplicated into new draft :number.": "Yeni taslak :number olarak kopyalandı.",
+    "Quotation :number converted to unpaid order :order.": "Teklif :number ödenmemiş siparişe :order dönüştürüldü.",
+    "Converted quotations cannot be deleted because they are linked to a sales order.": "Dönüştürülen teklifler satış siparişine bağlı olduğu için silinemez.",
+    "Quotation :number deleted.": "Teklif :number silindi."
 }
