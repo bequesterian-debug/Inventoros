@@ -174,7 +174,10 @@ class NavigationWiringTest extends TestCase
     {
         $page = $this->source('Pages/Install/Complete.vue');
 
-        $this->assertStringContainsString('https://inventoros.com/docs', $page);
+        // GRAVEL offline installs ship local deployment documentation instead
+        // of the upstream Inventoros website.
+        $this->assertStringContainsString('deployment/windows/README.md', $page);
+        $this->assertStringContainsString('deployment/windows/NETWORK-EDITION.md', $page);
         $this->assertStringNotContainsString('Coming Soon', $this->source('i18n/locales/en.json'));
     }
 }

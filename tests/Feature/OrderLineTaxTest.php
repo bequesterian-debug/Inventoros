@@ -381,8 +381,8 @@ final class OrderLineTaxTest extends TestCase
                 ->where('order.tax_breakdown.1.tax', '1.00'));
 
         $html = view('pdf.invoice', app(DocumentPdfService::class)->orderInvoiceViewData($order->fresh()))->render();
-        $this->assertStringContainsString('<th style="width: 15%;">Net</th>', $html);
-        $this->assertStringContainsString('<th style="width: 15%;">Gross</th>', $html);
+        $this->assertStringContainsString('<th style="width: 14%;">Net</th>', $html);
+        $this->assertStringContainsString('<th style="width: 14%;">Gross</th>', $html);
         $this->assertStringContainsString('Tax 27% on EUR 20.00', $html);
         $this->assertStringContainsString('Tax 5% on EUR 20.00', $html);
         $this->assertStringContainsString('EUR 25.40', $html);

@@ -29,12 +29,12 @@ final class CorePhpApiContractTest extends TestCase
      */
     private const CONTRACT = [
         'App\Models\Inventory\StockAdjustment::adjust' => ['static' => true, 'returns' => 'App\Models\Inventory\StockAdjustment', 'params' => [
-            'App\Models\Inventory\Product $product', 'int $quantity', 'string $type', '?string $reason = NULL', '?string $notes = NULL',
+            'App\Models\Inventory\Product $product', 'string|int|float $quantity', 'string $type', '?string $reason = NULL', '?string $notes = NULL',
             '?Illuminate\Database\Eloquent\Model $reference = NULL', 'bool $allowNegative = true', '?App\Models\User $actor = NULL',
             '?int $locationId = NULL', 'bool $syncBins = true',
         ]],
         'App\Models\Inventory\StockAdjustment::adjustVariant' => ['static' => true, 'returns' => 'App\Models\Inventory\StockAdjustment', 'params' => [
-            'App\Models\Inventory\ProductVariant $variant', 'int $quantity', 'string $type', '?string $reason = NULL', '?string $notes = NULL',
+            'App\Models\Inventory\ProductVariant $variant', 'string|int|float $quantity', 'string $type', '?string $reason = NULL', '?string $notes = NULL',
             '?Illuminate\Database\Eloquent\Model $reference = NULL', 'bool $allowNegative = true', '?App\Models\User $actor = NULL',
         ]],
 
@@ -78,17 +78,17 @@ final class CorePhpApiContractTest extends TestCase
         ]],
         'App\Services\StockAuditService::complete' => ['returns' => 'int', 'params' => ['App\Models\Inventory\StockAudit $stockAudit', 'App\Models\User $actor', 'bool $allowUncounted = false']],
 
-        'App\Services\ProductLocationStockService::quantityAt' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId']],
-        'App\Services\ProductLocationStockService::onHandAt' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId']],
+        'App\Services\ProductLocationStockService::quantityAt' => ['returns' => 'int|float', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId']],
+        'App\Services\ProductLocationStockService::onHandAt' => ['returns' => 'int|float', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId']],
         'App\Services\ProductLocationStockService::breakdown' => ['returns' => 'Illuminate\Support\Collection', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', '?App\Models\User $viewer = NULL']],
-        'App\Services\ProductLocationStockService::totalAssigned' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product']],
-        'App\Services\ProductLocationStockService::move' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $fromLocationId', 'int $toLocationId', 'int $quantity']],
-        'App\Services\ProductLocationStockService::consume' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $quantity', '?int $preferWarehouseId = NULL']],
-        'App\Services\ProductLocationStockService::receive' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $quantity', '?int $locationId = NULL']],
-        'App\Services\ProductLocationStockService::applyDelta' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId', 'int $delta', 'bool $allowNegativeBin = false']],
+        'App\Services\ProductLocationStockService::totalAssigned' => ['returns' => 'int|float', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product']],
+        'App\Services\ProductLocationStockService::move' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $fromLocationId', 'int $toLocationId', 'float $quantity']],
+        'App\Services\ProductLocationStockService::consume' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'float $quantity', '?int $preferWarehouseId = NULL']],
+        'App\Services\ProductLocationStockService::receive' => ['returns' => 'void', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'float $quantity', '?int $locationId = NULL']],
+        'App\Services\ProductLocationStockService::applyDelta' => ['returns' => 'float', 'params' => ['App\Models\Inventory\Product|App\Models\Inventory\ProductVariant $product', 'int $locationId', 'float $delta', 'bool $allowNegativeBin = false']],
 
         'App\Services\StockReservationService::reserve' => ['returns' => 'App\Models\Inventory\StockReservation', 'params' => [
-            'App\Models\Inventory\Product $product', '?App\Models\Inventory\ProductVariant $variant', 'int $quantity', 'string $owner', 'string $reference',
+            'App\Models\Inventory\Product $product', '?App\Models\Inventory\ProductVariant $variant', 'float $quantity', 'string $owner', 'string $reference',
             '?int $locationId = NULL', '?Carbon\CarbonInterface $expiresAt = NULL', '?App\Models\Inventory\ProductSerial $serial = NULL',
             '?App\Models\Inventory\ProductBatch $batch = NULL',
         ]],
@@ -96,7 +96,7 @@ final class CorePhpApiContractTest extends TestCase
         'App\Services\StockReservationService::consume' => ['returns' => 'int', 'params' => [
             'string $owner', 'string $reference', '?Illuminate\Database\Eloquent\Model $by = NULL', '?int $organizationId = NULL',
         ]],
-        'App\Services\StockReservationService::available' => ['returns' => 'int', 'params' => [
+        'App\Services\StockReservationService::available' => ['returns' => 'int|float', 'params' => [
             'App\Models\Inventory\Product $product', '?App\Models\Inventory\ProductVariant $variant = NULL', '?int $locationId = NULL',
         ]],
         'App\Services\StockReservationService::reserved' => ['returns' => 'int', 'params' => [
@@ -106,8 +106,8 @@ final class CorePhpApiContractTest extends TestCase
             'string $owner', 'string $reference', '?int $organizationId = NULL',
         ]],
 
-        'App\Services\TrackedStockAllocationService::allocateForOrderItem' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product $product', 'int $quantity', 'App\Models\Order\OrderItem $orderItem']],
-        'App\Services\TrackedStockAllocationService::releaseForOrderItem' => ['returns' => 'int', 'params' => ['App\Models\Order\OrderItem $orderItem', '?int $limit = NULL']],
+        'App\Services\TrackedStockAllocationService::allocateForOrderItem' => ['returns' => 'int', 'params' => ['App\Models\Inventory\Product $product', 'float $quantity', 'App\Models\Order\OrderItem $orderItem']],
+        'App\Services\TrackedStockAllocationService::releaseForOrderItem' => ['returns' => 'int', 'params' => ['App\Models\Order\OrderItem $orderItem', '?float $limit = NULL']],
 
         'App\Services\ScanLookupService::resolve' => ['returns' => '?array', 'params' => ['int $organizationId', 'string $code']],
         'App\Services\ScanLookupService::locationSummary' => ['returns' => 'array', 'params' => ['App\Models\Inventory\ProductLocation $location']],
