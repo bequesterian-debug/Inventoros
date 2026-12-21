@@ -7,7 +7,9 @@ namespace Tests\Feature\Reservations;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStateException;
 use App\Models\Auth\Organization;
+use App\Models\Inventory\Product;
 use App\Models\Inventory\ProductBatch;
+use App\Models\Inventory\ProductLocationStock;
 use App\Models\Inventory\ProductSerial;
 use App\Models\Inventory\StockAdjustment;
 use App\Models\Inventory\StockReservation;
@@ -408,6 +410,54 @@ final class StockReservationServiceTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         $this->reservations()->reserve($this->product, null, 1, '', 'X');
+    }
+
+    public function test_a_physical_correction_of_fractional_stock_reports_fractional_shortfall(): void
+    {
+        $product = Product::create([
+            'organization_id' => $this->org->id, 'sku' => 'FRAC-1', 'name' => 'Fractional stock',
+            'price' => 10, 'currency' => 'USD', 'stock' => '3.75', 'min_stock' => 0,
+            'location_id' => $this->binA->id, 'is_active' => true, 'allow_fractional_sales' => true,
+        ]);
+        ProductLocationStock::create([
+            'organization_id' => $this->org->id, 'product_id' => $product->id,
+            'location_id' => $this->binA->id, 'quantity' => '3.75',
+        ]);
+        $this->reservations()->reserve($product, null, 3, 'rental', 'FRAC-HOLD');
+
+        StockAdjustment::adjust($product, -2.5, 'damage', 'Dropped pallet', allowNegative: false, actor: $this->admin);
+
+        $this->assertCount(1, $this->fired['reservation_shortfall'] ?? []);
+        [$reportedProduct, $variant, $shortfall] = $this->fired['reservation_shortfall'][0];
+        $this->assertSame($product->id, $reportedProduct->id);
+        $this->assertNull($variant);
+        $this->assertSame(1.25, $shortfall['on_hand']);
+        $this->assertSame(3, $shortfall['reserved']);
+        $this->assertSame(1.75, $shortfall['short']);
+        $this->assertIsFloat($shortfall['on_hand']);
+        $this->assertSame(1.25, (float) $product->fresh()->stock);
+        $this->assertSame(1.25, (float) ProductLocationStock::where('product_id', $product->id)->value('quantity'));
+    }
+
+    public function test_report_shortfall_normalizes_fractional_values_to_two_decimals(): void
+    {
+        $this->hold(7);
+
+        DB::transaction(function () {
+            $this->reservations()->reportShortfall($this->product, null, null, 2.506);
+            $this->assertArrayNotHasKey('reservation_shortfall', $this->fired);
+        });
+
+        $this->assertCount(1, $this->fired['reservation_shortfall'] ?? []);
+        [$product, $variant, $shortfall] = $this->fired['reservation_shortfall'][0];
+        $this->assertSame($this->product->id, $product->id);
+        $this->assertNull($variant);
+        // 2.506 rounds to 2.51 on hand; 7 - 2.506 = 4.494 rounds to 4.49 short.
+        $this->assertSame(2.51, $shortfall['on_hand']);
+        $this->assertSame(7, $shortfall['reserved']);
+        $this->assertSame(4.49, $shortfall['short']);
+        $this->assertIsInt($shortfall['reserved']);
+        $this->assertIsFloat($shortfall['short']);
     }
 
     public function test_a_kit_cannot_be_reserved(): void

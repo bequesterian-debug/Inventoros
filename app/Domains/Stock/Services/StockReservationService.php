@@ -697,9 +697,9 @@ final class StockReservationService
 
         $shortfall = [
             'location_id' => $locationId,
-            'on_hand' => $onHand,
-            'reserved' => $reserved,
-            'short' => $reserved - $onHand,
+            'on_hand' => Quantity::normalize($onHand) ?? 0,
+            'reserved' => Quantity::normalize($reserved) ?? 0,
+            'short' => Quantity::normalize($reserved - $onHand) ?? 0,
             'reservations' => $holds,
         ];
 

@@ -20,6 +20,7 @@ use App\Models\Order\ReturnOrderItem;
 use App\Models\Shipping\Shipment;
 use App\Models\System\SystemSetting;
 use App\Models\User;
+use App\Domains\Catalog\Models\ProductUnit;
 use App\Models\Warehouse;
 use App\Services\OrderService;
 use App\Services\ReturnOrderService;
@@ -803,5 +804,43 @@ final class OrderLifecycleRestockTest extends TestCase
 
         $this->assertSame([$order->items->first()->id => 3], $this->orders()->restockableQuantities($order->fresh()));
         $this->assertSame([$historical->items->first()->id => 0], $this->orders()->restockableQuantities($historical->fresh()));
+    }
+
+    public function test_restockable_quantities_normalize_fractional_units_with_a_conversion_factor(): void
+    {
+        $product = Product::create([
+            'organization_id' => $this->org->id, 'sku' => 'CABLE-F', 'name' => 'Fractional cable',
+            'price' => 10, 'currency' => 'USD', 'stock' => '10.00', 'min_stock' => 0,
+            'location_id' => $this->primary->id, 'is_active' => true, 'allow_fractional_sales' => true,
+        ]);
+        ProductLocationStock::create([
+            'organization_id' => $this->org->id, 'product_id' => $product->id,
+            'location_id' => $this->primary->id, 'quantity' => '10.00',
+        ]);
+        $quarterMetre = ProductUnit::create([
+            'organization_id' => $this->org->id, 'product_id' => $product->id,
+            'name' => 'Quarter metre', 'abbreviation' => 'qm', 'conversion_factor' => '0.250',
+            'price' => '2.50', 'is_base' => false, 'is_active' => true, 'position' => 1,
+        ]);
+
+        $order = $this->orders()->create([
+            'customer_name' => 'Acme', 'status' => 'delivered', 'order_date' => now()->toDateString(),
+            'items' => [[
+                'product_id' => $product->id, 'product_unit_id' => $quarterMetre->id,
+                'quantity' => 2.5, 'unit_price' => 2.50,
+            ]],
+        ], $this->admin)->load('items');
+        $item = $order->items->first();
+        $this->assertSame(2.5, (float) $item->quantity);
+        $this->assertSame(0.25, (float) $item->unit_conversion_factor);
+
+        // One unit returned: (2.5 - 1) x 0.25 = 0.375 base units, normalized
+        // to two decimals as 0.38.
+        $this->receiveReturn($order, 1);
+
+        $quantities = $this->orders()->restockableQuantities($order->fresh());
+
+        $this->assertSame([$item->id => 0.38], $quantities);
+        $this->assertIsFloat($quantities[$item->id]);
     }
 }

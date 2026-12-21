@@ -960,7 +960,7 @@ final class OrderService
      * An order recorded without touching stock (stock_committed false: a
      * historical import) took nothing, so every line is 0.
      *
-     * @return array<int, int> order_item_id => units
+     * @return array<int, int|float> order_item_id => units
      *
      * @api
      */
@@ -985,14 +985,14 @@ final class OrderService
         // outstanding backorder and what returns already brought back, and
         // convert to base stock units using the line's snapshot factor.
         return $order->items->mapWithKeys(fn (OrderItem $item) => [
-            $item->id => max(
+            $item->id => \App\Domains\Stock\Casts\Quantity::normalize(max(
                 0,
                 round(
                     ((float) $item->quantity - (float) $item->quantity_backordered - (float) ($returned[$item->id] ?? 0))
                     * (float) ($item->unit_conversion_factor ?: 1),
                     3,
                 ),
-            ),
+            )) ?? 0,
         ])->all();
     }
 
