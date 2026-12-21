@@ -8,6 +8,7 @@ use App\Domains\Catalog\Models\Product;
 use App\Domains\Documents\Services\DocumentPdfService;
 use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Models\Organization;
+use App\Domains\Organizations\Support\OrganizationCalendar;
 use App\Domains\Platform\Exceptions\InvalidStateException;
 use App\Domains\Sales\Enums\QuotationStatus;
 use App\Domains\Sales\Models\Customer;
@@ -76,13 +77,14 @@ final class QuotationController extends Controller
     public function create(Request $request): Response
     {
         $organizationId = (int) $request->user()->organization_id;
+        $issueDate = OrganizationCalendar::today($request->user()->organization);
 
         return Inertia::render('Quotations/Create', [
             'products' => $this->formProducts($organizationId),
             'customers' => $this->formCustomers($organizationId),
             'currency' => Organization::currencyFor($organizationId),
-            'defaultValidUntil' => now()->addDays(14)->toDateString(),
-            'defaultIssueDate' => now()->toDateString(),
+            'defaultValidUntil' => $issueDate->addDays(14)->toDateString(),
+            'defaultIssueDate' => $issueDate->toDateString(),
         ]);
     }
 

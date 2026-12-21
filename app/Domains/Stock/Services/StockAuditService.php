@@ -403,9 +403,9 @@ final class StockAuditService
                 // shelf: refuse rather than drive stock negative.
                 // Read it fresh: an earlier line of this audit may have just
                 // adjusted the same product in another bin.
-                $onHand = (int) ($item->product_variant_id !== null
+                $onHand = \App\Domains\Stock\Casts\Quantity::normalize($item->product_variant_id !== null
                     ? DB::table('product_variants')->where('id', $item->product_variant_id)->value('stock')
-                    : DB::table('products')->where('id', $item->product_id)->value('stock'));
+                    : DB::table('products')->where('id', $item->product_id)->value('stock')) ?? 0;
                 if ($discrepancy < 0 && $onHand + $discrepancy < 0) {
                     throw $this->stockMoved($item);
                 }

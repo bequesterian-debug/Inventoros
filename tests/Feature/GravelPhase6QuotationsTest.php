@@ -26,8 +26,10 @@ use App\Domains\Sales\Services\QuotationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 final class GravelPhase6QuotationsTest extends TestCase
@@ -386,6 +388,21 @@ final class GravelPhase6QuotationsTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    public function test_create_form_defaults_use_organization_timezone(): void
+    {
+        config(['app.timezone' => 'UTC']);
+        $this->travelTo(Carbon::parse('2026-12-21 22:30:00', 'UTC'));
+
+        // 22:30 UTC on 21 December is 01:30 on 22 December in Africa/Nairobi.
+        $this->authSession($this->owner)
+            ->get(route('quotations.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Quotations/Create')
+                ->where('defaultIssueDate', '2026-12-22')
+                ->where('defaultValidUntil', '2027-01-05'));
     }
 
     private function authSession(User $user): self

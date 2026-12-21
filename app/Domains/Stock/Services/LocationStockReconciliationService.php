@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Stock\Services;
 
 use App\Domains\Catalog\Models\Product;
+use App\Domains\Stock\Casts\Quantity;
 use App\Domains\Stock\Models\ProductLocationStock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -33,9 +34,9 @@ final class LocationStockReconciliationService
      *
      * @return Collection<int, array{
      *     product: Product,
-     *     recorded_stock: int,
-     *     binned_total: int,
-     *     difference: int
+     *     recorded_stock: int|float,
+     *     binned_total: int|float,
+     *     difference: int|float
      * }>
      */
     public function discrepancies(int $organizationId): Collection
@@ -46,14 +47,14 @@ final class LocationStockReconciliationService
             ->withSum('locationStocks as binned_total', 'quantity')
             ->get()
             ->map(function (Product $product): array {
-                $binned = (int) ($product->binned_total ?? 0);
-                $recorded = (int) $product->stock;
+                $binned = Quantity::normalize($product->binned_total ?? 0) ?? 0;
+                $recorded = Quantity::normalize($product->stock) ?? 0;
 
                 return [
                     'product' => $product,
                     'recorded_stock' => $recorded,
                     'binned_total' => $binned,
-                    'difference' => $recorded - $binned,
+                    'difference' => Quantity::normalize($recorded - $binned) ?? 0,
                 ];
             })
             ->filter(fn (array $row): bool => $row['difference'] !== 0)
@@ -82,9 +83,10 @@ final class LocationStockReconciliationService
                     return;
                 }
 
-                $binned = (int) ProductLocationStock::query()
-                    ->where('product_id', $product->id)->sum('quantity');
-                $difference = (int) $product->stock - $binned;
+                $binned = Quantity::normalize(ProductLocationStock::query()
+                    ->where('product_id', $product->id)->sum('quantity')) ?? 0;
+                $recorded = Quantity::normalize($product->stock) ?? 0;
+                $difference = Quantity::normalize($recorded - $binned) ?? 0;
 
                 if ($difference === 0) {
                     return;
