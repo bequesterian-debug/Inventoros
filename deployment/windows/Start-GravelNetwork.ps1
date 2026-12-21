@@ -6,8 +6,8 @@ param(
     [ValidateRange(1, 65535)]
     [int]$FastCgiPort = 9000,
     [ValidateRange(1, 65535)]
-    [int]$HttpPort = 8080,
-    [string]$ListenAddress,
+    [int]$TailscalePort = 8081,
+    [string]$LanUrl,
     [switch]$OpenBrowser
 )
 
@@ -50,13 +50,55 @@ if ($LASTEXITCODE -ne 0) {
     throw 'GRAVEL network mode requires PHP 8.4.1+ with PDO PostgreSQL enabled.'
 }
 
+function Resolve-GravelHttpsUrl([string]$Value, [string]$Label) {
+    $trimmed = ([string]$Value).Trim().TrimEnd('/')
+    $uri = $null
+    if (-not [Uri]::TryCreate($trimmed, [UriKind]::Absolute, [ref]$uri)) {
+        throw "$Label must be an absolute https:// URL."
+    }
+    if ($uri.Scheme -ne 'https') {
+        throw "$Label must use https://. Plain HTTP is not allowed for the network edition."
+    }
+    if ($uri.UserInfo -or $uri.Query -or $uri.Fragment -or ($uri.AbsolutePath -ne '/' -and $uri.AbsolutePath -ne '')) {
+        throw "$Label must contain only scheme, hostname, and optional port."
+    }
+    if ($uri.Host -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$') {
+        throw "$Label has an invalid hostname: $($uri.Host)"
+    }
+    if ($uri.Port -lt 1 -or $uri.Port -gt 65535) {
+        throw "$Label has an invalid port."
+    }
+    return $uri
+}
+
 $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace([string]$network.lan_url)) {
+    Write-Host 'network.json is missing lan_url. Adding HTTPS URL settings and preserving all existing profile values.'
+    $upgradeArgs = @{ DataRoot = $DataRoot }
+    if (-not [string]::IsNullOrWhiteSpace($LanUrl)) { $upgradeArgs['LanUrl'] = $LanUrl }
+    & (Join-Path $PSScriptRoot 'Update-GravelNetworkProfile.ps1') @upgradeArgs
+    $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
+}
 if ($network.database_host -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
     throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost) on the central shop computer. Got: $($network.database_host)"
 }
 if ($network.database_name -notmatch '^[A-Za-z0-9_.-]+$' -or $network.database_user -notmatch '^[A-Za-z0-9_.-]+$') {
     throw 'The central PostgreSQL connection settings contain unsupported characters.'
 }
+if ([string]::IsNullOrWhiteSpace([string]$network.lan_url)) {
+    throw 'network.json is missing lan_url. Re-run Initialize-GravelNetwork.ps1 with an https:// LAN URL.'
+}
+$lanUri = Resolve-GravelHttpsUrl ([string]$network.lan_url) 'network.json lan_url'
+if (-not [string]::IsNullOrWhiteSpace([string]$network.tailscale_url)) {
+    Resolve-GravelHttpsUrl ([string]$network.tailscale_url) 'network.json tailscale_url' | Out-Null
+}
+$publicUri = if ([string]::IsNullOrWhiteSpace([string]$network.public_url)) {
+    $lanUri
+} else {
+    Resolve-GravelHttpsUrl ([string]$network.public_url) 'network.json public_url'
+}
+$lanHostname = $lanUri.Host
+$lanHttpsPort = $lanUri.Port
 
 $secretFile = [string]$network.password_file
 if (-not (Test-Path -LiteralPath $secretFile)) {
@@ -81,11 +123,15 @@ $env:DB_HOST = [string]$network.database_host
 $env:DB_PORT = [string]$network.database_port
 $env:DB_DATABASE = [string]$network.database_name
 $env:DB_USERNAME = [string]$network.database_user
-$env:APP_URL = [string]$network.public_url
+$env:APP_URL = $publicUri.GetLeftPart([UriPartial]::Authority)
+# Network mode is HTTPS-only. Never weaken session or proxy settings.
+$env:SESSION_SECURE_COOKIE = 'true'
+$env:TRUSTED_PROXIES = '127.0.0.1'
 
 $logsDir = Join-Path $DataRoot 'Logs'
 $requiredDirs = @(
     $logsDir,
+    (Join-Path $DataRoot 'CaddyData'),
     (Join-Path $DataRoot 'Storage\app\public'),
     (Join-Path $DataRoot 'Storage\framework\cache\data'),
     (Join-Path $DataRoot 'Storage\framework\sessions'),
@@ -96,6 +142,10 @@ $requiredDirs = @(
 foreach ($dir in $requiredDirs) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
+
+$serviceAccount = "$env:USERDOMAIN\$env:USERNAME"
+$protectScript = Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1'
+& $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount
 
 # Verify central PostgreSQL connectivity before starting web processes
 $tempCheckScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-pg-check-" + [guid]::NewGuid().ToString('N') + '.php')
@@ -123,15 +173,12 @@ $templatePath = Join-Path $PSScriptRoot 'Caddyfile.network.template'
 if (-not (Test-Path -LiteralPath $templatePath)) {
     throw "Missing Caddyfile template: $templatePath"
 }
-$bindAddr = if ($ListenAddress) {
-    if ($ListenAddress -match '^https?://') { $ListenAddress } else { "http://$ListenAddress" }
-} else {
-    "http://:$HttpPort"
-}
 $caddyfile = [System.IO.File]::ReadAllText($templatePath)
 $caddyfile = $caddyfile.Replace('__APP_ROOT__', $AppRoot.Replace('\', '/'))
 $caddyfile = $caddyfile.Replace('__DATA_ROOT__', $DataRoot.Replace('\', '/'))
-$caddyfile = $caddyfile.Replace('__LISTEN_ADDR__', $bindAddr)
+$caddyfile = $caddyfile.Replace('__LAN_HOSTNAME__', $lanHostname)
+$caddyfile = $caddyfile.Replace('__LAN_HTTPS_PORT__', [string]$lanHttpsPort)
+$caddyfile = $caddyfile.Replace('__TAILSCALE_PORT__', [string]$TailscalePort)
 $caddyfile = $caddyfile.Replace('__FASTCGI_PORT__', [string]$FastCgiPort)
 $caddyfilePath = Join-Path $DataRoot 'Caddyfile'
 [System.IO.File]::WriteAllText($caddyfilePath, $caddyfile, ([System.Text.UTF8Encoding]::new($false)))
@@ -152,7 +199,7 @@ $fcgiProc = Start-Process -FilePath $phpCgiPath `
     -RedirectStandardOutput $fcgiOut -RedirectStandardError $fcgiErr
 Set-Content -LiteralPath $fastCgiPidFile -Value $fcgiProc.Id -NoNewline
 
-# Start Caddy fronting php-cgi.exe
+# Start Caddy fronting php-cgi.exe (LAN HTTPS + Tailscale loopback HTTP)
 $caddyOut = Join-Path $logsDir 'caddy.out.log'
 $caddyErr = Join-Path $logsDir 'caddy.err.log'
 $caddyProc = Start-Process -FilePath $CaddyPath `
@@ -161,30 +208,110 @@ $caddyProc = Start-Process -FilePath $CaddyPath `
     -RedirectStandardOutput $caddyOut -RedirectStandardError $caddyErr
 Set-Content -LiteralPath $caddyPidFile -Value $caddyProc.Id -NoNewline
 
-# Health check via Caddy -> php-cgi -> Laravel /up
-$healthUrl = "http://127.0.0.1:$HttpPort/up"
-$ready = $false
-for ($attempt = 0; $attempt -lt 15; $attempt++) {
-    Start-Sleep -Milliseconds 750
-    if (-not (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)) { break }
-    if (-not (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)) { break }
-    try {
-        Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 10 | Out-Null
-        $ready = $true
-        break
-    } catch {}
+function Get-GravelListenerAddresses([int]$Port) {
+    $addresses = @()
+    $connectionCmd = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
+    if ($connectionCmd) {
+        $addresses = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
+    } else {
+        $pattern = '^\s*TCP\s+(?<addr>\S+):' + $Port + '\s+\S+\s+LISTENING\s+'
+        foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
+            if ($line -match $pattern) {
+                $addr = $Matches['addr']
+                $addresses += $addr.Substring(0, $addr.LastIndexOf(':'))
+            }
+        }
+    }
+    return @($addresses | Where-Object { $_ } | Select-Object -Unique)
 }
 
-Remove-Item Env:\DB_PASSWORD -ErrorAction SilentlyContinue
+function Test-GravelLoopbackOnlyListener([int]$Port) {
+    $addresses = @(Get-GravelListenerAddresses $Port)
+    if ($addresses.Count -eq 0) { return $false }
+    foreach ($address in $addresses) {
+        if ($address -ne '127.0.0.1') { return $false }
+    }
+    return $true
+}
+
+# Validate the LAN certificate chain and hostname against Caddy's local root CA.
+$caCertPath = Join-Path $DataRoot 'CaddyData\pki\authorities\local\root.crt'
+$tempHealthScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-https-health-" + [guid]::NewGuid().ToString('N') + '.php')
+try {
+    [System.IO.File]::WriteAllText($tempHealthScript, @'
+<?php
+$port = (int) $argv[1];
+$caFile = $argv[2];
+$hostname = $argv[3];
+$hostHeader = $port === 443 ? $hostname : $hostname . ':' . $port;
+$context = stream_context_create([
+    'ssl' => [
+        'cafile' => $caFile,
+        'verify_peer' => true,
+        'verify_peer_name' => true,
+        'peer_name' => $hostname,
+        'allow_self_signed' => false,
+        'SNI_enabled' => true,
+    ],
+    'http' => [
+        'method' => 'GET',
+        'header' => "Host: $hostHeader\r\nConnection: close\r\n",
+        'timeout' => 5,
+        'ignore_errors' => true,
+    ],
+]);
+$body = @file_get_contents("https://127.0.0.1:$port/up", false, $context);
+$status = $http_response_header[0] ?? '';
+exit(str_contains($status, ' 200') ? 0 : 1);
+'@, ([System.Text.UTF8Encoding]::new($false)))
+
+    $ready = $false
+    $loopbackOk = $false
+    $aclFailure = $null
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        Start-Sleep -Milliseconds 750
+        if (-not (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)) { break }
+        if (-not (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)) { break }
+        if (-not (Test-Path -LiteralPath $caCertPath)) { continue }
+        try {
+            & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount -VerifyOnly
+        } catch {
+            $aclFailure = $_.Exception.Message
+            break
+        }
+        if (-not (Test-GravelLoopbackOnlyListener $FastCgiPort)) { continue }
+        if (-not (Test-GravelLoopbackOnlyListener $TailscalePort)) { continue }
+        $loopbackOk = $true
+
+        & $phpCliPath $tempHealthScript $lanHttpsPort $caCertPath $lanHostname
+        if ($LASTEXITCODE -ne 0) { continue }
+
+        try {
+            Invoke-WebRequest -Uri "http://127.0.0.1:$TailscalePort/up" -UseBasicParsing -TimeoutSec 5 | Out-Null
+            $ready = $true
+            break
+        } catch {}
+    }
+} finally {
+    Remove-Item -LiteralPath $tempHealthScript -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:\DB_PASSWORD -ErrorAction SilentlyContinue
+}
 
 if (-not $ready) {
     & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
-    throw "GRAVEL network server (Caddy + php-cgi) did not become healthy. Review $caddyErr and $fcgiErr."
+    if ($aclFailure) {
+        throw "GRAVEL Caddy CA private-key permission check failed: $aclFailure"
+    }
+    if (-not $loopbackOk) {
+        throw "GRAVEL network server did not confirm loopback-only FastCGI (127.0.0.1:$FastCgiPort) and Tailscale (127.0.0.1:$TailscalePort) listeners. Review $caddyErr and $fcgiErr."
+    }
+    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. Review $caddyErr and $fcgiErr."
 }
 
-if ($OpenBrowser) { Start-Process ([string]$network.public_url) }
+if ($OpenBrowser) { Start-Process ($publicUri.GetLeftPart([UriPartial]::Authority)) }
 Write-Host "GRAVEL network server (Caddy + php-cgi) is healthy."
-Write-Host "Local health URL: $healthUrl"
-Write-Host "Browser URL:      $($network.public_url)"
+Write-Host "LAN HTTPS URL:    https://${lanHostname}:$lanHttpsPort (internal CA)"
+Write-Host "Browser URL:      $($publicUri.GetLeftPart([UriPartial]::Authority))"
+Write-Host "Tailscale proxy:  http://127.0.0.1:$TailscalePort (loopback only; run 'tailscale serve --bg http://127.0.0.1:$TailscalePort')"
 Write-Host "FastCGI loopback: 127.0.0.1:$FastCgiPort (internal only)"
 Write-Host "PostgreSQL:       $($network.database_host):$($network.database_port) (loopback only)"

@@ -1,29 +1,74 @@
 # GRAVEL Network Edition for Windows
 
-The network edition runs on **one central shop computer** hosting **one PostgreSQL database** (loopback only) and **one production web application stack** (`Caddy` + bundled `php-cgi.exe` over FastCGI on loopback). Owner and employee devices connect through a standard web browser; they do not install GRAVEL or keep local databases.
+The network edition runs on **one central shop computer** hosting **one PostgreSQL database** (loopback only) and **one production web application stack** (`Caddy` + bundled `php-cgi.exe` over FastCGI on loopback). Owner and employee devices connect through a standard web browser over HTTPS; they do not install GRAVEL or keep local databases.
 
 The standalone SQLite offline edition (`Install-Gravel.ps1`, `Start-Gravel.ps1`, `Backup-Gravel.ps1`, `Restore-Gravel.ps1`) remains completely separate and unaffected.
 
 ```text
-Remote Owner Browser ── Tailscale (HTTPS) ──┐
-                                            ├── Central Windows Shop Computer
-Shop LAN Browsers ───── HTTP/HTTPS (LAN) ───┘      ├── Caddy web server (reverse proxy)
-                                                   ├── php-cgi.exe FastCGI (127.0.0.1:9000)
-                                                   ├── PostgreSQL service (127.0.0.1:5432 ONLY)
-                                                   └── Protected Data / Storage / Backups
+Remote Owner Browser ── Tailscale HTTPS ──> tailscale serve (shop PC)
+                                                  │ loopback HTTP
+Shop LAN Browsers ── HTTPS (internal CA) ──> Caddy (LAN HTTPS :443)
+                                                  │            │
+                                                  │            └── http://127.0.0.1:8081 (Tailscale only)
+                                                  └── php_fastcgi 127.0.0.1:9000
+                                                        └── Laravel (network edition)
+                                                              └── PostgreSQL 127.0.0.1:5432 ONLY
 ```
 
 ## Security Boundaries
 
-- **PostgreSQL (`127.0.0.1:5432`):** MUST stay bound to `listen_addresses = '127.0.0.1'` in `postgresql.conf`. Never open port `5432` on Windows Firewall or the router. `Start-GravelNetwork.ps1` refuses to start if `network.json` specifies a non-loopback PostgreSQL host.
-- **PHP FastCGI (`127.0.0.1:9000`):** Bundled `php-cgi.exe` binds to loopback only. `php artisan serve` is **not** used in the network edition.
+- **LAN entry point (HTTPS only):** Caddy serves `https://gravel.home.arpa` (configurable) with a certificate from Caddy's internal CA (`tls internal`). There is **no plain HTTP application login path**. Plain HTTP must not be enabled for LAN or loopback clients.
+- **Tailscale entry point (loopback only):** Caddy runs a separate HTTP listener on `127.0.0.1:8081` (configurable) for Tailscale Serve. It is bound **only** to `127.0.0.1` and is never exposed to the LAN. `Start-GravelNetwork.ps1` stops the server if this listener is not loopback-only.
+- **Forwarded headers:** Caddy removes all client-supplied forwarding headers on the LAN listener, then sets trusted values. LAN clients cannot spoof the protocol or client IP. `TRUSTED_PROXIES=127.0.0.1` is fixed.
+- **Tailscale client IP:** Tailscale Serve overwrites `X-Forwarded-For` with the real tailnet client IP, sets `X-Forwarded-Proto: https`, and sets `X-Forwarded-Host`. Caddy accepts `X-Forwarded-For` only on the loopback-only Tailscale listener and only when it is a single IP-shaped value. Any other value falls back to `127.0.0.1`. A local process on the shop computer can reach the loopback listener; local administrators are already inside the trust boundary, but they can change the logged remote IP. LAN clients cannot reach this listener.
+- **Sessions:** `SESSION_SECURE_COOKIE=true` is fixed for network mode. Session cookies are host-only and Secure.
+- **HSTS:** The application sends `Strict-Transport-Security` only on HTTPS responses.
+- **PHP FastCGI (`127.0.0.1:9000`):** Bundled `php-cgi.exe` binds to loopback only. `php artisan serve` is **not** used in the network edition. `Start-GravelNetwork.ps1` checks that FastCGI is loopback-only.
+- **PostgreSQL (`127.0.0.1:5432`):** Keep `listen_addresses = '127.0.0.1'` in `postgresql.conf`. Never open port `5432` on Windows Firewall or the router. `Start-GravelNetwork.ps1` refuses to start if `network.json` specifies a non-loopback PostgreSQL host.
+- **Caddy CA private keys:** Caddy stores its CA and certificates under `CaddyData\pki\authorities\local\`. **Never export or share any `.key` file.** Export only the public `root.crt` certificate. `CaddyData` and all its files (including every `.key` file) have inheritance disabled and allow only the GRAVEL Windows service account and `SYSTEM`. The service account is the Windows account registered for the `GRAVEL-Network-Server` task (the same account that runs `Start-GravelNetwork.ps1`, Caddy, and php-cgi). No inherited access and no `Users`, `Authenticated Users`, or `Everyone` entries are allowed. `Protect-GravelCaddyData.ps1` applies and verifies these permissions; the server stops if verification fails.
 - **No cloud database & no Cloudflare Tunnel:** All remote owner access uses **Tailscale** private networking.
-- **Windows Firewall (Private profile only):** Allow inbound TCP `8080` (or configured `HttpPort`) on the **Private** network profile only for shop LAN computers. Never allow `Public` profile inbound access, port `9000`, or port `5432`.
+- **Windows Firewall (Private profile only):** Allow inbound TCP `443` (or the LAN HTTPS port) on the **Private** profile only. Never allow `Public` profile access, port `8081`, port `9000`, or port `5432`.
 
 ```powershell
 # Run elevated on the central shop computer (Private LAN profile only)
-New-NetFirewallRule -DisplayName "GRAVEL Network Web (Private LAN)" `
-    -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -Action Allow
+New-NetFirewallRule -DisplayName "GRAVEL Network HTTPS (Private LAN)" `
+    -Direction Inbound -Protocol TCP -LocalPort 443 -Profile Private -Action Allow
+```
+
+## URL Configuration
+
+`Initialize-GravelNetwork.ps1` writes explicit HTTPS URLs into `network.json`:
+
+- `lan_url` (default `https://gravel.home.arpa`): LAN HTTPS URL. The hostname is the Caddy site name and certificate name. Set it during setup, for example `-LanUrl 'https://gravel.home.arpa'` or `-LanUrl 'https://shop.gravel.lan'`.
+- `tailscale_url` (optional): the Tailscale HTTPS URL shown by Tailscale, for example `https://shop-pc.tail1234.ts.net`. Record it with `-TailscaleUrl 'https://shop-pc.tail1234.ts.net'`. It must use `https://`.
+- `public_url`: the URL used in links and setup messages. Defaults to `lan_url`. You can set `-PublicUrl` to the Tailscale URL if remote access is the primary address.
+
+All URLs must use `https://` and contain only scheme, hostname, and optional port. Plain `http://` is rejected.
+
+### Existing Profile Upgrade
+
+Older network profiles may have `network.json` without `lan_url`. `Start-GravelNetwork.ps1` detects this and runs `Update-GravelNetworkProfile.ps1` before starting the server. You can also run it by hand:
+
+```powershell
+.\Update-GravelNetworkProfile.ps1 `
+  -DataRoot 'C:\ProgramData\GRAVEL\Network' `
+  -LanUrl 'https://gravel.home.arpa'
+```
+
+The upgrade:
+
+- Copies the original file to `network.json.pre-upgrade-<timestamp>.bak` in the same folder.
+- Adds missing `lan_url` and `tailscale_url` values and keeps every existing database setting, `password_file`, `public_url`, and extra setting.
+- Uses `-LanUrl` if given, else the existing `https://` `public_url`, else `https://gravel.home.arpa`.
+- Does not run `Initialize-GravelNetwork.ps1`, does not recreate the profile, and does not change `.env`, secrets, storage, or the database.
+- Does nothing when the profile already has URL settings.
+
+Pass `-LanUrl` to `Start-GravelNetwork.ps1` during the first start if you want a different LAN hostname for an old profile.
+
+LAN devices must resolve the LAN hostname to the shop computer's LAN IP address. Add a DNS record on the shop router, or add a hosts file entry on each LAN device:
+
+```text
+192.168.1.20  gravel.home.arpa
 ```
 
 ## First Installation
@@ -38,12 +83,47 @@ New-NetFirewallRule -DisplayName "GRAVEL Network Web (Private LAN)" `
   -DataRoot 'C:\ProgramData\GRAVEL\Network'
 
 .\Initialize-GravelNetwork.ps1 `
-  -PublicUrl 'http://127.0.0.1:8080' `
+  -LanUrl 'https://gravel.home.arpa' `
+  -TailscaleUrl '' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
   -DatabaseHost '127.0.0.1' -DatabaseName 'gravel' -DatabaseUser 'gravel_app'
 ```
 
-Initialize under the exact Windows account that will run the server; `postgres-password.xml` is encrypted with Windows DPAPI for that account.
+For remote access, pass `-TailscaleUrl 'https://<shop-pc>.<tailnet>.ts.net'`.
+
+Initialize under the exact Windows account that will run the server; `postgres-password.xml` is encrypted with Windows DPAPI for that account. That account is the GRAVEL service account used by the `GRAVEL-Network-Server` scheduled task and by Caddy. If an administrator runs `Initialize-GravelNetwork.ps1` under a different account, pass `-ServiceAccount 'DOMAIN\Account'` (or the task account name) so data and CA files are granted to the service account and `SYSTEM`, not to the initializer account.
+
+## LAN Certificate Export and Trust
+
+Caddy creates its internal root CA on first start. Export only the public root certificate:
+
+```powershell
+.\Export-GravelNetworkCaCertificate.ps1 `
+  -DataRoot 'C:\ProgramData\GRAVEL\Network' `
+  -OutputPath 'C:\ProgramData\GRAVEL\Network\Exports\gravel-lan-root.crt'
+```
+
+The certificate is `C:\ProgramData\GRAVEL\Network\CaddyData\pki\authorities\local\root.crt`. The export script refuses `.key` files and never copies private keys.
+
+Private-key protection: `Initialize-GravelNetwork.ps1` and `Start-GravelNetwork.ps1` run `Protect-GravelCaddyData.ps1`. It sets these permissions on `CaddyData` and all files under it:
+
+- Inheritance disabled.
+- Full control for the GRAVEL Windows service account.
+- Full control for `NT AUTHORITY\SYSTEM`.
+- No other allow entries. No inherited access. No `Users`, `Authenticated Users`, or `Everyone` access.
+
+The service account is resolved in this order: the `-ServiceAccount` argument, then the Windows account of the `GRAVEL-Network-Server` scheduled task if the task exists, then the current Windows account. The script does not grant access to the current user by default when the scheduled task runs under another account. `Initialize-GravelNetwork.ps1` accepts `-ServiceAccount` for initial setup by an administrator, and `Start-GravelNetwork.ps1` passes the account that runs the Caddy process (the task account).
+
+Directories use `(OI)(CI)F`; files, including `*.key`, use `F`. The script verifies every folder and key file. Start fails if a broad or inherited permission is present. `Start-GravelNetwork.ps1` checks the permissions again after Caddy creates `pki`.
+
+Install `gravel-lan-root.crt` as a trusted root certificate on each LAN device:
+
+- **Windows:** double-click the `.crt` file, choose **Install Certificate**, select **Local Machine**, place it in **Trusted Root Certification Authorities**. Restart the browser.
+- **macOS:** import the `.crt` into **Keychain Access** and set **Always Trust**.
+- **Linux:** copy it to `/usr/local/share/ca-certificates/gravel-lan-root.crt` and run `sudo update-ca-certificates`.
+- **Android/iOS:** install the `.crt` as a user CA certificate from device settings.
+
+Never copy, share, or export files ending in `.key` from `CaddyData\pki`. They are CA private keys.
 
 ## Service Startup & Automatic Recovery
 
@@ -53,8 +133,10 @@ Register the auto-start Windows Scheduled Task (runs at boot under the same Wind
 .\Register-GravelNetworkService.ps1 `
   -AppRoot 'C:\Program Files\GRAVEL\Network\Current' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
-  -HttpPort 8080 -FastCgiPort 9000
+  -TailscalePort 8081 -FastCgiPort 9000
 ```
+
+`Start-GravelNetwork.ps1` renders the Caddyfile from `network.json`, validates it, starts `php-cgi.exe` on `127.0.0.1:9000` and Caddy, checks that FastCGI and the Tailscale listener are loopback-only, and runs an HTTPS health check to `https://<LAN hostname>:<port>/up`. The health check validates both the certificate chain against Caddy's local `root.crt` and the LAN hostname.
 
 Manual control:
 - Start: `.\Start-GravelNetwork.ps1 -AppRoot ... -DataRoot ...`
@@ -63,14 +145,18 @@ Manual control:
 
 ## Local LAN & Remote Owner Access (Tailscale)
 
-- **Shop LAN computers:** Open `http://<SHOP-COMPUTER-LAN-IP>:8080` in a browser. Works even without internet access as long as the local network and shop computer stay running.
+- **Shop LAN computers:** Open `https://gravel.home.arpa` (or your configured LAN URL) in a browser. Works even without internet access as long as the local network, shop computer, and trusted CA certificate are in place.
 - **Remote owner device:** Install Tailscale on both the central shop computer and the owner's remote device, join the same tailnet, and run on the shop computer:
 
 ```powershell
-tailscale serve --bg 8080
+tailscale serve --bg http://127.0.0.1:8081
 ```
 
-Tailscale provides an encrypted HTTPS URL (`https://<shop-pc>.<tailnet>.ts.net`) visible only to authorized devices in the tailnet. Set `TRUSTED_PROXIES=127.0.0.1` in `.env` when fronting with `tailscale serve`.
+Tailscale terminates TLS with a trusted tailnet certificate and proxies to Caddy on `http://127.0.0.1:8081`. Tailscale overwrites `X-Forwarded-For` with the real client IP. Caddy removes other forwarded headers, accepts only a single IP-shaped `X-Forwarded-For` value, and marks the request as HTTPS for the application. The resulting URL is `https://<shop-pc>.<tailnet>.ts.net`, visible only to authorized devices in the tailnet.
+
+Live verification is required with the installed Tailscale version. The local probe only sent synthetic `X-Forwarded-For` headers to the loopback listener; it did not run Tailscale Serve. A live Tailscale Serve test must confirm that `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` reach Caddy as documented. If Tailscale does not send `X-Forwarded-For`, the app logs `127.0.0.1` for the remote owner. Never add a rule that trusts `X-Forwarded-For` from the LAN listener or from other addresses.
+
+The Tailscale listener must stay loopback-only. Do not change `127.0.0.1:8081` to a LAN address, do not allow port `8081` in Windows Firewall, and do not use plain HTTP for LAN login.
 
 ## Owner & Employee Roles
 
@@ -93,10 +179,28 @@ Use `App\Domains\Organizations\Support\GravelRoles::ensureForOrganization($org)`
 
 Migrating an existing standalone SQLite database into a fresh PostgreSQL network database is intentionally treated as an optional, separate step and does not block core network deployment. Always verify counts, decimal quantities, and receipts in a disposable staging PostgreSQL database before cutover.
 
+## Outstanding Live Deployment Tests
+
+The Phase 1 local probes did not complete a LAN HTTPS TLS request through Caddy. That probe is an outstanding live deployment test. The local Tailscale probe used synthetic headers and did not use the Tailscale Serve daemon. The following items are not yet verified on the shop computer:
+
+- LAN HTTPS request with certificate chain and hostname validation (local probe failed to complete).
+- Live Tailscale Serve header behavior (client IP, protocol, host) with the installed Tailscale version.
+- Real Windows Firewall rules, loopback-only listener checks, and reboot recovery.
+- Real Caddy CA private-key ACL result under the scheduled task service account.
+
 ## Verification Checklist (Live Two-Device Testing Required)
 
-- [ ] Two separate computers on the shop LAN can log in concurrently and see shared stock/orders.
+- [ ] Two separate computers on the shop LAN can open `https://gravel.home.arpa` after trusting the exported root certificate.
+- [ ] LAN upgrade from HTTP to HTTPS works without browser certificate warnings.
+- [ ] Plain HTTP login to the application is not possible from a LAN device.
+- [ ] A LAN device cannot spoof `X-Forwarded-Proto` or client IP to change URLs, HSTS, or logged addresses.
+- [ ] A remote Tailscale client shows its tailnet client IP in GRAVEL activity logs, not `127.0.0.1`.
+- [ ] A malformed or multi-value `X-Forwarded-For` to the Tailscale listener falls back to `127.0.0.1`.
+- [ ] `Protect-GravelCaddyData.ps1 -DataRoot ... -VerifyOnly` passes, and no `Users` or `Authenticated Users` entry exists on `CaddyData\pki`.
+- [ ] An old `network.json` without `lan_url` upgrades safely with a backup, and keeps database and password settings.
 - [ ] Remote owner device over Tailscale (`https://<shop-pc>.<tailnet>.ts.net`) can view dashboard, reports, payments, and audit logs.
+- [ ] Confirm `http://127.0.0.1:8081` is reachable only on the shop computer and not from another LAN device.
 - [ ] Confirm port `5432` and port `9000` are unreachable from another LAN device.
+- [ ] Confirm the LAN site and Tailscale access still work with internet access disconnected (Tailscale remote access obviously needs Tailscale connectivity).
 - [ ] Confirm employee account receives `403` on owner-only routes.
 - [ ] Reboot central shop computer and confirm PostgreSQL + GRAVEL task restart cleanly without manual intervention.

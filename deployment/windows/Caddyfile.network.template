@@ -1,30 +1,38 @@
 # GRAVEL Network Edition — Caddyfile Template
 #
-# Production Windows web server fronting bundled php-cgi.exe (FastCGI on
-# loopback only). PostgreSQL stays strictly on 127.0.0.1:5432 and is NEVER
-# exposed to the LAN or internet.
+# Two entry points:
+#   1. LAN HTTPS (Caddy internal CA): https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__
+#   2. Tailscale loopback HTTP:       http://127.0.0.1:__TAILSCALE_PORT__
+#      Tailscale Serve terminates remote TLS and proxies to this loopback-only
+#      listener. This listener is NEVER bound to a LAN interface.
 #
-# Access paths:
-#   - Local shop computer:  http://127.0.0.1:8080 (or HTTPS if configured)
-#   - Shop LAN devices:     http://<SHOP-LAN-IP>:8080 (Windows Firewall Private only)
-#   - Remote Owner device:  tailscale serve --bg 8080 -> https://<machine>.<tailnet>.ts.net
+# PHP FastCGI stays on 127.0.0.1:__FASTCGI_PORT__. PostgreSQL stays on
+# 127.0.0.1:5432. Neither is exposed to the LAN or Tailscale.
 #
-# Replace placeholders before starting Caddy:
-#   __APP_ROOT__   -> e.g. C:/Program Files/GRAVEL/Network/Current
-#   __DATA_ROOT__  -> e.g. C:/ProgramData/GRAVEL/Network
-#   __LISTEN_ADDR__ -> e.g. :8080 (or specific LAN/loopback bind)
-#   __FASTCGI_PORT__ -> default 9000
+# Replace placeholders before starting Caddy (Start-GravelNetwork.ps1 does this):
+#   __APP_ROOT__       -> e.g. C:/Program Files/GRAVEL/Network/Current
+#   __DATA_ROOT__      -> e.g. C:/ProgramData/GRAVEL/Network
+#   __LAN_HOSTNAME__   -> e.g. gravel.home.arpa
+#   __LAN_HTTPS_PORT__ -> e.g. 443
+#   __TAILSCALE_PORT__ -> e.g. 8081 (loopback only)
+#   __FASTCGI_PORT__   -> default 9000
 
 {
     admin off
     auto_https off
+
+    # Keep the Caddy internal CA and certificates inside protected DataRoot.
+    storage file_system {
+        root "__DATA_ROOT__/CaddyData"
+    }
+
     log {
         output file "__DATA_ROOT__/Logs/caddy-access.log"
         format console
     }
 }
 
-__LISTEN_ADDR__ {
+(gravel_app) {
     root * "__APP_ROOT__/public"
     encode zstd gzip
 
@@ -39,13 +47,67 @@ __LISTEN_ADDR__ {
     @blocked path /.env* /.git* /storage/* /vendor/*
     respond @blocked 403
 
+    file_server
+}
+
+# LAN HTTPS entry point. Caddy issues the certificate from its internal CA.
+https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__ {
+    tls internal
+
+    # Drop any client-supplied forwarding headers. The php_fastcgi header_up
+    # options below set trusted upstream values.
+    request_header -Forwarded
+    request_header -X-Real-IP
+    request_header -X-Forwarded-For
+    request_header -X-Forwarded-Host
+    request_header -X-Forwarded-Port
+    request_header -X-Forwarded-Proto
+    request_header -X-Forwarded-Prefix
+
     php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
         env APP_ENV production
         env APP_DEBUG false
         env GRAVEL_OFFLINE false
         env GRAVEL_EDITION network
         env GRAVEL_DATA_PATH "__DATA_ROOT__"
+        header_up X-Forwarded-Proto "https"
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-Port __LAN_HTTPS_PORT__
     }
 
-    file_server
+    import gravel_app
+}
+
+# Tailscale Serve entry point. Bound ONLY to loopback. Tailscale terminates TLS
+# and overwrites X-Forwarded-For with the real tailnet client IP. LAN clients
+# cannot reach this listener. Accept only a single IP-shaped X-Forwarded-For
+# value; any other value falls back to loopback.
+http://127.0.0.1:__TAILSCALE_PORT__ {
+    # Drop client-supplied forwarded headers except Tailscale's X-Forwarded-For.
+    request_header -Forwarded
+    request_header -X-Real-IP
+    request_header -X-Forwarded-Host
+    request_header -X-Forwarded-Port
+    request_header -X-Forwarded-Proto
+    request_header -X-Forwarded-Prefix
+
+    map {http.request.header.X-Forwarded-For} {tailscale_client_ip} {
+        ~^([0-9A-Fa-f:.]+)$ ${1}
+        default {remote_host}
+    }
+
+    php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
+        env APP_ENV production
+        env APP_DEBUG false
+        env GRAVEL_OFFLINE false
+        env GRAVEL_EDITION network
+        env GRAVEL_DATA_PATH "__DATA_ROOT__"
+        header_up X-Forwarded-Proto "https"
+        header_up X-Forwarded-For {tailscale_client_ip}
+        header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-Port 443
+    }
+
+    import gravel_app
 }

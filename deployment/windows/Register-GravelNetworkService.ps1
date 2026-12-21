@@ -4,7 +4,9 @@ param(
     [string]$DataRoot = (Join-Path $env:ProgramData 'GRAVEL\Network'),
     [string]$TaskName = 'GRAVEL-Network-Server',
     [string]$PostgresServiceName = 'postgresql-x64-17',
-    [int]$HttpPort = 8080,
+    [ValidateRange(1, 65535)]
+    [int]$TailscalePort = 8081,
+    [ValidateRange(1, 65535)]
     [int]$FastCgiPort = 9000,
     [string]$CaddyPath
 )
@@ -17,7 +19,7 @@ if (-not (Test-Path -LiteralPath $startScript)) {
     throw "Start-GravelNetwork.ps1 not found at $startScript"
 }
 
-$argList = "-NoProfile -ExecutionPolicy Bypass -File `"$startScript`" -AppRoot `"$AppRoot`" -DataRoot `"$DataRoot`" -HttpPort $HttpPort -FastCgiPort $FastCgiPort"
+$argList = "-NoProfile -ExecutionPolicy Bypass -File `"$startScript`" -AppRoot `"$AppRoot`" -DataRoot `"$DataRoot`" -TailscalePort $TailscalePort -FastCgiPort $FastCgiPort"
 if ($CaddyPath) {
     $argList += " -CaddyPath `"$CaddyPath`""
 }
@@ -42,7 +44,7 @@ Register-ScheduledTask `
     -Settings $settings `
     -User $currentUser `
     -RunLevel Highest `
-    -Description "GRAVEL Network Edition central server (Caddy + php-cgi fronting loopback PostgreSQL service $PostgresServiceName)." `
+    -Description "GRAVEL Network Edition central server (Caddy HTTPS + php-cgi fronting loopback PostgreSQL service $PostgresServiceName)." `
     -Force | Out-Null
 
 Write-Host "Registered Windows startup task '$TaskName' under account '$currentUser'."

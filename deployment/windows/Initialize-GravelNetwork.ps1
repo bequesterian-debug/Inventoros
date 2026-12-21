@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^https://')]
-    [string]$PublicUrl,
+    [string]$LanUrl = 'https://gravel.home.arpa',
+    [string]$TailscaleUrl = '',
+    [string]$PublicUrl = '',
     [string]$DataRoot = (Join-Path $env:ProgramData 'GRAVEL\Network'),
     [string]$DatabaseHost = '127.0.0.1',
     [ValidateRange(1, 65535)]
@@ -11,6 +11,8 @@ param(
     [string]$DatabaseName = 'gravel',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')]
     [string]$DatabaseUser = 'gravel_app',
+    [string]$ServiceAccount,
+    [string]$TaskName = 'GRAVEL-Network-Server',
     [string]$SetupToken
 )
 
@@ -22,8 +24,42 @@ if (Test-Path -LiteralPath $envFile) {
     throw "A GRAVEL data profile already exists at $DataRoot. It was left untouched."
 }
 
+function Resolve-GravelHttpsUrl([string]$Value, [string]$Label, [switch]$Optional) {
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        if ($Optional) { return '' }
+        throw "$Label is required."
+    }
+    $trimmed = $Value.Trim().TrimEnd('/')
+    $uri = $null
+    if (-not [Uri]::TryCreate($trimmed, [UriKind]::Absolute, [ref]$uri)) {
+        throw "$Label must be an absolute https:// URL."
+    }
+    if ($uri.Scheme -ne 'https') {
+        throw "$Label must use https://. Plain HTTP is not allowed for the network edition."
+    }
+    if ($uri.UserInfo -or $uri.Query -or $uri.Fragment -or ($uri.AbsolutePath -ne '/' -and $uri.AbsolutePath -ne '')) {
+        throw "$Label must contain only scheme, hostname, and optional port."
+    }
+    if ($uri.Host -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$') {
+        throw "$Label has an invalid hostname: $($uri.Host)"
+    }
+    if ($uri.Port -lt 1 -or $uri.Port -gt 65535) {
+        throw "$Label has an invalid port."
+    }
+    return $uri.GetLeftPart([UriPartial]::Authority)
+}
+
+$resolvedLanUrl = Resolve-GravelHttpsUrl $LanUrl 'LanUrl'
+$resolvedTailscaleUrl = Resolve-GravelHttpsUrl $TailscaleUrl 'TailscaleUrl' -Optional
+$resolvedPublicUrl = if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
+    $resolvedLanUrl
+} else {
+    Resolve-GravelHttpsUrl $PublicUrl 'PublicUrl'
+}
+
 $directories = @(
     $DataRoot,
+    (Join-Path $DataRoot 'CaddyData'),
     (Join-Path $DataRoot 'Storage\app\private'),
     (Join-Path $DataRoot 'Storage\app\public'),
     (Join-Path $DataRoot 'Storage\framework\cache'),
@@ -62,7 +98,9 @@ $networkConfig = [ordered]@{
     database_name = $DatabaseName
     database_user = $DatabaseUser
     password_file = $passwordPath
-    public_url = $PublicUrl.TrimEnd('/')
+    lan_url = $resolvedLanUrl
+    tailscale_url = $resolvedTailscaleUrl
+    public_url = $resolvedPublicUrl
 }
 $networkConfigPath = Join-Path $DataRoot 'network.json'
 $networkConfig | ConvertTo-Json | Set-Content -LiteralPath $networkConfigPath -Encoding UTF8
@@ -72,7 +110,7 @@ $values = [ordered]@{
     APP_ENV = 'production'
     APP_KEY = 'base64:' + (New-RandomBase64 32)
     APP_DEBUG = 'false'
-    APP_URL = $PublicUrl.TrimEnd('/')
+    APP_URL = $resolvedPublicUrl
     APP_TIMEZONE = 'Africa/Nairobi'
     GRAVEL_OFFLINE = 'false'
     GRAVEL_EDITION = 'network'
@@ -102,12 +140,39 @@ $lines = foreach ($entry in $values.GetEnumerator()) {
 }
 [System.IO.File]::WriteAllLines($envFile, $lines, ([System.Text.UTF8Encoding]::new($false)))
 
-$identity = "$env:USERDOMAIN\$env:USERNAME"
+# The service identity is the Windows account registered for the GRAVEL-Network-Server
+# task (same account that runs Start, Caddy, and php-cgi), not merely the account
+# running this initializer. Use -ServiceAccount when they differ.
+if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
+    $task = $null
+    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
+        $ServiceAccount = [string]$task.Principal.UserId
+    } else {
+        $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
+    }
+}
+try {
+    if ($ServiceAccount -match '^S-1-') {
+        $serviceSid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount)
+    } else {
+        $serviceSid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier])
+    }
+    $identity = $serviceSid.Translate([System.Security.Principal.NTAccount]).Value
+} catch {
+    throw "Could not resolve the GRAVEL service account '$ServiceAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task."
+}
 & icacls.exe $DataRoot '/inheritance:r' '/grant:r' "${identity}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' '/T' '/C' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not restrict the GRAVEL network data directory to the service account and SYSTEM.' }
+& (Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1') -DataRoot $DataRoot -ServiceAccount $identity
 
 Write-Host "Created the GRAVEL network profile at $DataRoot"
 Write-Host "PostgreSQL: $DatabaseHost`:$DatabasePort/$DatabaseName (one central database)"
-Write-Host "Initial setup: $PublicUrl/install"
+Write-Host "LAN HTTPS URL: $resolvedLanUrl"
+if ($resolvedTailscaleUrl) { Write-Host "Tailscale HTTPS URL: $resolvedTailscaleUrl" }
+Write-Host "Initial setup: $resolvedPublicUrl/install"
 Write-Host "Setup access code: $SetupToken"
 Write-Host 'Store the setup code privately. Run GRAVEL under the same Windows account that created the encrypted PostgreSQL password.'
+Write-Host "GRAVEL service account for Caddy CA data: $identity"
