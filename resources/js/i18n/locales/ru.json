@@ -399,7 +399,8 @@
     "sectionSwitcher": "Разделы",
     "accountMenu": "Меню аккаунта",
     "collapseSidebar": "Свернуть боковую панель",
-    "expandSidebar": "Развернуть боковую панель"
+    "expandSidebar": "Развернуть боковую панель",
+    "quotations": "Quotations"
   },
   "dashboard": {
     "atSellingPrice": "по цене продажи",
@@ -2543,6 +2544,26 @@
         "view_activity_log": {
           "label": "Просмотр журнала активности",
           "description": "Может просматривать журналы активности и аудита"
+        },
+        "view_quotations": {
+          "label": "View Quotations",
+          "description": "Can view quotations and download quotation PDFs"
+        },
+        "create_quotations": {
+          "label": "Create Quotations",
+          "description": "Can create new quotations and duplicate drafts"
+        },
+        "edit_quotations": {
+          "label": "Edit Quotations",
+          "description": "Can edit draft quotations, issue, reject, or cancel quotations"
+        },
+        "delete_quotations": {
+          "label": "Delete Quotations",
+          "description": "Can delete draft or non-converted quotations"
+        },
+        "convert_quotations": {
+          "label": "Convert Quotations",
+          "description": "Can convert eligible quotations into sales orders"
         }
       },
       "categories": {
@@ -2559,7 +2580,8 @@
         "warehouseManagement": "Управление складами",
         "returnsManagement": "Управление возвратами",
         "shipping": "Доставка",
-        "reportsData": "Отчёты и данные"
+        "reportsData": "Отчёты и данные",
+        "quotationManagement": "Quotation Management"
       },
       "sets": {
         "inventoryManager": {
@@ -4501,5 +4523,72 @@
     "wholesalePrice": "Wholesale price",
     "wholesalePlaceholder": "Optional",
     "add": "+ Add selling unit"
+  },
+  "quotations": {
+    "title": "Quotations",
+    "subtitle": "Create, issue, archive, and convert customer quotations into orders.",
+    "searchPlaceholder": "Search number, reference, customer...",
+    "empty": "No quotations found yet.",
+    "walkInCustomer": "Walk-in / Prospective Customer",
+    "noLinkedOrder": "Not yet converted to an order.",
+    "createHint": "Saving a quotation does not create an order, deduct stock, or record a payment.",
+    "customItemsConvertWarning": "This quotation contains custom items not linked to a catalogue product. Link them before converting to an order.",
+    "filters": {
+      "allStatuses": "All statuses"
+    },
+    "pricing": {
+      "retail": "Retail",
+      "wholesale": "Wholesale"
+    },
+    "actions": {
+      "new": "New Quotation",
+      "edit": "Edit",
+      "issue": "Issue Quotation",
+      "reissue": "Reissue Quotation",
+      "duplicate": "Duplicate",
+      "convertToOrder": "Convert to Order",
+      "reject": "Reject",
+      "cancel": "Cancel",
+      "previewPdf": "Preview PDF",
+      "downloadPdf": "Download PDF",
+      "saveDraft": "Save Draft Quotation",
+      "saveAsQuotation": "Save as Quotation",
+      "addCatalogItem": "Add Product",
+      "addCustomItem": "Add Custom Item",
+      "filter": "Filter"
+    },
+    "fields": {
+      "number": "Number",
+      "customer": "Customer",
+      "customerName": "Customer name",
+      "customerPhone": "Phone",
+      "issueDate": "Issue Date",
+      "validUntil": "Valid Until",
+      "status": "Quotation Status",
+      "progress": "Overall Progress",
+      "linkedOrder": "Linked Order",
+      "pricingMode": "Pricing Mode",
+      "items": "Items",
+      "selectProduct": "Select product...",
+      "customDescription": "Custom item description",
+      "baseUnit": "Base unit",
+      "description": "Description",
+      "unit": "Unit",
+      "quantity": "Quantity",
+      "unitPrice": "Unit Price",
+      "discount": "Discount",
+      "tax": "Tax",
+      "subtotal": "Subtotal",
+      "estimatedSubtotal": "Estimated subtotal",
+      "total": "Total",
+      "notes": "Notes",
+      "terms": "Terms & Validity",
+      "taxId": "KRA PIN / Tax ID",
+      "taxPercent": "Tax %",
+      "orderLabel": "Order",
+      "paymentLabel": "Payment",
+      "customTag": "Custom",
+      "defaultUnit": "Unit"
+    }
   }
 }

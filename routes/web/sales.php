@@ -9,6 +9,7 @@ use App\Http\Controllers\Order\FulfillmentDocumentController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\OrderPaymentController;
+use App\Http\Controllers\Order\QuotationController;
 use App\Http\Controllers\Order\ReturnOrderController;
 use App\Http\Controllers\Order\ShipmentController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
@@ -89,6 +90,24 @@ Route::post('/orders/{order}/fulfill-backorder', [OrderController::class, 'fulfi
 Route::post('/orders/payments/mark-pre-tracking-paid', [OrderPaymentController::class, 'markPreTrackingPaid'])->name('orders.payments.mark-pre-tracking-paid')->middleware('permission:record_payments');
 Route::post('/orders/{order}/payments', [OrderPaymentController::class, 'store'])->name('orders.payments.store')->middleware('permission:record_payments');
 Route::post('/orders/{order}/payments/{payment}/void', [OrderPaymentController::class, 'void'])->name('orders.payments.void')->middleware('permission:record_payments');
+
+// Quotation Management - Permission based
+Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index')->middleware('permission:view_quotations');
+Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create')->middleware('permission:create_quotations');
+Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store')->middleware('permission:create_quotations');
+Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show')->middleware('permission:view_quotations');
+Route::get('/quotations/{quotation}/edit', [QuotationController::class, 'edit'])->name('quotations.edit')->middleware('permission:edit_quotations');
+Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update')->middleware('permission:edit_quotations');
+Route::patch('/quotations/{quotation}', [QuotationController::class, 'update'])->middleware('permission:edit_quotations');
+Route::delete('/quotations/{quotation}', [QuotationController::class, 'destroy'])->name('quotations.destroy')->middleware('permission:delete_quotations');
+Route::post('/quotations/{quotation}/issue', [QuotationController::class, 'issue'])->name('quotations.issue')->middleware('permission:edit_quotations');
+Route::post('/quotations/{quotation}/accept', [QuotationController::class, 'accept'])->name('quotations.accept')->middleware('permission:edit_quotations');
+Route::post('/quotations/{quotation}/reject', [QuotationController::class, 'reject'])->name('quotations.reject')->middleware('permission:edit_quotations');
+Route::post('/quotations/{quotation}/cancel', [QuotationController::class, 'cancel'])->name('quotations.cancel')->middleware('permission:edit_quotations');
+Route::post('/quotations/{quotation}/duplicate', [QuotationController::class, 'duplicate'])->name('quotations.duplicate')->middleware('permission:create_quotations');
+Route::post('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert')->middleware('permission:convert_quotations');
+Route::get('/quotations/{quotation}/pdf/download', [QuotationController::class, 'downloadPdf'])->name('quotations.pdf.download')->middleware('permission:view_quotations');
+Route::get('/quotations/{quotation}/pdf/preview', [QuotationController::class, 'previewPdf'])->name('quotations.pdf.preview')->middleware('permission:view_quotations');
 
 // Order Invoice PDF
 Route::get('/orders/{order}/invoice/download', [InvoiceController::class, 'download'])->name('orders.invoice.download')->middleware('permission:view_orders');

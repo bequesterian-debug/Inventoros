@@ -50,6 +50,7 @@ const generalForm = useForm({
     state: props.organization.state || '',
     zip: props.organization.zip || '',
     country: props.organization.country || '',
+    tax_id: props.organization.tax_id || '',
 });
 
 const submitGeneral = () => {
@@ -268,6 +269,18 @@ const tabs = computed(() => [
                                     :disabled="!canManage"
                                 />
                                 <p v-if="generalForm.errors.country" :class="fieldError">{{ generalForm.errors.country }}</p>
+                            </div>
+                            <div>
+                                <label for="tax_id" :class="fieldLabel">{{ t('quotations.fields.taxId') }}</label>
+                                <input
+                                    id="tax_id"
+                                    v-model="generalForm.tax_id"
+                                    type="text"
+                                    :class="fieldInput"
+                                    :disabled="!canManage"
+                                    placeholder="P051234567A"
+                                />
+                                <p v-if="generalForm.errors.tax_id" :class="fieldError">{{ generalForm.errors.tax_id }}</p>
                             </div>
                         </div>
 

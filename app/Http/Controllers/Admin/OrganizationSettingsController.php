@@ -170,6 +170,7 @@ class OrganizationSettingsController extends Controller
             'state' => 'nullable|string|max:255',
             'zip' => 'nullable|string|max:20',
             'country' => 'nullable|string|max:255',
+            'tax_id' => 'nullable|string|max:80',
         ]);
 
         $organization = Organization::find($user->organization_id);

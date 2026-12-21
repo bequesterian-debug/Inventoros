@@ -66,6 +66,13 @@ enum Permission: string
     case DELETE_ORDERS = 'delete_orders';
     case APPROVE_ORDERS = 'approve_orders';
 
+    // Quotation Management
+    case VIEW_QUOTATIONS = 'view_quotations';
+    case CREATE_QUOTATIONS = 'create_quotations';
+    case EDIT_QUOTATIONS = 'edit_quotations';
+    case DELETE_QUOTATIONS = 'delete_quotations';
+    case CONVERT_QUOTATIONS = 'convert_quotations';
+
     // Payments
     case VIEW_PAYMENTS = 'view_payments';
     case RECORD_PAYMENTS = 'record_payments';
@@ -193,6 +200,12 @@ enum Permission: string
             self::EXPORT_DATA => 'Export Data',
             self::IMPORT_DATA => 'Import Data',
             self::VIEW_ACTIVITY_LOG => 'View Activity Log',
+
+            self::VIEW_QUOTATIONS => 'View Quotations',
+            self::CREATE_QUOTATIONS => 'Create Quotations',
+            self::EDIT_QUOTATIONS => 'Edit Quotations',
+            self::DELETE_QUOTATIONS => 'Delete Quotations',
+            self::CONVERT_QUOTATIONS => 'Convert Quotations',
         };
     }
 
@@ -279,6 +292,12 @@ enum Permission: string
             self::EXPORT_DATA => 'Can export data from the system',
             self::IMPORT_DATA => 'Can import data into the system',
             self::VIEW_ACTIVITY_LOG => 'Can view activity and audit logs',
+
+            self::VIEW_QUOTATIONS => 'Can view quotations and download quotation PDFs',
+            self::CREATE_QUOTATIONS => 'Can create new quotations and duplicate drafts',
+            self::EDIT_QUOTATIONS => 'Can edit draft quotations, issue, reject, or cancel quotations',
+            self::DELETE_QUOTATIONS => 'Can delete draft or non-converted quotations',
+            self::CONVERT_QUOTATIONS => 'Can convert eligible quotations into sales orders',
         };
     }
 
@@ -301,6 +320,8 @@ enum Permission: string
             self::APPROVE_PURCHASE_ORDERS, self::OVERRIDE_PURCHASE_ORDER_EXCHANGE_RATE => 'Purchase Order Management',
             self::VIEW_ORDERS, self::CREATE_ORDERS, self::EDIT_ORDERS, self::DELETE_ORDERS,
             self::APPROVE_ORDERS => 'Order Management',
+            self::VIEW_QUOTATIONS, self::CREATE_QUOTATIONS, self::EDIT_QUOTATIONS,
+            self::DELETE_QUOTATIONS, self::CONVERT_QUOTATIONS => 'Quotation Management',
             self::VIEW_PAYMENTS, self::RECORD_PAYMENTS => 'Payments',
             self::VIEW_WAREHOUSES, self::CREATE_WAREHOUSES, self::EDIT_WAREHOUSES,
             self::DELETE_WAREHOUSES, self::MANAGE_WAREHOUSE_USERS, self::ACCESS_ALL_WAREHOUSES => 'Warehouse Management',

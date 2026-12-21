@@ -8,6 +8,7 @@ use App\Domains\Currency\Services\ExchangeRateProviderRegistry;
 use App\Domains\Currency\Support\Money;
 use App\Domains\Purchasing\Models\PurchaseOrder;
 use App\Domains\Sales\Models\Order;
+use App\Domains\Sales\Models\Quotation;
 use App\Domains\Sales\Services\OrderInvoiceNumberService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
@@ -199,5 +200,111 @@ class DocumentPdfService
         $this->invoiceNumbers->ensureAssigned($order);
 
         return 'RECEIPT-'.$order->invoice_number.'.pdf';
+    }
+
+    /**
+     * Render a GRAVEL-branded A4 quotation PDF.
+     *
+     * Issued quotations strictly render from their frozen business_profile_snapshot
+     * and frozen logo copy so later organization/catalogue edits never alter history.
+     */
+    public function quotationPdf(Quotation $quotation): DomPdf
+    {
+        $quotation->loadMissing(['items', 'organization']);
+
+        $profile = is_array($quotation->business_profile_snapshot) && $quotation->business_profile_snapshot !== []
+            ? $quotation->business_profile_snapshot
+            : [
+                'name' => $quotation->organization?->name,
+                'email' => $quotation->organization?->email,
+                'phone' => $quotation->organization?->phone,
+                'address' => $quotation->organization?->address,
+                'city' => $quotation->organization?->city,
+                'state' => $quotation->organization?->state,
+                'zip' => $quotation->organization?->zip,
+                'country' => $quotation->organization?->country,
+                'tax_id' => $quotation->organization?->tax_id,
+                'currency' => $quotation->currency ?: ($quotation->organization?->currency ?? 'KES'),
+            ];
+
+        $logoDataUri = $this->resolveQuotationLogoDataUri($quotation, $profile);
+
+        return Pdf::loadView('pdf.quotation', [
+            'quotation' => $quotation,
+            'organization' => $quotation->organization,
+            'profile' => $profile,
+            'logoDataUri' => $logoDataUri,
+        ])->setPaper('a4', 'portrait');
+    }
+
+    public function archiveQuotation(Quotation $quotation, DomPdf $pdf): string
+    {
+        $contents = $pdf->output();
+        if (! str_starts_with($contents, '%PDF')) {
+            throw new RuntimeException('Generated quotation document is not a valid PDF.');
+        }
+
+        $digest = substr(hash('sha256', $contents), 0, 20);
+        $path = sprintf('quotations/%d/%s/%s.pdf', (int) $quotation->organization_id, $quotation->quotation_number, $digest);
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($path) && ! $disk->put($path, $contents)) {
+            throw new RuntimeException("Unable to archive quotation PDF: {$path}");
+        }
+        if (! $disk->exists($path) || $disk->size($path) <= 0) {
+            throw new RuntimeException("Archived quotation PDF verification failed: {$path}");
+        }
+
+        return $path;
+    }
+
+    public function quotationFilename(Quotation $quotation): string
+    {
+        return 'QUOTATION-'.$quotation->quotation_number.'.pdf';
+    }
+
+    /**
+     * @param  array<string, mixed>  $profile
+     */
+    private function resolveQuotationLogoDataUri(Quotation $quotation, array $profile): ?string
+    {
+        $snapshotPath = $profile['logo_snapshot_path'] ?? null;
+        if (is_string($snapshotPath) && $snapshotPath !== '') {
+            $localDisk = Storage::disk('local');
+            if ($localDisk->exists($snapshotPath)) {
+                $bytes = $localDisk->get($snapshotPath);
+                $ext = strtolower(pathinfo($snapshotPath, PATHINFO_EXTENSION)) ?: 'png';
+                $mime = match ($ext) {
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'webp' => 'image/webp',
+                    default => 'image/png',
+                };
+
+                return 'data:'.$mime.';base64,'.base64_encode((string) $bytes);
+            }
+        }
+
+        $org = $quotation->organization;
+        if ($org && $org->logo_path && empty($quotation->business_profile_snapshot)) {
+            $disk = Storage::disk($org->logo_disk ?? 'local');
+            if ($disk->exists($org->logo_path)) {
+                $bytes = $disk->get($org->logo_path);
+                $ext = strtolower(pathinfo($org->logo_path, PATHINFO_EXTENSION)) ?: 'png';
+                $mime = match ($ext) {
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'webp' => 'image/webp',
+                    default => 'image/png',
+                };
+
+                return 'data:'.$mime.';base64,'.base64_encode((string) $bytes);
+            }
+        }
+
+        $fallbackPath = public_path('images/brand/gravel-icon.png');
+        if (is_file($fallbackPath)) {
+            return 'data:image/png;base64,'.base64_encode((string) file_get_contents($fallbackPath));
+        }
+
+        return null;
     }
 }

@@ -350,6 +350,37 @@ const submit = () => {
         .post(route('orders.store'), { preserveScroll: true, onError: focusErrors });
 };
 
+const saveAsQuotation = () => {
+    if (form.processing) return;
+    if (form.items.length === 0) {
+        alert(t('orders.create.addAtLeastOneProduct'));
+        return;
+    }
+    form
+        .transform((data) => ({
+            customer_id: data.customer_id || null,
+            customer_name: data.customer_name || null,
+            customer_email: data.customer_email || null,
+            customer_address: data.customer_address || null,
+            pricing_mode: data.pricing_mode || 'retail',
+            issue_date: data.order_date || null,
+            discount_type: data.discount_type || null,
+            discount_value: data.discount_value || null,
+            notes: data.notes || null,
+            items: (data.items || []).map((item) => ({
+                product_id: item.product_id || null,
+                product_unit_id: item.product_unit_id || null,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+                pricing_mode: data.pricing_mode || 'retail',
+                discount_type: item.discount_type || null,
+                discount_value: item.discount_value || null,
+                tax_rate: item.tax_rate ?? null,
+            })),
+        }))
+        .post(route('quotations.store'), { preserveScroll: true, onError: focusErrors });
+};
+
 const availableProducts = computed(() =>
     [...props.products]
         .filter(p => (p.has_variants ? p.variants.some(v => v.is_active && v.stock > 0) : p.stock > 0))
@@ -681,6 +712,16 @@ const fieldError = 'mt-1 text-xs text-status-danger';
 
 
                 </div>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+                <Button
+                    type="button"
+                    variant="secondary"
+                    :disabled="form.processing || form.items.length === 0"
+                    @click="saveAsQuotation"
+                >
+                    {{ t('quotations.actions.saveAsQuotation') }}
+                </Button>
             </div>
             <FormActions :label="t('orders.create.title')" :cancel-href="route('orders.index')" :processing="form.processing" :disabled="form.items.length === 0" />
         </form>

@@ -223,6 +223,7 @@ const sections = computed(() => [
             { icon: IconDashboard, name: t('nav.dashboard'), href: route('dashboard'), active: ['dashboard'] },
             { icon: IconInventory, name: t('nav.inventory'), href: route('products.index'), active: ['products.*'], perm: 'view_products' },
             { icon: IconOrders, name: t('nav.orders'), href: route('orders.index'), active: ['orders.*'], perm: 'view_orders' },
+            { icon: IconPurchaseOrders, name: t('nav.quotations'), href: route('quotations.index'), active: ['quotations.*'], perm: 'view_quotations' },
             { icon: IconCustomers, name: t('nav.customers'), href: route('customers.index'), active: ['customers.*'], perm: 'view_customers' },
             ...(gravelFeatureEnabled('returns') ? [{ icon: IconReturns, name: t('nav.returns'), href: route('returns.index'), active: ['returns.*'], perm: 'manage_returns' }] : []),
             { icon: IconPurchaseOrders, name: t('nav.purchaseOrders'), href: route('purchase-orders.index'), active: ['purchase-orders.*'], perm: 'view_purchase_orders' },

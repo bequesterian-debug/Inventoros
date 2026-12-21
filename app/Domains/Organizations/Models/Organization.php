@@ -70,6 +70,7 @@ class Organization extends Model
         'state',
         'zip',
         'country',
+        'tax_id',
         'currency',
         'timezone',
         'date_format',
