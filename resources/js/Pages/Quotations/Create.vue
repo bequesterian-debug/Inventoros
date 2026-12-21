@@ -200,7 +200,7 @@ const submit = () => form.post(route('quotations.store'));
             </div>
 
             <div class="flex justify-end gap-3">
-                <Button :href="route('quotations.index')" variant="secondary">{{ t('common.cancel') }}</Button>
+                <Button as="Link" :href="route('quotations.index')" variant="secondary">{{ t('common.cancel') }}</Button>
                 <Button type="submit" variant="default" :loading="form.processing" :disabled="form.processing">
                     {{ t('quotations.actions.saveDraft') }}
                 </Button>

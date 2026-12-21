@@ -31,7 +31,7 @@ const remove = () => router.delete(route('quotations.destroy', props.quotation.i
                 <a :href="route('quotations.pdf.download', quotation.id)" class="inline-flex items-center rounded-md border border-border-default px-3 py-2 text-sm text-text-primary hover:bg-surface-subtle">
                     {{ t('quotations.actions.downloadPdf') }}
                 </a>
-                <Button v-if="can.edit && quotation.status === 'draft'" :href="route('quotations.edit', quotation.id)" variant="secondary">
+                <Button v-if="can.edit && quotation.status === 'draft'" as="Link" :href="route('quotations.edit', quotation.id)" variant="secondary">
                     {{ t('quotations.actions.edit') }}
                 </Button>
                 <Button v-if="can.edit && ['draft', 'issued'].includes(quotation.status)" variant="secondary" @click="postAction('quotations.issue')">

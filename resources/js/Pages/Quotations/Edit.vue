@@ -127,7 +127,7 @@ const submit = () => form.patch(route('quotations.update', props.quotation.id));
             </div>
 
             <div class="flex justify-end gap-3">
-                <Button :href="route('quotations.show', quotation.id)" variant="secondary">{{ t('common.cancel') }}</Button>
+                <Button as="Link" :href="route('quotations.show', quotation.id)" variant="secondary">{{ t('common.cancel') }}</Button>
                 <Button type="submit" variant="default" :loading="form.processing" :disabled="form.processing">{{ t('common.saveChanges') }}</Button>
             </div>
         </form>

@@ -39,7 +39,7 @@ const progressVariant = (progress) => {
         <Head :title="t('quotations.title')" />
         <PageHeader :title="t('quotations.title')" :description="t('quotations.subtitle')">
             <template #actions>
-                <Button v-if="can.create" :href="route('quotations.create')" variant="default">
+                <Button v-if="can.create" as="Link" :href="route('quotations.create')" variant="default">
                     {{ t('quotations.actions.new') }}
                 </Button>
             </template>
