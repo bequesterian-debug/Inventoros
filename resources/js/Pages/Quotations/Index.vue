@@ -64,7 +64,7 @@ const progressVariant = (progress) => {
             <Button variant="secondary" @click="applyFilters">{{ t('quotations.actions.filter') }}</Button>
         </div>
 
-        <TableViewport class="mt-4">
+        <TableViewport class="mt-4 overflow-x-auto">
             <table class="min-w-full divide-y divide-border-subtle text-sm">
                 <thead class="bg-surface-subtle text-xs uppercase text-text-tertiary">
                     <tr>

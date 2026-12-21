@@ -87,7 +87,7 @@ const remove = () => router.delete(route('quotations.destroy', props.quotation.i
             {{ t('quotations.customItemsConvertWarning') }}
         </div>
 
-        <TableViewport class="mt-4">
+        <TableViewport class="mt-4 overflow-x-auto">
             <table class="min-w-full divide-y divide-border-subtle text-sm">
                 <thead class="bg-surface-subtle text-xs uppercase text-text-tertiary">
                     <tr>
