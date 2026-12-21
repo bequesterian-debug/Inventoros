@@ -16,9 +16,13 @@ if ($DataRoot.TrimEnd('\') -ieq $InstallRoot.TrimEnd('\') -or $DataRoot.StartsWi
 if (Test-Path -LiteralPath $InstallRoot) {
     throw "The target already exists. This first-install command will not overwrite it: $InstallRoot"
 }
-foreach ($required in @('artisan', 'vendor\autoload.php', 'public\build\manifest.json', 'runtime\php\php.exe')) {
+foreach ($required in @('artisan', 'vendor\autoload.php', 'public\build\manifest.json', 'runtime\manifest.json', 'runtime\php\php.exe', 'runtime\php\php-cgi.exe', 'runtime\php\php.ini', 'runtime\caddy\caddy.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot $required))) { throw "Source package is incomplete: missing $required" }
 }
+
+$validator = Join-Path $PSScriptRoot 'Test-GravelNetworkPackage.ps1'
+if (-not (Test-Path -LiteralPath $validator)) { throw "Source package is incomplete: missing $validator" }
+& $validator -PackageRoot $SourceRoot
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallRoot), $InstallRoot | Out-Null
 $robocopy = Get-Command robocopy.exe -ErrorAction Stop

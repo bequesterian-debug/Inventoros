@@ -16,67 +16,66 @@
 #   __LAN_HTTPS_PORT__ -> e.g. 443
 #   __TAILSCALE_PORT__ -> e.g. 8081 (loopback only)
 #   __FASTCGI_PORT__   -> default 9000
-
 {
-    admin off
-    auto_https off
+	admin off
+	auto_https off
 
-    # Keep the Caddy internal CA and certificates inside protected DataRoot.
-    storage file_system {
-        root "__DATA_ROOT__/CaddyData"
-    }
+	# Keep the Caddy internal CA and certificates inside protected DataRoot.
+	storage file_system {
+		root "__DATA_ROOT__/CaddyData"
+	}
 
-    log {
-        output file "__DATA_ROOT__/Logs/caddy-access.log"
-        format console
-    }
+	log {
+		output file "__DATA_ROOT__/Logs/caddy-access.log"
+		format console
+	}
 }
 
 (gravel_app) {
-    root * "__APP_ROOT__/public"
-    encode zstd gzip
+	root * "__APP_ROOT__/public"
+	encode zstd gzip
 
-    header {
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        -Server
-    }
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 
-    # Block dotfiles and sensitive paths explicitly
-    @blocked path /.env* /.git* /storage/* /vendor/*
-    respond @blocked 403
+	# Block dotfiles and sensitive paths explicitly
+	@blocked path /.env* /.git* /storage/* /vendor/*
+	respond @blocked 403
 
-    file_server
+	file_server
 }
 
 # LAN HTTPS entry point. Caddy issues the certificate from its internal CA.
 https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__ {
-    tls internal
+	tls internal
 
-    # Drop any client-supplied forwarding headers. The php_fastcgi header_up
-    # options below set trusted upstream values.
-    request_header -Forwarded
-    request_header -X-Real-IP
-    request_header -X-Forwarded-For
-    request_header -X-Forwarded-Host
-    request_header -X-Forwarded-Port
-    request_header -X-Forwarded-Proto
-    request_header -X-Forwarded-Prefix
+	# Drop any client-supplied forwarding headers. The php_fastcgi header_up
+	# options below set trusted upstream values.
+	request_header -Forwarded
+	request_header -X-Real-IP
+	request_header -X-Forwarded-For
+	request_header -X-Forwarded-Host
+	request_header -X-Forwarded-Port
+	request_header -X-Forwarded-Proto
+	request_header -X-Forwarded-Prefix
 
-    php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
-        env APP_ENV production
-        env APP_DEBUG false
-        env GRAVEL_OFFLINE false
-        env GRAVEL_EDITION network
-        env GRAVEL_DATA_PATH "__DATA_ROOT__"
-        header_up X-Forwarded-Proto "https"
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Host {host}
-        header_up X-Forwarded-Port __LAN_HTTPS_PORT__
-    }
+	php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
+		env APP_ENV production
+		env APP_DEBUG false
+		env GRAVEL_OFFLINE false
+		env GRAVEL_EDITION network
+		env GRAVEL_DATA_PATH "__DATA_ROOT__"
+		header_up X-Forwarded-Proto "https"
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Port __LAN_HTTPS_PORT__
+	}
 
-    import gravel_app
+	import gravel_app
 }
 
 # Tailscale Serve entry point. Bound ONLY to loopback. Tailscale terminates TLS
@@ -84,30 +83,30 @@ https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__ {
 # cannot reach this listener. Accept only a single IP-shaped X-Forwarded-For
 # value; any other value falls back to loopback.
 http://127.0.0.1:__TAILSCALE_PORT__ {
-    # Drop client-supplied forwarded headers except Tailscale's X-Forwarded-For.
-    request_header -Forwarded
-    request_header -X-Real-IP
-    request_header -X-Forwarded-Host
-    request_header -X-Forwarded-Port
-    request_header -X-Forwarded-Proto
-    request_header -X-Forwarded-Prefix
+	# Drop client-supplied forwarded headers except Tailscale's X-Forwarded-For.
+	request_header -Forwarded
+	request_header -X-Real-IP
+	request_header -X-Forwarded-Host
+	request_header -X-Forwarded-Port
+	request_header -X-Forwarded-Proto
+	request_header -X-Forwarded-Prefix
 
-    map {http.request.header.X-Forwarded-For} {tailscale_client_ip} {
-        ~^([0-9A-Fa-f:.]+)$ ${1}
-        default {remote_host}
-    }
+	map {http.request.header.X-Forwarded-For} {tailscale_client_ip} {
+		~^([0-9A-Fa-f:.]+)$ ${1}
+		default {remote_host}
+	}
 
-    php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
-        env APP_ENV production
-        env APP_DEBUG false
-        env GRAVEL_OFFLINE false
-        env GRAVEL_EDITION network
-        env GRAVEL_DATA_PATH "__DATA_ROOT__"
-        header_up X-Forwarded-Proto "https"
-        header_up X-Forwarded-For {tailscale_client_ip}
-        header_up X-Forwarded-Host {host}
-        header_up X-Forwarded-Port 443
-    }
+	php_fastcgi 127.0.0.1:__FASTCGI_PORT__ {
+		env APP_ENV production
+		env APP_DEBUG false
+		env GRAVEL_OFFLINE false
+		env GRAVEL_EDITION network
+		env GRAVEL_DATA_PATH "__DATA_ROOT__"
+		header_up X-Forwarded-Proto "https"
+		header_up X-Forwarded-For {tailscale_client_ip}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Port 443
+	}
 
-    import gravel_app
+	import gravel_app
 }

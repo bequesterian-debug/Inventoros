@@ -73,8 +73,10 @@ LAN devices must resolve the LAN hostname to the shop computer's LAN IP address.
 
 ## First Installation
 
-1. Install **PostgreSQL 16/17** as a Windows service on the central shop computer. Confirm `listen_addresses = '127.0.0.1'` and create one database (`gravel`) and one application role (`gravel_app`).
-2. Install **Caddy** (`caddy.exe`) under `runtime\caddy\caddy.exe` or on system `PATH`.
+For package layout, build, validation, exact runtime versions, and compatibility findings, see `NETWORK-PACKAGE.md`. The package includes PHP 8.4.28 (CLI and CGI), required PHP extensions including `pdo_pgsql`, Caddy v2.11.9, vendor dependencies, built frontend assets, and `runtime\manifest.json`. It needs no global PHP, Composer, Git, Node.js, or PostgreSQL development tools.
+
+1. Install **PostgreSQL 16/17** as a separate native Windows service on the central shop computer using the official EDB installer. Confirm `listen_addresses = '127.0.0.1'` and create one database (`gravel`) and one application role (`gravel_app`). PostgreSQL is not bundled in the GRAVEL package.
+2. Use the bundled **Caddy** (`runtime\caddy\caddy.exe`). A system `PATH` copy is only a fallback for development.
 3. Run elevated PowerShell scripts:
 
 ```powershell
