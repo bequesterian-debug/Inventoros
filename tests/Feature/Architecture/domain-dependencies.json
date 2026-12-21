@@ -22,6 +22,7 @@
         "App\\Domains\\Approvals\\Services\\ApprovalService uses App\\Domains\\Stock\\Services\\WarehouseAccessService"
     ],
     "Catalog -> Approvals": [
+        "App\\Domains\\Catalog\\Imports\\ElectroManagerWorkbook uses App\\Domains\\Approvals\\Services\\ApprovalService",
         "App\\Domains\\Catalog\\Imports\\ProductsImport uses App\\Domains\\Approvals\\Services\\ApprovalService",
         "App\\Domains\\Catalog\\Services\\ProductService uses App\\Domains\\Approvals\\Services\\ApprovalService"
     ],
@@ -51,18 +52,21 @@
         "App\\Domains\\Catalog\\Services\\KitSaleService uses App\\Domains\\Sales\\Services\\OrderService"
     ],
     "Catalog -> Stock": [
-        "App\\Domains\\Catalog\\Models\\Concerns\\HasProductVariants uses App\\Domains\\Stock\\Casts\\Quantity",
+        "App\\Domains\\Catalog\\Exports\\ElectroManagerProductsExport uses App\\Domains\\Stock\\Casts\\Quantity",
+        "App\\Domains\\Catalog\\Imports\\ElectroManagerWorkbook uses App\\Domains\\Stock\\Models\\StockAdjustment",
+        "App\\Domains\\Catalog\\Imports\\ElectroManagerWorkbook uses App\\Domains\\Stock\\Services\\WarehouseAccessService",
         "App\\Domains\\Catalog\\Imports\\ProductsImport uses App\\Domains\\Stock\\Models\\ProductLocation",
         "App\\Domains\\Catalog\\Imports\\ProductsImport uses App\\Domains\\Stock\\Models\\StockAdjustment",
         "App\\Domains\\Catalog\\Imports\\ProductsImport uses App\\Domains\\Stock\\Services\\ProductLocationStockService",
         "App\\Domains\\Catalog\\Imports\\ProductsImport uses App\\Domains\\Stock\\Services\\WarehouseAccessService",
+        "App\\Domains\\Catalog\\Models\\Concerns\\HasProductVariants uses App\\Domains\\Stock\\Casts\\Quantity",
+        "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Casts\\Quantity",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Enums\\TrackingType",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\Concerns\\HasStockReservations",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\Concerns\\TracksStockLevels",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\ProductBatch",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\ProductLocation",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\ProductLocationStock",
-        "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Casts\\Quantity",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\ProductSerial",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\StockAdjustment",
         "App\\Domains\\Catalog\\Models\\Product uses App\\Domains\\Stock\\Models\\WarehouseReorderPoint",
@@ -96,6 +100,7 @@
     "Documents -> Sales": [
         "App\\Domains\\Documents\\Listeners\\DocumentEmailDelivered uses App\\Domains\\Sales\\Models\\Order",
         "App\\Domains\\Documents\\Services\\DocumentPdfService uses App\\Domains\\Sales\\Models\\Order",
+        "App\\Domains\\Documents\\Services\\DocumentPdfService uses App\\Domains\\Sales\\Models\\Quotation",
         "App\\Domains\\Documents\\Services\\DocumentPdfService uses App\\Domains\\Sales\\Services\\OrderInvoiceNumberService"
     ],
     "Notifications -> Catalog": [
@@ -183,6 +188,7 @@
         "App\\Domains\\Platform\\Services\\Plugins\\PluginMcpToolRegistry uses App\\Mcp\\Servers\\InventorosServer"
     ],
     "Platform -> Stock": [
+        "App\\Domains\\Platform\\Services\\DomainHooks uses App\\Domains\\Stock\\Casts\\Quantity",
         "App\\Domains\\Platform\\Services\\PluginService uses App\\Domains\\Stock\\Models\\StockReservation",
         "App\\Domains\\Platform\\Services\\PluginService uses App\\Domains\\Stock\\Services\\StockReservationService"
     ],
