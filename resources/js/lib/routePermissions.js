@@ -73,6 +73,10 @@ export const ROUTE_PERMISSIONS = {
         "import_data",
         "create_users"
     ],
+    "import-export.export-electromanager-products": [
+        "export_data",
+        "view_products"
+    ],
     "import-export.export-orders": [
         "export_data",
         "view_orders"
@@ -115,6 +119,12 @@ export const ROUTE_PERMISSIONS = {
     "orders.invoice.preview": [
         "view_orders"
     ],
+    "orders.receipt.download": [
+        "view_orders"
+    ],
+    "orders.receipt.preview": [
+        "view_orders"
+    ],
     "orders.show": [
         "view_orders"
     ],
@@ -150,6 +160,24 @@ export const ROUTE_PERMISSIONS = {
     ],
     "products.index": [
         "view_products"
+    ],
+    "quotations.create": [
+        "create_quotations"
+    ],
+    "quotations.edit": [
+        "edit_quotations"
+    ],
+    "quotations.index": [
+        "view_quotations"
+    ],
+    "quotations.pdf.download": [
+        "view_quotations"
+    ],
+    "quotations.pdf.preview": [
+        "view_quotations"
+    ],
+    "quotations.show": [
+        "view_quotations"
     ],
     "products.qr.bulk-print": [
         "view_products"
