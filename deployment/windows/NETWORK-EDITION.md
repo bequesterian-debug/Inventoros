@@ -189,15 +189,21 @@ Use `App\Domains\Organizations\Support\GravelRoles::ensureForOrganization($org)`
 
 ## Backups & Safe Staging Restore
 
-- **Backup:** Run `.\Backup-GravelNetwork.ps1`. Stops Caddy/php-cgi briefly, uses the least-privilege `gravel_backup` role (SELECT only) for the custom-format PostgreSQL dump (`pg_dump --format=custom`), validates readability with `pg_restore --list`, copies `.env`, `network.json`, `postgres-password.xml`, and `Storage` (including archived PDF receipts), records SHA-256 checksums in `BACKUP-MANIFEST.txt`, and restarts the web stack.
+See `NETWORK-RECOVERY.md` for the full backup policy, strict manifest format, retention rules, destinations, diagnostics, and recovery procedures.
+
+- **Backup:** Run `.\Backup-GravelNetwork.ps1`. It uses `GravelBackupCommon.ps1`, the least-privilege `gravel_backup` role (SELECT only), and the DPAPI backup credential. It checks the PostgreSQL service and free disk space, prevents overlapping backups with a lock, stops Caddy/php-cgi briefly, writes a custom-format dump through `gravel-postgres.dump.partial`, validates it with `pg_restore --list`, copies `.env`, `network.json`, `postgres-password.xml`, and `Storage`, and writes a strict `BACKUP-MANIFEST.txt` with database identity, timestamp, GRAVEL version, PostgreSQL version, dump size, and SHA-256 checksums. It protects the local backup with a restrictive ACL (service account and SYSTEM only), verifies it, optionally copies to external/offsite roots with the same ACL and verification, applies retention under the same lock, and restarts the web stack. Backups contain `.env`, `network.json`, the DPAPI application credential, the database dump, and Storage; protect external and offsite copies with NTFS/ReFS ACLs and encryption.
+- **Scheduled daily backups:** Run `.\Register-GravelBackupTask.ps1` under the GRAVEL service account with `-BackupTime` and optional `-ExternalBackupRoot` / `-OffsiteBackupRoot`. It writes `DataRoot\backup-policy.json` and registers the daily task `GRAVEL-Network-Backup` with `MultipleInstances IgnoreNew`. By default it prompts for the account password and uses password logon, so the task runs when the account is logged off and can open DPAPI credentials. Windows Task Scheduler stores the password. Update the task if the account password changes. `-InteractiveOnly` is for a logged-on test only. Local backups need no internet access.
+- **Retention:** Configurable by count, days, and weekly copies. Uses the backup lock and aborts during an active restore. Never deletes the newest verified backup, a backup marked for restore, an invalid backup, a reparse point or junction, or anything outside the designated backup root. Logs operations and failures to `DataRoot\Logs\backup.log`.
+- **Diagnostics:** Run `.\Test-GravelBackup.ps1` to check policy, latest verified backup age, integrity, disk space, external/offsite copies, locks, and the scheduled task (including password logon type).
 - **Restore (staging + atomic cutover):** Run `.\Restore-GravelNetwork.ps1 -BackupDirectory <path>`. Restore database operations use the separate `gravel_maint` maintenance role and its DPAPI credential; the pre-restore safety backup uses `gravel_backup`.
-  1. Verifies manifest version and SHA-256 checksums for dump, `.env`, `network.json`, and encrypted secret.
-  2. Stops Caddy and php-cgi.
-  3. Takes a mandatory pre-restore safety backup of the current live DB and Storage.
-  4. Restores into a **new staging database** (`<db>_staging_<timestamp>`) and verifies all 5 core tables exist.
-  5. Terminates remaining active DB connections and atomically swaps databases via `ALTER DATABASE ... RENAME`.
-  6. Re-applies least-privilege database, schema, table, sequence, function, and default privileges in the staging database before cutover.
-  7. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back automatically on failure.
+  1. Rejects path traversal and verifies the strict manifest, version, database identity, file sizes, SHA-256 checksums, and `pg_restore --list`, then requires typed `RESTORE` confirmation.
+  2. Locks out backups and retention and marks the backup as in use.
+  3. Stops Caddy and php-cgi.
+  4. Takes a mandatory pre-restore safety backup of the current live DB and Storage.
+  5. Restores into a **new staging database** (`<db>_staging_<timestamp>`), verifies all 5 core tables exist, re-applies least-privilege privileges, verifies the app role has no `CREATE`/`TEMP`, and checks app role access to all 5 core tables.
+  6. Terminates remaining active DB connections and atomically swaps databases via `ALTER DATABASE ... RENAME`.
+  7. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back database names and Storage automatically on failure. The pre-restore backup never stops or restarts the web stack.
+- **Replacement computer recovery:** Run `.\Restore-GravelReplacement.ps1` on a new Windows computer with a new GRAVEL service account. It validates the backup, preserves `.env` (including `APP_KEY`), does not reuse the backed-up DPAPI XML, creates fresh DPAPI credentials and random PostgreSQL role passwords, restores the database and Storage, and validates application access before any service is enabled. See `NETWORK-RECOVERY.md` section 9. The backed-up `postgres-password.xml` cannot be decrypted on another computer or account.
 
 ## SQLite-to-PostgreSQL Migration (Optional / Secondary)
 
@@ -212,6 +218,7 @@ The Phase 1 local probes did not complete a LAN HTTPS TLS request through Caddy.
 - Real Windows Firewall rules, loopback-only listener checks, and reboot recovery.
 - Real Caddy CA private-key ACL result under the scheduled task service account.
 - Live PostgreSQL 16 install on Windows 10 and Core 2 Duo E7500: service startup, loopback listener, `pg_hba.conf`, Windows Firewall block, remote access rejection, role privileges, backup/restore roles, and recovery behavior. See `NETWORK-POSTGRESQL.md`.
+- Live scheduled backup, real `pg_dump`/`pg_restore --list`, retention on real backups, removable/offsite destinations, and restore rollback. See `NETWORK-RECOVERY.md`.
 
 ## Verification Checklist (Live Two-Device Testing Required)
 
@@ -231,5 +238,7 @@ The Phase 1 local probes did not complete a LAN HTTPS TLS request through Caddy.
 - [ ] Reboot central shop computer and confirm PostgreSQL + GRAVEL task restart cleanly without manual intervention.
 - [ ] `Test-GravelPostgresSecurity.ps1` passes and confirms PostgreSQL 16 listens only on `127.0.0.1:5432`, with `pg_hba.conf` rejecting remote access and the firewall block rule active.
 - [ ] PostgreSQL service `postgresql-x64-16` is Automatic with restart recovery, and GRAVEL waits for PostgreSQL readiness before serving HTTPS.
-- [ ] Backup uses `gravel_backup`, restore uses `gravel_maint`, and staging restore succeeds in a test environment.
+- [ ] Backup uses `gravel_backup`, restore uses `gravel_maint`, staging restore succeeds in a test environment, and `Test-GravelBackup.ps1` passes with a fresh verified backup (checks `maximum_backup_age_hours` and password logon).
+- [ ] Backup ACLs grant only the GRAVEL service account and `SYSTEM`; backup logs and manifests contain no passwords or app keys; the scheduled backup runs when the service account is logged off.
+- [ ] Replacement computer recovery with `Restore-GravelReplacement.ps1` preserves `.env` `APP_KEY`, creates fresh DPAPI credentials, restores database and Storage, validates application access, and does not start services before validation. See `NETWORK-RECOVERY.md` section 9.
 - [ ] `Test-NetConnection <SHOP-PC-LAN-IP> -Port 5432` fails from another LAN device and over Tailscale.

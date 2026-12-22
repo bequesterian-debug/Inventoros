@@ -51,6 +51,12 @@ GRAVEL-Network-win-x64/
     Set-GravelPostgresSecurity.ps1
     Initialize-GravelPostgresRoles.ps1
     Test-GravelPostgresSecurity.ps1
+    GravelBackupCommon.ps1
+    Backup-GravelNetwork.ps1
+    Restore-GravelNetwork.ps1
+    Restore-GravelReplacement.ps1
+    Register-GravelBackupTask.ps1
+    Test-GravelBackup.ps1
     PostgreSQL/
       postgresql.gravel.conf.template
       pg_hba.gravel.conf.template
@@ -58,6 +64,7 @@ GRAVEL-Network-win-x64/
     Test-GravelNetworkPackage.ps1
     NETWORK-EDITION.md
     NETWORK-POSTGRESQL.md
+    NETWORK-RECOVERY.md
     NETWORK-PACKAGE.md
 ```
 
@@ -162,7 +169,7 @@ Run these checks on the shop computer:
 .\deployment\windows\Protect-GravelCaddyData.ps1 -DataRoot 'C:\ProgramData\GRAVEL\Network' -VerifyOnly
 ```
 
-Then complete the live checklist in `NETWORK-EDITION.md`: LAN HTTPS certificate validation, Tailscale Serve headers, firewall rules, loopback-only listeners, reboot recovery, and real service-account ACL verification.
+Then complete the live checklist in `NETWORK-EDITION.md`: LAN HTTPS certificate validation, Tailscale Serve headers, firewall rules, loopback-only listeners, reboot recovery, and real service-account ACL verification. For a replacement computer, follow the replacement recovery procedure in `NETWORK-RECOVERY.md` and use `Restore-GravelReplacement.ps1`; do not copy old DPAPI secret files to the new computer.
 
 ## Compatibility Findings (Shop PC: Windows 10, Core 2 Duo E7500)
 

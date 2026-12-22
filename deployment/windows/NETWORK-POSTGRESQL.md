@@ -178,9 +178,12 @@ Run in elevated PowerShell on the central shop computer after installing Postgre
 
 ### Backup and restore roles
 
-- `Backup-GravelNetwork.ps1` checks that `database_host` is loopback, then uses `backup_database_user` / `backup_password_file` for `pg_dump` and `pg_restore --list`. It still copies the application DPAPI secret into the backup set for manifest checksum compatibility.
+See `NETWORK-RECOVERY.md` for scheduled backups, strict manifest validation, retention, destinations, diagnostics, and recovery procedures.
+
+- `Backup-GravelNetwork.ps1` checks that `database_host` is loopback, then uses `backup_database_user` / `backup_password_file` for `pg_dump`, `pg_restore --list`, and the PostgreSQL server version query (`psql`). It still copies the application DPAPI secret into the backup set for manifest checksum compatibility.
 - `Restore-GravelNetwork.ps1` checks that `database_host` is loopback, uses `maintenance_database_user` / `maintenance_password_file` for `CREATE DATABASE`, `pg_restore`, staging verification, connection termination, and `ALTER DATABASE ... RENAME`. The pre-restore safety backup uses the backup role.
-- A new PostgreSQL database does not inherit the live database's grants or default privileges. After `pg_restore`, `Restore-GravelNetwork.ps1` re-applies the same least-privilege grants, `PUBLIC` revokes, schema ownership, and `ALTER DEFAULT PRIVILEGES` to the staging database before the cutover. Without this step `gravel_app` would have no access to restored tables.
+- A new PostgreSQL database does not inherit the live database's grants or default privileges. After `pg_restore`, `Restore-GravelNetwork.ps1` re-applies the same least-privilege grants, `PUBLIC` revokes, schema ownership, and `ALTER DEFAULT PRIVILEGES` to the staging database before the cutover. It also checks that `gravel_app` has no `CREATE`/`TEMP` and can read the 5 core tables. Without this step `gravel_app` would have no access to restored tables.
+- Backup and restore share `GravelBackupCommon.ps1` for strict manifest checks, checksum and size validation, locks, path safety, disk-space checks, and retention.
 - Missing role fields in an old profile are added by `Update-GravelNetworkProfile.ps1` (with backup) before role provisioning.
 
 ## 7. Remote Access Rejection Test (Live)
