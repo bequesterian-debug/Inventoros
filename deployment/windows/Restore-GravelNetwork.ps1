@@ -99,15 +99,31 @@ $liveNetworkPath = Join-Path $DataRoot 'network.json'
 $liveEnvPath = Join-Path $DataRoot '.env'
 $liveStoragePath = Join-Path $DataRoot 'Storage'
 $network = Get-Content -LiteralPath $liveNetworkPath -Raw | ConvertFrom-Json
-$liveSecretPath = if ($network.password_file) { [string]$network.password_file } else { Join-Path $DataRoot 'Secrets\postgres-password.xml' }
+$liveSecretPath = if ($network.maintenance_password_file) { [string]$network.maintenance_password_file } else { Join-Path $DataRoot 'Secrets\postgres-maintenance-password.xml' }
+if (-not (Test-Path -LiteralPath $liveSecretPath)) {
+    throw "Encrypted maintenance PostgreSQL credential not found: $liveSecretPath. Run Initialize-GravelPostgresRoles.ps1 before restoring."
+}
 
 $dbHost = [string]$network.database_host
+if ($dbHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
+    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost). Got: $dbHost"
+}
 $dbPort = [string]$network.database_port
 $dbName = [string]$network.database_name
-$dbUser = [string]$network.database_user
+$dbUser = if ($network.maintenance_database_user) { [string]$network.maintenance_database_user } else { 'gravel_maint' }
+$appRole = if ($network.database_user) { [string]$network.database_user } else { 'gravel_app' }
+$backupRole = if ($network.backup_database_user) { [string]$network.backup_database_user } else { 'gravel_backup' }
+function Assert-RestorePgIdentifier([string]$Value, [string]$Label) {
+    if ($Value -notmatch '^[a-z_][a-z0-9_]*$') {
+        throw "Unsupported $Label for safe restore: $Value"
+    }
+}
 if ($dbName -notmatch '^[A-Za-z0-9_]+$') {
     throw "Unsupported database name for safe atomic rename: $dbName"
 }
+Assert-RestorePgIdentifier $dbUser 'maintenance role name'
+Assert-RestorePgIdentifier $appRole 'application role name'
+Assert-RestorePgIdentifier $backupRole 'backup role name'
 
 $timestamp = Get-Date -Format 'yyyyMMddHHmmss'
 $stagingDb = "${dbName}_staging_${timestamp}"
@@ -140,6 +156,37 @@ try {
 
     & $PgRestorePath --host $dbHost --port $dbPort --username $dbUser --dbname $stagingDb --no-owner --no-acl --no-password --exit-on-error $dumpFile
     if ($LASTEXITCODE -ne 0) { throw "pg_restore into staging database $stagingDb failed." }
+
+    # A new database does not inherit the live database's grants or default privileges.
+    # Reapply the least-privilege grants in the staging database before cutover.
+    $stagingGrantSql = @"
+REVOKE ALL ON DATABASE "$stagingDb" FROM PUBLIC;
+GRANT CONNECT ON DATABASE "$stagingDb" TO "$appRole";
+GRANT CONNECT ON DATABASE "$stagingDb" TO "$backupRole";
+GRANT CONNECT, TEMPORARY ON DATABASE "$stagingDb" TO "$dbUser";
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO "$dbUser";
+GRANT USAGE, CREATE ON SCHEMA public TO "$dbUser";
+GRANT USAGE ON SCHEMA public TO "$appRole";
+GRANT USAGE ON SCHEMA public TO "$backupRole";
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "$appRole", "$backupRole";
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM "$appRole", "$backupRole";
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM "$appRole", "$backupRole";
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "$appRole";
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO "$backupRole";
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO "$appRole";
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO "$backupRole";
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "$appRole";
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "$appRole";
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT SELECT ON TABLES TO "$backupRole";
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO "$appRole";
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT SELECT ON SEQUENCES TO "$backupRole";
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO "$appRole";
+"@
+    $stagingGrantSql | & $PsqlPath --host $dbHost --port $dbPort --username $dbUser --dbname $stagingDb --no-password --set ON_ERROR_STOP=1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply least-privilege grants to staging database $stagingDb." }
 
     # 2. Verify required core tables exist in staging DB
     $tableCount = (& $PsqlPath --host $dbHost --port $dbPort --username $dbUser --dbname $stagingDb --no-password --tuples-only --no-align --command "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('users','organizations','products','orders','order_payments');").Trim()

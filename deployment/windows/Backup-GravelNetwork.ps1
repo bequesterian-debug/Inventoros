@@ -18,9 +18,17 @@ foreach ($required in @($networkConfigPath, $envFile)) {
 }
 
 $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
+if ([string]$network.database_host -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
+    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost). Got: $($network.database_host)"
+}
 $secretFile = if ($network.password_file) { [string]$network.password_file } else { Join-Path $DataRoot 'Secrets\postgres-password.xml' }
 if (-not (Test-Path -LiteralPath $secretFile)) {
     throw "GRAVEL network profile is incomplete: missing $secretFile"
+}
+$backupUser = if ($network.backup_database_user) { [string]$network.backup_database_user } else { 'gravel_backup' }
+$backupSecretFile = if ($network.backup_password_file) { [string]$network.backup_password_file } else { Join-Path $DataRoot 'Secrets\postgres-backup-password.xml' }
+if (-not (Test-Path -LiteralPath $backupSecretFile)) {
+    throw "Encrypted backup PostgreSQL credential not found: $backupSecretFile. Run Initialize-GravelPostgresRoles.ps1 to create the least-privilege backup role credential."
 }
 $pgDumpCommand = Get-Command pg_dump.exe -ErrorAction SilentlyContinue
 $pgRestoreCommand = Get-Command pg_restore.exe -ErrorAction SilentlyContinue
@@ -34,7 +42,7 @@ if ($wasRunning) {
     & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
 }
 
-$password = Import-Clixml -LiteralPath $secretFile
+$password = Import-Clixml -LiteralPath $backupSecretFile
 $passwordPointer = [IntPtr]::Zero
 $backupDirectory = $null
 try {
@@ -63,7 +71,7 @@ try {
     }
 
     $dumpFile = Join-Path $backupDirectory 'gravel-postgres.dump'
-    & $PgDumpPath --host ([string]$network.database_host) --port ([string]$network.database_port) --username ([string]$network.database_user) --dbname ([string]$network.database_name) --format=custom --no-owner --no-acl --file $dumpFile --no-password
+    & $PgDumpPath --host ([string]$network.database_host) --port ([string]$network.database_port) --username $backupUser --dbname ([string]$network.database_name) --format=custom --no-owner --no-acl --file $dumpFile --no-password
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dumpFile)) {
         throw 'pg_dump failed; the network backup was not accepted.'
     }

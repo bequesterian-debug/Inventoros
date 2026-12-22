@@ -48,8 +48,16 @@ GRAVEL-Network-win-x64/
     Register-GravelNetworkService.ps1
     Protect-GravelCaddyData.ps1
     Update-GravelNetworkProfile.ps1
+    Set-GravelPostgresSecurity.ps1
+    Initialize-GravelPostgresRoles.ps1
+    Test-GravelPostgresSecurity.ps1
+    PostgreSQL/
+      postgresql.gravel.conf.template
+      pg_hba.gravel.conf.template
+      roles-and-privileges.sql.template
     Test-GravelNetworkPackage.ps1
     NETWORK-EDITION.md
+    NETWORK-POSTGRESQL.md
     NETWORK-PACKAGE.md
 ```
 
@@ -61,7 +69,7 @@ The package does **not** include `.git`, `tests`, `e2e`, `node_modules`, `storag
 |---|---|---|---|
 | PHP CLI + CGI (NTS, Visual C++ 2022, x64) | 8.4.28 | `https://windows.php.net/downloads/releases/php-8.4.28-nts-Win32-vs17-x64.zip` | ZIP SHA-256: `c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed` |
 | Caddy (Windows amd64) | v2.11.9 | `https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip` | ZIP SHA-256: `ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472`; ZIP SHA-512: `98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871` |
-| PostgreSQL (native Windows service) | 16 or 17, 64-bit | `https://www.postgresql.org/download/windows/` | Not bundled |
+| PostgreSQL (native Windows service) | 16 (latest 16.x; 16.16 at review), 64-bit | `https://www.postgresql.org/download/windows/` | Not bundled |
 | GRAVEL application dependencies | `composer.lock` (122 production packages) | Vendored under `vendor/` | Listed in `runtime/manifest.json` for key files |
 | Frontend assets | Built with Vite | `public/build/` | Listed in `runtime/manifest.json` for `public/build/manifest.json` |
 
@@ -109,13 +117,13 @@ The validator fails when a required binary, extension DLL, configuration file, v
 - Windows 10 x64 or later (Windows 10 version 1809 or later is recommended) with PowerShell 5.1 or later.
 - A 64-bit processor. The shop computer is reported as a Core 2 Duo E7500. This CPU is x64 but has no AVX. Compatibility with the official PHP 8.4 and Caddy 2.11 x64 binaries is **not verified on that CPU yet**. See "Compatibility Findings" below.
 - Administrator rights for installation and Windows service setup.
-- PostgreSQL 16 or 17, 64-bit, installed separately as a native Windows service with the EDB installer. Set `listen_addresses = '127.0.0.1'`. Do not expose port `5432`.
+- PostgreSQL 16 (latest 16.x), 64-bit, installed separately as a native Windows service with the EDB installer (default service `postgresql-x64-16`). Use `Set-GravelPostgresSecurity.ps1` to set loopback-only listening, strict `pg_hba.conf`, Automatic startup, restart recovery, and the firewall block rule. Do not expose port `5432`. See `NETWORK-POSTGRESQL.md`.
 - No global PHP, Composer, Git, Node.js, or PostgreSQL development tools are required. The package contains the PHP CLI, PHP-CGI, extensions, vendor dependencies, built frontend, and Caddy.
 
 ### Install
 
 1. Copy the package folder to the shop computer. Do not install over an existing GRAVEL offline edition or ElectroManager.
-2. Install PostgreSQL 16 or 17 separately and create the `gravel` database and `gravel_app` role. Keep PostgreSQL on `127.0.0.1:5432`.
+2. Install PostgreSQL 16 (latest 16.x, 64-bit) separately as Windows service `postgresql-x64-16`. Keep PostgreSQL on `127.0.0.1:5432`. Do not create roles by hand.
 3. Run elevated PowerShell from the package folder:
 
 ```powershell
@@ -135,7 +143,15 @@ The validator fails when a required binary, extension DLL, configuration file, v
 
 `Install-GravelNetwork.ps1` runs `Test-GravelNetworkPackage.ps1` before it copies files. It refuses to install if the package fails validation.
 
-4. Register and start the service task as described in `NETWORK-EDITION.md`. Keep the Phase 1 LAN HTTPS, loopback Tailscale listener, trusted proxy, secure cookie, and Caddy CA key ACL rules unchanged.
+4. Configure and validate PostgreSQL 16 as described in `NETWORK-POSTGRESQL.md`:
+
+```powershell
+.\deployment\windows\Set-GravelPostgresSecurity.ps1 -ServiceName 'postgresql-x64-16' -RestartService
+.\deployment\windows\Initialize-GravelPostgresRoles.ps1 -DataRoot 'C:\ProgramData\GRAVEL\Network' -ServiceName 'postgresql-x64-16'
+.\deployment\windows\Test-GravelPostgresSecurity.ps1 -ServiceName 'postgresql-x64-16' -DataRoot 'C:\ProgramData\GRAVEL\Network'
+```
+
+5. Register and start the service task as described in `NETWORK-EDITION.md` and `NETWORK-POSTGRESQL.md`. Keep the Phase 1 LAN HTTPS, loopback Tailscale listener, trusted proxy, secure cookie, and Caddy CA key ACL rules unchanged.
 
 ### Verify
 
@@ -155,7 +171,7 @@ Then complete the live checklist in `NETWORK-EDITION.md`: LAN HTTPS certificate 
 | PHP 8.4.28 NTS x64 | Official PHP 8.4 Windows builds use Visual C++ 2022 and require Windows 8 or later. The package includes the VC++ runtime DLLs. The vendor build supports x64. | Official requirement checked. Not tested on the shop PC. |
 | Core 2 Duo E7500 + PHP | The CPU is x64 and supports SSE4.1, but not AVX. PHP's MSVC x64 default target is SSE2; PHP 8.4 adds AVX runtime detection. | **Unverified on this CPU.** Test the bundled `php.exe` and `php-cgi.exe` on the shop PC before cutover. |
 | Caddy v2.11.9 windows_amd64 | Official Go-based Windows amd64 release; no extra runtime needed. | Version and local binary checks passed on the development PC. Not tested on Core 2 Duo or shop Windows 10. |
-| PostgreSQL 16/17 | Native Windows builds require Windows 10 or later (64-bit). Use the official EDB installer. | Not bundled. Must be installed and tested separately. |
+| PostgreSQL 16 | Selected to match bundled PHP 8.4.28 libpq 16.15. Native Windows builds require Windows 10 or later (64-bit). Use the official EDB installer. Core 2 Duo E7500 (no AVX) compatibility is not verified; EDB's test matrix lists Windows Server 2019/2022. | Not bundled. Must be installed and tested separately; see `NETWORK-POSTGRESQL.md`. |
 | Visual C++ runtime | `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` are included in `runtime/php/`. | Verify on a clean shop PC that no extra VC++ installer is needed. |
 | Windows 10 | PHP, Caddy, and PostgreSQL list supported Windows versions that include Windows 10. | Not verified on the exact shop OS build. |
 | Memory and disk | Core 2 Duo systems often have limited RAM. PHP, Caddy, and PostgreSQL run together. The package adds about 80–100 MB of runtime files plus vendor and build assets. | Confirm free disk and RAM on the shop PC. |
@@ -165,6 +181,7 @@ Do not assume the Core 2 Duo shop PC is supported until the package validator an
 ## Unresolved Limits
 
 - No live installation, database migration, or HTTPS test was performed against the shop computer.
+- No live PostgreSQL installation, service configuration, database creation, or role provisioning was performed in this phase. PostgreSQL templates, scripts, and configuration-only validation were tested locally.
 - No Windows installer or Authenticode signing is included in this phase.
 - Caddy and PHP binaries are copied from the local development environment. A release process should pin official download checksums and verify signatures before distribution.
 - The build uses the existing local PHP runtime and Caddy binary; it does not download or upgrade them.

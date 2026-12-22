@@ -87,7 +87,36 @@ function ConvertTo-DotEnvValue([string]$Value) {
 }
 
 if ([string]::IsNullOrWhiteSpace($SetupToken)) { $SetupToken = New-SetupToken }
-$password = Read-Host 'PostgreSQL password for the GRAVEL service account' -AsSecureString
+
+# Resolve the service identity before creating the DPAPI credential. If the task
+# exists and runs as another account, stop before an unreadable secret is written.
+if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
+    $task = $null
+    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
+        $ServiceAccount = [string]$task.Principal.UserId
+    } else {
+        $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
+    }
+}
+try {
+    if ($ServiceAccount -match '^S-1-') {
+        $serviceSid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount)
+    } else {
+        $serviceSid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier])
+    }
+    $identity = $serviceSid.Translate([System.Security.Principal.NTAccount]).Value
+} catch {
+    throw "Could not resolve the GRAVEL service account '$ServiceAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task."
+}
+$currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+if ($currentSid -ne $serviceSid.Value) {
+    throw "Run Initialize-GravelNetwork.ps1 under the GRAVEL service account '$identity'. DPAPI encrypted credentials are tied to the Windows account that creates them, and DataRoot is granted only to that account and SYSTEM. Current account: $env:USERDOMAIN\$env:USERNAME"
+}
+
+$password = Read-Host "PostgreSQL password for the GRAVEL application role ($DatabaseUser)" -AsSecureString
 if ($password.Length -lt 1) { throw 'The PostgreSQL password cannot be empty.' }
 $passwordPath = Join-Path $secretRoot 'postgres-password.xml'
 $password | Export-Clixml -LiteralPath $passwordPath
@@ -98,6 +127,10 @@ $networkConfig = [ordered]@{
     database_name = $DatabaseName
     database_user = $DatabaseUser
     password_file = $passwordPath
+    backup_database_user = 'gravel_backup'
+    backup_password_file = (Join-Path $secretRoot 'postgres-backup-password.xml')
+    maintenance_database_user = 'gravel_maint'
+    maintenance_password_file = (Join-Path $secretRoot 'postgres-maintenance-password.xml')
     lan_url = $resolvedLanUrl
     tailscale_url = $resolvedTailscaleUrl
     public_url = $resolvedPublicUrl
@@ -140,32 +173,19 @@ $lines = foreach ($entry in $values.GetEnumerator()) {
 }
 [System.IO.File]::WriteAllLines($envFile, $lines, ([System.Text.UTF8Encoding]::new($false)))
 
-# The service identity is the Windows account registered for the GRAVEL-Network-Server
-# task (same account that runs Start, Caddy, and php-cgi), not merely the account
-# running this initializer. Use -ServiceAccount when they differ.
-if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
-    $task = $null
-    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    }
-    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-        $ServiceAccount = [string]$task.Principal.UserId
-    } else {
-        $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
-    }
+# The service identity was resolved and verified above. Use the same SID and name
+# for the DataRoot and Caddy CA permissions. Directories get (OI)(CI)F; files
+# get F only, because (OI)(CI) on files can leave an empty ACL.
+$aclDirectories = @($DataRoot) + @(Get-ChildItem -LiteralPath $DataRoot -Recurse -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+foreach ($aclDirectory in $aclDirectories) {
+    & icacls.exe $aclDirectory '/inheritance:r' '/grant:r' "${identity}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' '/Q' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the GRAVEL network data directory to the service account and SYSTEM: $aclDirectory" }
 }
-try {
-    if ($ServiceAccount -match '^S-1-') {
-        $serviceSid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount)
-    } else {
-        $serviceSid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier])
-    }
-    $identity = $serviceSid.Translate([System.Security.Principal.NTAccount]).Value
-} catch {
-    throw "Could not resolve the GRAVEL service account '$ServiceAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task."
+$aclFiles = @(Get-ChildItem -LiteralPath $DataRoot -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+foreach ($aclFile in $aclFiles) {
+    & icacls.exe $aclFile '/inheritance:r' '/grant:r' "${identity}:F" 'SYSTEM:F' '/Q' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the GRAVEL network data file to the service account and SYSTEM: $aclFile" }
 }
-& icacls.exe $DataRoot '/inheritance:r' '/grant:r' "${identity}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' '/T' '/C' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Could not restrict the GRAVEL network data directory to the service account and SYSTEM.' }
 & (Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1') -DataRoot $DataRoot -ServiceAccount $identity
 
 Write-Host "Created the GRAVEL network profile at $DataRoot"

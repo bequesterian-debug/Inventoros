@@ -79,9 +79,16 @@ $requiredFiles = @(
     'deployment\windows\Register-GravelNetworkService.ps1',
     'deployment\windows\Protect-GravelCaddyData.ps1',
     'deployment\windows\Update-GravelNetworkProfile.ps1',
+    'deployment\windows\Set-GravelPostgresSecurity.ps1',
+    'deployment\windows\Initialize-GravelPostgresRoles.ps1',
+    'deployment\windows\Test-GravelPostgresSecurity.ps1',
+    'deployment\windows\PostgreSQL\postgresql.gravel.conf.template',
+    'deployment\windows\PostgreSQL\pg_hba.gravel.conf.template',
+    'deployment\windows\PostgreSQL\roles-and-privileges.sql.template',
     'deployment\windows\Test-GravelNetworkPackage.ps1',
     'deployment\windows\NETWORK-EDITION.md',
-    'deployment\windows\NETWORK-PACKAGE.md'
+    'deployment\windows\NETWORK-PACKAGE.md',
+    'deployment\windows\NETWORK-POSTGRESQL.md'
 )
 foreach ($required in $requiredFiles) {
     Assert-PackageFile $required

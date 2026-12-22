@@ -24,10 +24,10 @@ Shop LAN Browsers ── HTTPS (internal CA) ──> Caddy (LAN HTTPS :443)
 - **Sessions:** `SESSION_SECURE_COOKIE=true` is fixed for network mode. Session cookies are host-only and Secure.
 - **HSTS:** The application sends `Strict-Transport-Security` only on HTTPS responses.
 - **PHP FastCGI (`127.0.0.1:9000`):** Bundled `php-cgi.exe` binds to loopback only. `php artisan serve` is **not** used in the network edition. `Start-GravelNetwork.ps1` checks that FastCGI is loopback-only.
-- **PostgreSQL (`127.0.0.1:5432`):** Keep `listen_addresses = '127.0.0.1'` in `postgresql.conf`. Never open port `5432` on Windows Firewall or the router. `Start-GravelNetwork.ps1` refuses to start if `network.json` specifies a non-loopback PostgreSQL host.
+- **PostgreSQL (`127.0.0.1:5432`):** PostgreSQL 16 x64 runs as a native Windows service with `listen_addresses = '127.0.0.1'` and managed `pg_hba.conf` rules that allow only required loopback SCRAM connections and reject all remote access. A Windows Firewall inbound block rule for TCP `5432` covers all profiles. Never open port `5432` on the router. `Start-GravelNetwork.ps1` refuses to start if `network.json` specifies a non-loopback PostgreSQL host or if PostgreSQL listens on a non-loopback address. See `NETWORK-POSTGRESQL.md`.
 - **Caddy CA private keys:** Caddy stores its CA and certificates under `CaddyData\pki\authorities\local\`. **Never export or share any `.key` file.** Export only the public `root.crt` certificate. `CaddyData` and all its files (including every `.key` file) have inheritance disabled and allow only the GRAVEL Windows service account and `SYSTEM`. The service account is the Windows account registered for the `GRAVEL-Network-Server` task (the same account that runs `Start-GravelNetwork.ps1`, Caddy, and php-cgi). No inherited access and no `Users`, `Authenticated Users`, or `Everyone` entries are allowed. `Protect-GravelCaddyData.ps1` applies and verifies these permissions; the server stops if verification fails.
 - **No cloud database & no Cloudflare Tunnel:** All remote owner access uses **Tailscale** private networking.
-- **Windows Firewall (Private profile only):** Allow inbound TCP `443` (or the LAN HTTPS port) on the **Private** profile only. Never allow `Public` profile access, port `8081`, port `9000`, or port `5432`.
+- **Windows Firewall (Private profile only):** Allow inbound TCP `443` (or the LAN HTTPS port) on the **Private** profile only. Never allow `Public` profile access, port `8081`, port `9000`, or port `5432`. `Set-GravelPostgresSecurity.ps1` adds an explicit inbound block rule named `GRAVEL PostgreSQL Block TCP 5432` on all profiles as defense in depth.
 
 ```powershell
 # Run elevated on the central shop computer (Private LAN profile only)
@@ -58,7 +58,7 @@ Older network profiles may have `network.json` without `lan_url`. `Start-GravelN
 The upgrade:
 
 - Copies the original file to `network.json.pre-upgrade-<timestamp>.bak` in the same folder.
-- Adds missing `lan_url` and `tailscale_url` values and keeps every existing database setting, `password_file`, `public_url`, and extra setting.
+- Adds missing `lan_url`, `tailscale_url`, `backup_database_user`, `backup_password_file`, `maintenance_database_user`, and `maintenance_password_file` values and keeps every existing database setting, `password_file`, `public_url`, and extra setting.
 - Uses `-LanUrl` if given, else the existing `https://` `public_url`, else `https://gravel.home.arpa`.
 - Does not run `Initialize-GravelNetwork.ps1`, does not recreate the profile, and does not change `.env`, secrets, storage, or the database.
 - Does nothing when the profile already has URL settings.
@@ -75,7 +75,7 @@ LAN devices must resolve the LAN hostname to the shop computer's LAN IP address.
 
 For package layout, build, validation, exact runtime versions, and compatibility findings, see `NETWORK-PACKAGE.md`. The package includes PHP 8.4.28 (CLI and CGI), required PHP extensions including `pdo_pgsql`, Caddy v2.11.9, vendor dependencies, built frontend assets, and `runtime\manifest.json`. It needs no global PHP, Composer, Git, Node.js, or PostgreSQL development tools.
 
-1. Install **PostgreSQL 16/17** as a separate native Windows service on the central shop computer using the official EDB installer. Confirm `listen_addresses = '127.0.0.1'` and create one database (`gravel`) and one application role (`gravel_app`). PostgreSQL is not bundled in the GRAVEL package.
+1. Install **PostgreSQL 16** (latest 16.x, 64-bit) as a separate native Windows service on the central shop computer using the official EDB installer. Default service name is `postgresql-x64-16`. Do not create the application roles by hand and do not expose port `5432`. PostgreSQL is not bundled in the GRAVEL package. See `NETWORK-POSTGRESQL.md` for version evidence and configuration details.
 2. Use the bundled **Caddy** (`runtime\caddy\caddy.exe`). A system `PATH` copy is only a fallback for development.
 3. Run elevated PowerShell scripts:
 
@@ -93,7 +93,26 @@ For package layout, build, validation, exact runtime versions, and compatibility
 
 For remote access, pass `-TailscaleUrl 'https://<shop-pc>.<tailnet>.ts.net'`.
 
-Initialize under the exact Windows account that will run the server; `postgres-password.xml` is encrypted with Windows DPAPI for that account. That account is the GRAVEL service account used by the `GRAVEL-Network-Server` scheduled task and by Caddy. If an administrator runs `Initialize-GravelNetwork.ps1` under a different account, pass `-ServiceAccount 'DOMAIN\Account'` (or the task account name) so data and CA files are granted to the service account and `SYSTEM`, not to the initializer account.
+4. Configure and validate PostgreSQL 16 after `Initialize-GravelNetwork.ps1`:
+
+```powershell
+.\Set-GravelPostgresSecurity.ps1 `
+  -ServiceName 'postgresql-x64-16' -DatabaseName 'gravel' `
+  -AppRole 'gravel_app' -BackupRole 'gravel_backup' -MaintRole 'gravel_maint' `
+  -RestartService
+
+.\Initialize-GravelPostgresRoles.ps1 `
+  -DataRoot 'C:\ProgramData\GRAVEL\Network' -ServiceName 'postgresql-x64-16'
+
+.\Test-GravelPostgresSecurity.ps1 `
+  -ServiceName 'postgresql-x64-16' -DataRoot 'C:\ProgramData\GRAVEL\Network' `
+  -DatabaseName 'gravel' -AppRole 'gravel_app' `
+  -BackupRole 'gravel_backup' -MaintRole 'gravel_maint'
+```
+
+`Set-GravelPostgresSecurity.ps1` backs up the existing files, applies loopback-only settings and `pg_hba.conf`, sets Automatic startup and restart recovery, and adds the firewall block rule. `Initialize-GravelPostgresRoles.ps1` creates the least-privilege roles and `gravel` database without drops or migrations; it prompts for missing role passwords and the PostgreSQL superuser password. `Test-GravelPostgresSecurity.ps1` checks drift, listener, firewall, service recovery, roles, privileges, and readiness.
+
+Run `Initialize-GravelNetwork.ps1`, `Initialize-GravelPostgresRoles.ps1`, `Backup-GravelNetwork.ps1`, and `Restore-GravelNetwork.ps1` under the exact Windows account that runs the server. `postgres-password.xml`, `postgres-backup-password.xml`, and `postgres-maintenance-password.xml` use Windows DPAPI for that account. That account is the GRAVEL service account used by the `GRAVEL-Network-Server` scheduled task and by Caddy. `Initialize-GravelNetwork.ps1` resolves the account with `-ServiceAccount` (or the task, or the current account) and stops if the current account differs, so it never writes a DPAPI secret for another account. `-ServiceAccount` still selects the account that receives DataRoot and CA file permissions when it matches the current account.
 
 ## LAN Certificate Export and Trust
 
@@ -129,6 +148,8 @@ Never copy, share, or export files ending in `.key` from `CaddyData\pki`. They a
 
 ## Service Startup & Automatic Recovery
 
+PostgreSQL 16 runs as Windows service `postgresql-x64-16` with Automatic startup and restart recovery (5s, 10s, then 60s). `Start-GravelNetwork.ps1` detects the service, starts it if stopped, waits up to 60 seconds for readiness, and verifies loopback-only port `5432` listening before it checks the PHP database connection and starts Caddy or php-cgi. Failure messages identify a missing, stopped, unhealthy, or misconfigured service. GRAVEL never creates, resets, or migrates the database automatically.
+
 Register the auto-start Windows Scheduled Task (runs at boot under the same Windows account, retries up to 5 times at 1-minute intervals on failure):
 
 ```powershell
@@ -138,7 +159,7 @@ Register the auto-start Windows Scheduled Task (runs at boot under the same Wind
   -TailscalePort 8081 -FastCgiPort 9000
 ```
 
-`Start-GravelNetwork.ps1` renders the Caddyfile from `network.json`, validates it, starts `php-cgi.exe` on `127.0.0.1:9000` and Caddy, checks that FastCGI and the Tailscale listener are loopback-only, and runs an HTTPS health check to `https://<LAN hostname>:<port>/up`. The health check validates both the certificate chain against Caddy's local `root.crt` and the LAN hostname.
+`Register-GravelNetworkService.ps1` checks that the PostgreSQL service exists and passes `-PostgresServiceName` to `Start-GravelNetwork.ps1`. `Start-GravelNetwork.ps1` waits for PostgreSQL readiness, renders the Caddyfile from `network.json`, validates it, starts `php-cgi.exe` on `127.0.0.1:9000` and Caddy, checks that FastCGI and the Tailscale listener are loopback-only, and runs an HTTPS health check to `https://<LAN hostname>:<port>/up`. The health check validates both the certificate chain against Caddy's local `root.crt` and the LAN hostname.
 
 Manual control:
 - Start: `.\Start-GravelNetwork.ps1 -AppRoot ... -DataRoot ...`
@@ -168,14 +189,15 @@ Use `App\Domains\Organizations\Support\GravelRoles::ensureForOrganization($org)`
 
 ## Backups & Safe Staging Restore
 
-- **Backup:** Run `.\Backup-GravelNetwork.ps1`. Stops Caddy/php-cgi briefly, writes a custom-format PostgreSQL dump (`pg_dump --format=custom`), validates readability with `pg_restore --list`, copies `.env`, `network.json`, `postgres-password.xml`, and `Storage` (including archived PDF receipts), records SHA-256 checksums in `BACKUP-MANIFEST.txt`, and restarts the web stack.
-- **Restore (staging + atomic cutover):** Run `.\Restore-GravelNetwork.ps1 -BackupDirectory <path>`.
+- **Backup:** Run `.\Backup-GravelNetwork.ps1`. Stops Caddy/php-cgi briefly, uses the least-privilege `gravel_backup` role (SELECT only) for the custom-format PostgreSQL dump (`pg_dump --format=custom`), validates readability with `pg_restore --list`, copies `.env`, `network.json`, `postgres-password.xml`, and `Storage` (including archived PDF receipts), records SHA-256 checksums in `BACKUP-MANIFEST.txt`, and restarts the web stack.
+- **Restore (staging + atomic cutover):** Run `.\Restore-GravelNetwork.ps1 -BackupDirectory <path>`. Restore database operations use the separate `gravel_maint` maintenance role and its DPAPI credential; the pre-restore safety backup uses `gravel_backup`.
   1. Verifies manifest version and SHA-256 checksums for dump, `.env`, `network.json`, and encrypted secret.
   2. Stops Caddy and php-cgi.
   3. Takes a mandatory pre-restore safety backup of the current live DB and Storage.
   4. Restores into a **new staging database** (`<db>_staging_<timestamp>`) and verifies all 5 core tables exist.
   5. Terminates remaining active DB connections and atomically swaps databases via `ALTER DATABASE ... RENAME`.
-  6. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back automatically on failure.
+  6. Re-applies least-privilege database, schema, table, sequence, function, and default privileges in the staging database before cutover.
+  7. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back automatically on failure.
 
 ## SQLite-to-PostgreSQL Migration (Optional / Secondary)
 
@@ -189,6 +211,7 @@ The Phase 1 local probes did not complete a LAN HTTPS TLS request through Caddy.
 - Live Tailscale Serve header behavior (client IP, protocol, host) with the installed Tailscale version.
 - Real Windows Firewall rules, loopback-only listener checks, and reboot recovery.
 - Real Caddy CA private-key ACL result under the scheduled task service account.
+- Live PostgreSQL 16 install on Windows 10 and Core 2 Duo E7500: service startup, loopback listener, `pg_hba.conf`, Windows Firewall block, remote access rejection, role privileges, backup/restore roles, and recovery behavior. See `NETWORK-POSTGRESQL.md`.
 
 ## Verification Checklist (Live Two-Device Testing Required)
 
@@ -206,3 +229,7 @@ The Phase 1 local probes did not complete a LAN HTTPS TLS request through Caddy.
 - [ ] Confirm the LAN site and Tailscale access still work with internet access disconnected (Tailscale remote access obviously needs Tailscale connectivity).
 - [ ] Confirm employee account receives `403` on owner-only routes.
 - [ ] Reboot central shop computer and confirm PostgreSQL + GRAVEL task restart cleanly without manual intervention.
+- [ ] `Test-GravelPostgresSecurity.ps1` passes and confirms PostgreSQL 16 listens only on `127.0.0.1:5432`, with `pg_hba.conf` rejecting remote access and the firewall block rule active.
+- [ ] PostgreSQL service `postgresql-x64-16` is Automatic with restart recovery, and GRAVEL waits for PostgreSQL readiness before serving HTTPS.
+- [ ] Backup uses `gravel_backup`, restore uses `gravel_maint`, and staging restore succeeds in a test environment.
+- [ ] `Test-NetConnection <SHOP-PC-LAN-IP> -Port 5432` fails from another LAN device and over Tailscale.

@@ -95,6 +95,24 @@ if (-not ($propertyNames -contains 'public_url')) {
     $changed = $true
 }
 
+# Least-privilege PostgreSQL role fields: add only when missing; keep existing values.
+if (-not ($propertyNames -contains 'backup_database_user')) {
+    $profile | Add-Member -NotePropertyName 'backup_database_user' -NotePropertyValue 'gravel_backup'
+    $changed = $true
+}
+if (-not ($propertyNames -contains 'backup_password_file')) {
+    $profile | Add-Member -NotePropertyName 'backup_password_file' -NotePropertyValue (Join-Path $DataRoot 'Secrets\postgres-backup-password.xml')
+    $changed = $true
+}
+if (-not ($propertyNames -contains 'maintenance_database_user')) {
+    $profile | Add-Member -NotePropertyName 'maintenance_database_user' -NotePropertyValue 'gravel_maint'
+    $changed = $true
+}
+if (-not ($propertyNames -contains 'maintenance_password_file')) {
+    $profile | Add-Member -NotePropertyName 'maintenance_password_file' -NotePropertyValue (Join-Path $DataRoot 'Secrets\postgres-maintenance-password.xml')
+    $changed = $true
+}
+
 if (-not $changed) {
     Write-Host "GRAVEL network profile already has HTTPS URL settings. No changes were made: $networkConfigPath"
     return
@@ -128,3 +146,4 @@ Write-Host "Original profile backup: $backupPath"
 Write-Host "LAN HTTPS URL: $targetLanUrl"
 if ($targetTailscaleUrl) { Write-Host "Tailscale HTTPS URL: $targetTailscaleUrl" }
 Write-Host 'Database, password_file, public_url, and other existing settings were preserved. .env, secrets, and database files were not changed.'
+Write-Host 'Least-privilege role fields (backup/maintenance) are present; run Initialize-GravelPostgresRoles.ps1 to create missing role credentials.'

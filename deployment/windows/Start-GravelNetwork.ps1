@@ -5,6 +5,7 @@ param(
     [string]$CaddyPath,
     [ValidateRange(1, 65535)]
     [int]$FastCgiPort = 9000,
+    [string]$PostgresServiceName = 'postgresql-x64-16',
     [ValidateRange(1, 65535)]
     [int]$TailscalePort = 8081,
     [string]$LanUrl,
@@ -147,6 +148,79 @@ $serviceAccount = "$env:USERDOMAIN\$env:USERNAME"
 $protectScript = Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1'
 & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount
 
+function Get-GravelListenerAddresses([int]$Port) {
+    $addresses = @()
+    $connectionCmd = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
+    if ($connectionCmd) {
+        $addresses = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
+    } else {
+        $pattern = '^\s*TCP\s+(?<addr>\S+):' + $Port + '\s+\S+\s+LISTENING\s+'
+        foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
+            if ($line -match $pattern) {
+                $addr = $Matches['addr']
+                $addresses += $addr.Substring(0, $addr.LastIndexOf(':')).Trim('[', ']')
+            }
+        }
+    }
+    return @($addresses | Where-Object { $_ } | Select-Object -Unique)
+}
+
+function Test-GravelLoopbackOnlyListener([int]$Port) {
+    $addresses = @(Get-GravelListenerAddresses $Port)
+    if ($addresses.Count -eq 0) { return $false }
+    foreach ($address in $addresses) {
+        if ($address -ne '127.0.0.1') { return $false }
+    }
+    return $true
+}
+
+function Wait-GravelPostgresReady([string]$Name, [string]$HostAddress, [int]$Port) {
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if (-not $service) {
+        throw "PostgreSQL service '$Name' was not found. Install the approved PostgreSQL 16 x64 Windows service, configure it with Set-GravelPostgresSecurity.ps1, and register it with Register-GravelNetworkService.ps1."
+    }
+    if ($service.Status -eq 'Stopped') {
+        Write-Host "PostgreSQL service '$Name' is stopped. Starting it..."
+        try {
+            Start-Service -Name $Name
+        } catch {
+            throw "PostgreSQL service '$Name' is stopped and could not be started: $($_.Exception.Message). Check the PostgreSQL service configuration and log, then start it manually."
+        }
+    }
+    $deadline = (Get-Date).AddSeconds(60)
+    do {
+        $service.Refresh()
+        if ($service.Status -eq 'Running') { break }
+        if ($service.Status -eq 'Paused' -or $service.Status -eq 'Disabled' -or $service.Status -eq 'StopPending') {
+            throw "PostgreSQL service '$Name' cannot become ready (status: $($service.Status)). Set startup type Automatic and start the service."
+        }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    if ($service.Status -ne 'Running') {
+        throw "PostgreSQL service '$Name' did not reach Running within 60 seconds (status: $($service.Status)). Check the PostgreSQL log and Windows Event Log, then retry."
+    }
+    $addresses = @(Get-GravelListenerAddresses $Port)
+    if ($addresses.Count -eq 0) {
+        throw "PostgreSQL service '$Name' is running but is not listening on loopback port $Port. It may still be starting or misconfigured; check listen_addresses, port, and the PostgreSQL log."
+    }
+    foreach ($address in $addresses) {
+        if ($address -ne '127.0.0.1' -and $address -ne '::1') {
+            throw "PostgreSQL service '$Name' is listening on non-loopback address '$address' (port $Port). Refusing to start GRAVEL. Fix listen_addresses and run Test-GravelPostgresSecurity.ps1."
+        }
+    }
+    if ($HostAddress -in @('127.0.0.1', 'localhost') -and $addresses -notcontains '127.0.0.1') {
+        throw "PostgreSQL service '$Name' is not listening on required loopback address 127.0.0.1:$Port."
+    }
+    Write-Host "PostgreSQL service '$Name' is running and listening only on loopback ($($addresses -join ', '):$Port)."
+}
+
+$databasePort = 0
+if (-not [int]::TryParse([string]$network.database_port, [ref]$databasePort) -or $databasePort -lt 1 -or $databasePort -gt 65535) {
+    throw 'network.json database_port must be a valid TCP port.'
+}
+# Check PostgreSQL service state and loopback-only listening before starting web processes.
+Wait-GravelPostgresReady $PostgresServiceName ([string]$network.database_host) $databasePort
+
 # Verify central PostgreSQL connectivity before starting web processes
 $tempCheckScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-pg-check-" + [guid]::NewGuid().ToString('N') + '.php')
 try {
@@ -159,7 +233,7 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 '@, ([System.Text.UTF8Encoding]::new($false)))
     & $phpCliPath $tempCheckScript $AppRoot
     if ($LASTEXITCODE -ne 0) {
-        throw 'GRAVEL could not connect to its central PostgreSQL database on loopback. No web server process was started.'
+        throw "GRAVEL could not connect to its central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf, then run Test-GravelPostgresSecurity.ps1."
     }
 } finally {
     Remove-Item -LiteralPath $tempCheckScript -Force -ErrorAction SilentlyContinue
@@ -207,32 +281,6 @@ $caddyProc = Start-Process -FilePath $CaddyPath `
     -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput $caddyOut -RedirectStandardError $caddyErr
 Set-Content -LiteralPath $caddyPidFile -Value $caddyProc.Id -NoNewline
-
-function Get-GravelListenerAddresses([int]$Port) {
-    $addresses = @()
-    $connectionCmd = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
-    if ($connectionCmd) {
-        $addresses = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
-    } else {
-        $pattern = '^\s*TCP\s+(?<addr>\S+):' + $Port + '\s+\S+\s+LISTENING\s+'
-        foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
-            if ($line -match $pattern) {
-                $addr = $Matches['addr']
-                $addresses += $addr.Substring(0, $addr.LastIndexOf(':'))
-            }
-        }
-    }
-    return @($addresses | Where-Object { $_ } | Select-Object -Unique)
-}
-
-function Test-GravelLoopbackOnlyListener([int]$Port) {
-    $addresses = @(Get-GravelListenerAddresses $Port)
-    if ($addresses.Count -eq 0) { return $false }
-    foreach ($address in $addresses) {
-        if ($address -ne '127.0.0.1') { return $false }
-    }
-    return $true
-}
 
 # Validate the LAN certificate chain and hostname against Caddy's local root CA.
 $caCertPath = Join-Path $DataRoot 'CaddyData\pki\authorities\local\root.crt'

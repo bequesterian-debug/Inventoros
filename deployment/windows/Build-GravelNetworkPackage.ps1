@@ -262,8 +262,8 @@ try {
         }
         postgresql      = [ordered]@{
             bundled          = $false
-            required_version = 'PostgreSQL 16 or 17 (64-bit), native Windows service'
-            default_service  = 'postgresql-x64-17'
+            required_version = 'PostgreSQL 16 (64-bit), native Windows service'
+            default_service  = 'postgresql-x64-16'
             listen_address   = '127.0.0.1'
             download_url     = 'https://www.postgresql.org/download/windows/'
             notes            = 'Install separately with the EDB Windows installer. Do not bundle PostgreSQL data or binaries in the GRAVEL package.'

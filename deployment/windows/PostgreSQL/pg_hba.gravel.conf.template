@@ -1,0 +1,12 @@
+# GRAVEL Network Edition managed pg_hba.conf.
+# Only the local loopback roles below are permitted. All remote access is rejected.
+# TYPE  DATABASE        USER            ADDRESS                 METHOD
+local   all             all                                     reject
+host    __DB_NAME__     __APP_ROLE__    127.0.0.1/32            scram-sha-256
+host    __DB_NAME__     __BACKUP_ROLE__ 127.0.0.1/32            scram-sha-256
+host    all             __MAINT_ROLE__  127.0.0.1/32            scram-sha-256
+host    all             postgres        127.0.0.1/32            scram-sha-256
+host    all             all             127.0.0.1/32            reject
+host    all             all             ::1/128                 reject
+host    all             all             0.0.0.0/0               reject
+host    all             all             ::/0                    reject
