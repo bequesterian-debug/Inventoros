@@ -11,6 +11,15 @@ GRAVEL-Network-win-x64/
   public/build/manifest.json
   public/build/assets/...
   GRAVEL_VERSION
+  docs/network-installation/
+    GRAVEL-Network-Installation-Manual.md
+    Technician-Installation-Checklist.md
+    Client-Handover-Checklist.md
+    diagrams/
+      one-computer.svg
+      shop-lan.svg
+      remote-owner.svg
+      combined.svg
   composer.json
   composer.lock
   runtime/
@@ -77,6 +86,8 @@ GRAVEL-Network-win-x64/
 ```
 
 The package does **not** include `.git`, `tests`, `e2e`, `node_modules`, `storage`, `.env`, SQLite databases, Composer, PHP development tools, or PHP source ZIP files. Application secrets and business data live under `%ProgramData%\GRAVEL\Network` after installation.
+
+The package includes the customer installation manual, technician checklist, client handover checklist, and network setup diagrams under `docs\network-installation\`. `Test-GravelNetworkPackage.ps1` requires these files, so a package without them fails validation.
 
 Safe updates for both editions are described in `UPDATES.md`. The web update screen checks, downloads, and verifies packages only; a local operator applies them with `Apply-GravelUpdate.ps1`.
 

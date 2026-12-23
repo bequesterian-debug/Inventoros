@@ -130,7 +130,14 @@ $requiredFiles = @(
     'deployment\windows\NETWORK-EDITION.md',
     'deployment\windows\NETWORK-PACKAGE.md',
     'deployment\windows\NETWORK-POSTGRESQL.md',
-    'deployment\windows\NETWORK-RECOVERY.md'
+    'deployment\windows\NETWORK-RECOVERY.md',
+    'docs\network-installation\GRAVEL-Network-Installation-Manual.md',
+    'docs\network-installation\Technician-Installation-Checklist.md',
+    'docs\network-installation\Client-Handover-Checklist.md',
+    'docs\network-installation\diagrams\one-computer.svg',
+    'docs\network-installation\diagrams\shop-lan.svg',
+    'docs\network-installation\diagrams\remote-owner.svg',
+    'docs\network-installation\diagrams\combined.svg'
 )
 foreach ($required in $requiredFiles) {
     Assert-PackageFile $required

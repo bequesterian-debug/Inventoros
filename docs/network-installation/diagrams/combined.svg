@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="680" viewBox="0 0 1100 680" role="img" aria-labelledby="title desc">
+  <title id="title">Setup D — Combined shop LAN and remote owner setup</title>
+  <desc id="desc">Several shop computers connect over LAN HTTPS to the central server. A remote owner device connects through Tailscale to Tailscale Serve on the server. Both paths use the same GRAVEL application and PostgreSQL database.</desc>
+  <rect width="1100" height="680" fill="#f8fafc"/>
+  <text x="30" y="42" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#0f172a">Setup D — Combined setup: shop computers + remote owner</text>
+  <text x="30" y="68" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#475569">Employees use shop computers on the LAN. The owner uses Tailscale. All users share one central application and database.</text>
+
+  <rect x="35" y="105" width="245" height="75" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="157" y="134" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0c4a6e">Shop computer 1</text>
+  <text x="157" y="156" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#0c4a6e">Employee browser</text>
+
+  <rect x="35" y="200" width="245" height="75" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="157" y="229" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0c4a6e">Shop computer 2</text>
+  <text x="157" y="251" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#0c4a6e">Employee browser</text>
+
+  <rect x="35" y="295" width="245" height="75" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="157" y="324" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0c4a6e">Shop computer 3</text>
+  <text x="157" y="346" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#0c4a6e">Employee browser</text>
+
+  <rect x="35" y="405" width="245" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="157" y="434" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0c4a6e">Owner device (remote)</text>
+  <text x="157" y="456" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#0c4a6e">Browser + Tailscale</text>
+  <text x="157" y="475" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#0c4a6e">https://shop-pc.tail1234.ts.net</text>
+
+  <rect x="400" y="185" width="145" height="135" rx="65" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
+  <text x="472" y="232" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Shop LAN</text>
+  <text x="472" y="253" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">Router / switch</text>
+  <text x="472" y="272" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#475569">HTTPS :443</text>
+  <text x="472" y="288" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#475569">DNS name for server</text>
+
+  <rect x="400" y="405" width="145" height="90" rx="45" fill="#fce7f3" stroke="#be185d" stroke-width="2.5"/>
+  <text x="472" y="439" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#831843">Tailscale</text>
+  <text x="472" y="459" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#831843">private network</text>
+  <text x="472" y="476" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#831843">TLS + MagicDNS</text>
+
+  <line x1="280" y1="142" x2="395" y2="215" stroke="#0369a1" stroke-width="3"/>
+  <line x1="280" y1="237" x2="395" y2="250" stroke="#0369a1" stroke-width="3"/>
+  <line x1="280" y1="332" x2="395" y2="288" stroke="#0369a1" stroke-width="3"/>
+  <line x1="280" y1="450" x2="395" y2="450" stroke="#be185d" stroke-width="3"/>
+  <text x="300" y="130" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#0369a1">HTTPS (LAN)</text>
+  <text x="300" y="478" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#be185d">Tailscale tunnel</text>
+
+  <rect x="640" y="95" width="420" height="475" rx="18" fill="#ffffff" stroke="#334155" stroke-width="3"/>
+  <text x="665" y="130" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#0f172a">Central server computer</text>
+  <text x="665" y="152" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#475569">The one central application and one database</text>
+
+  <rect x="665" y="175" width="370" height="65" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="850" y="201" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#14532d">Caddy LAN HTTPS :443 (internal CA)</text>
+  <text x="850" y="223" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#14532d">Firewall allow TCP 443 on Private profile only</text>
+
+  <rect x="665" y="260" width="370" height="65" rx="10" fill="#fce7f3" stroke="#be185d" stroke-width="2"/>
+  <text x="850" y="286" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#831843">Tailscale Serve -> 127.0.0.1:8081</text>
+  <text x="850" y="308" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#831843">Loopback only; never bound to the LAN</text>
+
+  <rect x="665" y="350" width="370" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <text x="850" y="378" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#78350f">GRAVEL application — php-cgi 127.0.0.1:9000</text>
+  <text x="850" y="400" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#78350f">One app serves shop staff and remote owner</text>
+
+  <rect x="665" y="445" width="370" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="850" y="473" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#4c1d95">PostgreSQL 16 — 127.0.0.1:5432 only</text>
+  <text x="850" y="495" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#4c1d95">One business database; never exposed directly</text>
+
+  <line x1="550" y1="245" x2="660" y2="207" stroke="#0369a1" stroke-width="3"/>
+  <polygon points="660,207 647,206 651,219" fill="#0369a1"/>
+  <line x1="545" y1="450" x2="660" y2="292" stroke="#be185d" stroke-width="3"/>
+  <polygon points="660,292 647,296 655,307" fill="#be185d"/>
+  <line x1="850" y1="240" x2="850" y2="255" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="850,255 843,243 857,243" fill="#0f172a"/>
+  <line x1="850" y1="325" x2="850" y2="345" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="850,345 843,333 857,333" fill="#0f172a"/>
+  <line x1="850" y1="420" x2="850" y2="440" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="850,440 843,428 857,428" fill="#0f172a"/>
+
+  <rect x="35" y="550" width="670" height="70" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="55" y="577" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#0f172a">One business, one set of data.</text>
+  <text x="55" y="598" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">Shop computers work without internet. Remote owner access requires internet + Tailscale on both devices.</text>
+  <text x="55" y="612" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">Never allow 8081, 9000, or 5432 through the firewall or router. Never use plain HTTP for login.</text>
+
+  <text x="730" y="585" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">Needs live test on site:</text>
+  <text x="730" y="604" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">LAN HTTPS and Tailscale Serve headers.</text>
+</svg>

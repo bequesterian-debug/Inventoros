@@ -4,6 +4,8 @@ The network edition runs on **one central shop computer** hosting **one PostgreS
 
 The standalone SQLite offline edition (`Install-Gravel.ps1`, `Start-Gravel.ps1`, `Backup-Gravel.ps1`, `Restore-Gravel.ps1`) remains completely separate and unaffected.
 
+For a step-by-step customer installation manual, technician checklist, client handover checklist, and setup diagrams, see `docs\network-installation\GRAVEL-Network-Installation-Manual.md`. That manual uses the deployed scripts and package in this edition. Items that still need a live client-computer test are listed at the end of the manual.
+
 ```text
 Remote Owner Browser ── Tailscale HTTPS ──> tailscale serve (shop PC)
                                                   │ loopback HTTP

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="620" viewBox="0 0 1100 620" role="img" aria-labelledby="title desc">
+  <title id="title">Setup A — One computer</title>
+  <desc id="desc">One Windows computer runs the browser, Caddy HTTPS, GRAVEL PHP, and PostgreSQL loopback database. No other computers are needed.</desc>
+  <rect width="1100" height="620" fill="#f8fafc"/>
+  <text x="30" y="42" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#0f172a">Setup A — One computer</text>
+  <text x="30" y="68" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#475569">The client uses one computer for GRAVEL. This is still Network Edition with PostgreSQL and HTTPS.</text>
+
+  <rect x="60" y="105" width="980" height="430" rx="18" fill="#ffffff" stroke="#334155" stroke-width="3"/>
+  <text x="90" y="142" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#0f172a">Shop computer (also the central server)</text>
+
+  <rect x="95" y="170" width="250" height="105" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="220" y="205" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#0c4a6e">Web browser</text>
+  <text x="220" y="230" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#0c4a6e">Owner or employee</text>
+  <text x="220" y="250" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#0c4a6e">https://gravel.home.arpa</text>
+
+  <rect x="445" y="160" width="260" height="125" rx="12" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="575" y="190" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#14532d">Caddy web server</text>
+  <text x="575" y="214" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#14532d">HTTPS on port 443</text>
+  <text x="575" y="234" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#14532d">Shop certificate (internal CA)</text>
+  <text x="575" y="254" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#14532d">Loopback only for Tailscale: 8081</text>
+
+  <rect x="445" y="320" width="260" height="95" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <text x="575" y="350" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#78350f">GRAVEL application</text>
+  <text x="575" y="374" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#78350f">php-cgi.exe on 127.0.0.1:9000</text>
+  <text x="575" y="394" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#78350f">PHP 8.4.28 bundled</text>
+
+  <rect x="775" y="235" width="235" height="115" rx="12" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="892" y="268" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#4c1d95">PostgreSQL 16</text>
+  <text x="892" y="293" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#4c1d95">127.0.0.1:5432 only</text>
+  <text x="892" y="313" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#4c1d95">One central database</text>
+  <text x="892" y="333" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#4c1d95">Never exposed to the network</text>
+
+  <line x1="345" y1="222" x2="440" y2="222" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="440,222 428,215 428,229" fill="#0f172a"/>
+  <text x="392" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a">HTTPS</text>
+  <text x="392" y="242" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">127.0.0.1</text>
+
+  <line x1="575" y1="285" x2="575" y2="315" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="575,315 568,303 582,303" fill="#0f172a"/>
+  <text x="660" y="305" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">FastCGI 127.0.0.1:9000</text>
+
+  <line x1="705" y1="368" x2="770" y2="305" stroke="#0f172a" stroke-width="3"/>
+  <polygon points="770,305 757,309 765,320" fill="#0f172a"/>
+  <text x="770" y="350" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#475569">DB login 127.0.0.1</text>
+
+  <rect x="95" y="445" width="915" height="65" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="115" y="472" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Daily use: internet is not required.</text>
+  <text x="115" y="494" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#475569">Optional backup: C:\ProgramData\GRAVEL\Network\Backups (protect it; it contains secrets and business data).</text>
+
+  <text x="60" y="580" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#475569">Note: Setup A uses the Network Edition (PostgreSQL + HTTPS). The SQLite Offline Edition is a separate product and uses different scripts.</text>
+</svg>
