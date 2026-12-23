@@ -79,7 +79,7 @@ PostgreSQL is never exposed to the LAN or Tailscale. Remote users use Caddy HTTP
 
 ## 3. Database Roles and Permissions
 
-`Initialize-GravelPostgresRoles.ps1` applies `roles-and-privileges.sql.template` through `psql` stdin with `ON_ERROR_STOP`. It is idempotent and **never drops roles, databases, schemas, or data**. It does not run application migrations.
+`Initialize-GravelPostgresRoles.ps1` applies `roles-and-privileges.sql.template` through `psql` stdin with `ON_ERROR_STOP`. It is idempotent and **never drops roles, databases, schemas, or data**. It does not run application migrations. `Invoke-GravelNetworkMigration.ps1` runs migrations as `gravel_maint` after role provisioning, using the DPAPI maintenance credential. The browser installer never collects database credentials, never migrates the database, and never writes `DB_PASSWORD`.
 
 | Role | Default name | Login | Superuser | CREATEDB | CREATEROLE | Replication | Bypass RLS | Purpose |
 |---|---|---|---|---|---|---|---|---|
@@ -107,7 +107,8 @@ PostgreSQL is never exposed to the LAN or Tailscale. Remote users use Caddy HTTP
 - The three role passwords must be different. `Initialize-GravelPostgresRoles.ps1` rejects equal passwords. It prompts with `Read-Host -AsSecureString` for missing backup/maintenance passwords and the PostgreSQL superuser password, then saves the new role credentials with `Export-Clixml` (DPAPI). Keep the `DataRoot` ACL restricted to the service account and `SYSTEM`.
 - DPAPI `CurrentUser` encryption ties every XML secret to the Windows account that created it. Run `Initialize-GravelNetwork.ps1` and `Initialize-GravelPostgresRoles.ps1` under the exact account that runs the `GRAVEL-Network-Server` scheduled task. Both scripts stop with a clear error if the task exists under a different account. `Initialize-GravelNetwork.ps1` also resolves the service account before it writes the first DPAPI file.
 - `DataRoot\Secrets` inherits the `DataRoot` ACL: inheritance is disabled, and only the GRAVEL service account and `SYSTEM` have allow entries. `Test-GravelPostgresSecurity.ps1` verifies the `Secrets` folder and each credential file.
-- The launcher `Start-GravelNetwork.ps1` reads and decrypts `postgres-password.xml` under the service account and passes `DB_PASSWORD` to `php-cgi.exe` through the process environment. Laravel reads `DB_PASSWORD` from that environment; `.env` keeps an empty value. Do not run `php artisan config:cache` (or `optimize`) for the network edition, because a cached configuration would freeze the empty value and ignore the launcher-provided password.
+- The launcher `Start-GravelNetwork.ps1` reads and decrypts `postgres-password.xml` under the service account and passes `DB_PASSWORD` to `php-cgi.exe` through the process environment. Laravel reads `DB_PASSWORD` from that environment; `.env` keeps an empty value. `Start-GravelNetwork.ps1` refuses to start if `.env` contains a non-empty `DB_PASSWORD`. Do not run `php artisan config:cache` (or `optimize`) for the network edition, because a cached configuration would freeze the empty value and ignore the launcher-provided password.
+- `Invoke-GravelNetworkMigration.ps1` reads `postgres-maintenance-password.xml` under the service account and passes `DB_USERNAME=gravel_maint` and `DB_PASSWORD` only through the process environment for `php artisan migrate --force`. It clears the environment in `finally`, masks the password on failure, and never writes credentials to `.env`, temp files, or logs. Run it under the same Windows account as the `GRAVEL-Network-Server` task (it checks the task account and stops on mismatch).
 - Passwords are passed to `psql` only through the process environment (`PGPASSWORD`) and SQL on stdin. Passwords are never placed on the command line or written to temporary SQL files. Environment variables are removed in `finally`. If `psql` fails, the script masks known password values before it reports the error.
 - `network.json` stores role names and password-file paths, never passwords. `Update-GravelNetworkProfile.ps1` adds missing `backup_database_user`, `backup_password_file`, `maintenance_database_user`, and `maintenance_password_file` fields while preserving existing values.
 
@@ -126,7 +127,7 @@ PostgreSQL is never exposed to the LAN or Tailscale. Remote users use Caddy HTTP
   - Non-loopback listener: refuses to start GRAVEL.
   - PHP connection failure: reports host, port, database, role, and points to `Test-GravelPostgresSecurity.ps1`.
 - `Set-GravelPostgresSecurity.ps1` does not initialize, reset, drop, or migrate a database. It changes only managed configuration, pg_hba, startup/recovery, and the firewall rule. Use `-RestartService` only when a service restart is intended.
-- `Register-GravelNetworkService.ps1` checks that the PostgreSQL service exists before registering the startup task.
+- `Register-GravelNetworkService.ps1` checks that the PostgreSQL service exists before registering the startup task. Before registering or replacing the task, it resolves the initialized service account from the protected `DataRoot\Secrets` ACL, rejects a mismatched existing task account or registering account, verifies DataRoot access, and decrypts all three existing DPAPI PostgreSQL credentials without outputting secrets; these checks also apply to `-InteractiveOnly`. For password-logon registration it also requires the service account to hold `SeBatchLogonRight` (`Log on as a batch job`). If the right is missing it stops with administrator instructions; an administrator must grant it in Local Security Policy (`Local Policies > User Rights Assignment > Log on as a batch job`) or with `secedit.exe`, then the service account must sign in again before re-running the script elevated without `-InteractiveOnly`. It does not weaken the task to interactive logon. It registers the task with password logon and verifies `LogonType Password`, so the server starts at boot while the service account is logged off and can open DPAPI credentials.
 
 ## 5. Commands
 
@@ -146,14 +147,20 @@ Run in elevated PowerShell on the central shop computer after installing Postgre
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
   -ServiceName 'postgresql-x64-16'
 
-# 3. Validate config, listener, firewall, service recovery, roles, privileges, readiness.
+# 3. Run application migrations as gravel_maint through the DPAPI credential.
+#    The browser installer never asks for database credentials.
+.\deployment\windows\Invoke-GravelNetworkMigration.ps1 `
+  -AppRoot 'C:\Program Files\GRAVEL\Network\Current' `
+  -DataRoot 'C:\ProgramData\GRAVEL\Network'
+
+# 4. Validate config, listener, firewall, service recovery, roles, privileges, readiness.
 .\deployment\windows\Test-GravelPostgresSecurity.ps1 `
   -ServiceName 'postgresql-x64-16' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
   -DatabasePort 5432 -DatabaseName 'gravel' `
   -AppRole 'gravel_app' -BackupRole 'gravel_backup' -MaintRole 'gravel_maint'
 
-# 4. Register GRAVEL startup; it waits for PostgreSQL readiness.
+# 5. Register GRAVEL startup with password logon; it waits for PostgreSQL readiness.
 .\deployment\windows\Register-GravelNetworkService.ps1 `
   -AppRoot 'C:\Program Files\GRAVEL\Network\Current' `
   -DataRoot 'C:\ProgramData\GRAVEL\Network' `
@@ -203,6 +210,8 @@ This phase did not install PostgreSQL, start a PostgreSQL service, create a live
 - [ ] Install EDB PostgreSQL 16 x64 on Windows 10 and record the actual version and service name.
 - [ ] Confirm the installer-created service name and data directory; run `Set-GravelPostgresSecurity.ps1 -RestartService`.
 - [ ] Run `Initialize-GravelPostgresRoles.ps1` and confirm no password appears in command lines, temp files, or logs.
+- [ ] Run `Invoke-GravelNetworkMigration.ps1` under the service account and confirm `.env` `DB_PASSWORD` stays empty and no plaintext password appears in logs.
+- [ ] Confirm the browser installer has no database credential form and `GET /install/database` redirects to `/install/admin`.
 - [ ] Run `Test-GravelPostgresSecurity.ps1`; confirm all checks pass.
 - [ ] Confirm `Test-NetConnection <SHOP-PC-LAN-IP> -Port 5432` fails from another LAN device and over Tailscale.
 - [ ] Confirm `Get-NetTCPConnection -LocalPort 5432 -State Listen` shows only `127.0.0.1`.
@@ -213,7 +222,12 @@ This phase did not install PostgreSQL, start a PostgreSQL service, create a live
 - [ ] Confirm `gravel_maint` owns `gravel` and `public`, can create a staging database, and is not a superuser.
 - [ ] Confirm the PostgreSQL service runs as a low-privilege account (not `LocalSystem`) and that `Test-GravelPostgresSecurity.ps1` reports the expected identity.
 - [ ] Confirm `icacls` on `DataRoot\Secrets` and its XML files lists only the GRAVEL service account and `SYSTEM`.
+- [ ] Confirm `Register-GravelNetworkService.ps1` stops before replacing the task when run as another account or when an existing `GRAVEL-Network-Server` task uses another account, and that `-InteractiveOnly` still enforces the same account, DataRoot, and DPAPI checks. Confirm all three DPAPI PostgreSQL credentials decrypt under the service account without any plaintext secret in output or logs.
+- [ ] Confirm the service account has `SeBatchLogonRight` (`Log on as a batch job`). Temporarily test with the right missing and confirm registration stops with administrator instructions; grant it in Local Security Policy or with `secedit.exe`, sign in again, and confirm registration succeeds.
 - [ ] Run `Backup-GravelNetwork.ps1` and a verified staging restore in a test environment. After restore, confirm `gravel_app` can read and write the restored tables, cannot create objects, and `PUBLIC` has no access to the restored database.
+- [ ] Confirm the `GRAVEL-Network-Server` task has `LogonType Password` and starts after reboot while the service account is logged off.
+- [ ] Run `Install-GravelNetwork.ps1 -Resume` and `Initialize-GravelNetwork.ps1 -Resume` on a partial test install and confirm existing secrets and data are preserved.
+- [ ] Confirm the package validator passes, the three bundled Visual C++ runtime DLLs pass Microsoft Authenticode, x64, approved version, and pinned SHA-256 checks, and `php.exe` runs on a clean shop PC.
 - [ ] Reboot the shop computer and confirm PostgreSQL reaches Running and GRAVEL waits for readiness before serving HTTPS.
 - [ ] Test startup failure messages with the PostgreSQL service stopped, with a non-loopback listener (temporary test config), and with a wrong app password.
 - [ ] Test `Set-GravelPostgresSecurity.ps1` and `Test-GravelPostgresSecurity.ps1 -ConfigOnly` drift detection by changing `listen_addresses`, `password_encryption`, and one `pg_hba.conf` rule, then restore.

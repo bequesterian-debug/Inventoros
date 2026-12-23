@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Connessione al database riuscita.",
       "connectionFailed": "Connessione al database non riuscita. Controlla host, porta, nome del database, utente e password.",
       "databaseInstalled": "Database installato.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "Il database contiene già tabelle, probabilmente da un'installazione precedente non completata, e l'installazione su di esse non è riuscita: {error}",
       "adminCreated": "Account amministratore creato.",
       "locked": "Sblocca prima il programma di installazione con il token di configurazione.",

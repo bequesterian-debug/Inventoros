@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "تم الاتصال بقاعدة البيانات بنجاح.",
       "connectionFailed": "فشل الاتصال بقاعدة البيانات. تحقق من المضيف والمنفذ واسم قاعدة البيانات والمستخدم وكلمة المرور.",
       "databaseInstalled": "تم تثبيت قاعدة البيانات.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "تحتوي قاعدة البيانات بالفعل على جداول، ربما من تثبيت سابق لم يكتمل، وفشل التثبيت فوقها: {error}",
       "adminCreated": "تم إنشاء حساب المسؤول.",
       "locked": "افتح قفل معالج التثبيت برمز الإعداد أولاً.",

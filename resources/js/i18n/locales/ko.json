@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "데이터베이스에 연결했습니다.",
       "connectionFailed": "데이터베이스 연결 실패. 호스트, 포트, 데이터베이스 이름, 사용자 및 비밀번호를 확인하세요.",
       "databaseInstalled": "데이터베이스를 설치했습니다.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "데이터베이스에 완료되지 않은 이전 설치에서 남은 것으로 보이는 테이블이 이미 있어 그 위에 설치하지 못했습니다: {error}",
       "adminCreated": "관리자 계정을 만들었습니다.",
       "locked": "먼저 설정 토큰으로 설치 프로그램의 잠금을 해제하세요.",

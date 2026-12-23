@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Verbinding met de database geslaagd.",
       "connectionFailed": "Verbinding met de database mislukt. Controleer host, poort, databasenaam, gebruiker en wachtwoord.",
       "databaseInstalled": "Database geïnstalleerd.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "De database bevat al tabellen, waarschijnlijk van een eerdere installatie die niet is voltooid, en installeren daaroverheen is mislukt: {error}",
       "adminCreated": "Beheerdersaccount aangemaakt.",
       "locked": "Ontgrendel eerst het installatieprogramma met het installatietoken.",

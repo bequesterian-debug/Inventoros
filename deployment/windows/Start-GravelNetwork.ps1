@@ -50,6 +50,20 @@ if (-not $CaddyPath -or -not (Test-Path -LiteralPath $CaddyPath)) {
 if ($LASTEXITCODE -ne 0) {
     throw 'GRAVEL network mode requires PHP 8.4.1+ with PDO PostgreSQL enabled.'
 }
+foreach ($vcDll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+    $bundled = Join-Path $AppRoot "runtime\php\$vcDll"
+    $system = Join-Path $env:SystemRoot "System32\$vcDll"
+    if (-not (Test-Path -LiteralPath $bundled -PathType Leaf) -and -not (Test-Path -LiteralPath $system -PathType Leaf)) {
+        throw "GRAVEL network preflight failed: Visual C++ 2015-2022 x64 runtime DLL '$vcDll' is missing. Install the Microsoft Visual C++ 2015-2022 Redistributable (x64)."
+    }
+}
+$envText = [System.IO.File]::ReadAllText($envFile)
+foreach ($line in @($envText -split "`r?`n" | Where-Object { $_ -match '^\s*DB_PASSWORD\s*=' })) {
+    $value = ($line -replace '^\s*DB_PASSWORD\s*=', '').Trim().Trim('"').Trim("'")
+    if ($value -ne '') {
+        throw 'The GRAVEL network .env file contains a plaintext DB_PASSWORD. Keep DB_PASSWORD empty; the runtime password must come from the DPAPI credential file.'
+    }
+}
 
 function Resolve-GravelHttpsUrl([string]$Value, [string]$Label) {
     $trimmed = ([string]$Value).Trim().TrimEnd('/')
@@ -230,10 +244,17 @@ require $argv[1] . '/vendor/autoload.php';
 $app = require $argv[1] . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 \Illuminate\Support\Facades\DB::connection('pgsql')->getPdo();
+$schema = \Illuminate\Support\Facades\Schema::connection('pgsql');
+foreach (['migrations', 'system_settings', 'organizations', 'users', 'roles'] as $table) {
+    if (! $schema->hasTable($table)) {
+        fwrite(STDERR, 'The GRAVEL network database is not migrated: missing table ' . $table . PHP_EOL);
+        exit(2);
+    }
+}
 '@, ([System.Text.UTF8Encoding]::new($false)))
     & $phpCliPath $tempCheckScript $AppRoot
     if ($LASTEXITCODE -ne 0) {
-        throw "GRAVEL could not connect to its central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf, then run Test-GravelPostgresSecurity.ps1."
+        throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
     }
 } finally {
     Remove-Item -LiteralPath $tempCheckScript -Force -ErrorAction SilentlyContinue

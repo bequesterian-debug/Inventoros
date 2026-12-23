@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Połączono z bazą danych.",
       "connectionFailed": "Nie udało się połączyć z bazą danych. Sprawdź host, port, nazwę bazy danych, użytkownika i hasło.",
       "databaseInstalled": "Baza danych zainstalowana.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "Baza danych zawiera już tabele, prawdopodobnie z wcześniejszej, niedokończonej instalacji, a instalacja na nich się nie powiodła: {error}",
       "adminCreated": "Utworzono konto administratora.",
       "locked": "Najpierw odblokuj instalator tokenem instalacyjnym.",

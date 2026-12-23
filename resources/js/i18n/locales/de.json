@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Datenbankverbindung erfolgreich.",
       "connectionFailed": "Datenbankverbindung fehlgeschlagen. Prüfen Sie Host, Port, Datenbankname, Benutzer und Passwort.",
       "databaseInstalled": "Datenbank installiert.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "Die Datenbank enthält bereits Tabellen, vermutlich aus einer früheren, nicht abgeschlossenen Installation, und die Installation darüber ist fehlgeschlagen: {error}",
       "adminCreated": "Administratorkonto erstellt.",
       "locked": "Entsperren Sie den Installer zuerst mit dem Setup-Token.",

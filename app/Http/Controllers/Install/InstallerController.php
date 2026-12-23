@@ -6,10 +6,12 @@ namespace App\Http\Controllers\Install;
 
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Models\User;
+use App\Domains\Organizations\Support\GravelRoles;
 use App\Domains\Platform\Models\SystemSetting;
 use App\Domains\Stock\Models\ProductLocation;
 use App\Http\Controllers\Controller;
 use App\Support\AppVersion;
+use App\Support\GravelEdition;
 use App\Support\InstallationState;
 use App\Support\InstallerSetupToken;
 use App\Support\PublicPath;
@@ -153,6 +155,13 @@ class InstallerController extends Controller
             return redirect()->route('install.index');
         }
 
+        // The Network Edition database is configured by deployment scripts and
+        // migrated by Invoke-GravelNetworkMigration.ps1 with the DPAPI
+        // maintenance credential. The browser never collects DB credentials.
+        if (GravelEdition::isNetwork()) {
+            return redirect()->route('install.admin');
+        }
+
         // Adding PostgreSQL support alongside MySQL (issue #50). The welcome
         // page advertises both, the docker-compose ships a `postgres` profile,
         // but the wizard previously hardcoded MySQL everywhere.
@@ -189,6 +198,10 @@ class InstallerController extends Controller
 
         if ($locked = $this->lockedAnswer($request)) {
             return $locked;
+        }
+
+        if (GravelEdition::isNetwork()) {
+            return $this->answer(false, 'install.server.networkDatabaseManaged', 'The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.', 403);
         }
 
         $request->validate($this->databaseRules());
@@ -315,6 +328,20 @@ class InstallerController extends Controller
 
         if ($locked = $this->lockedAnswer($request)) {
             return $locked;
+        }
+
+        if (GravelEdition::isNetwork()) {
+            if ($request->boolean('reset_database')) {
+                return $this->answer(false, 'install.database.installFailed', 'Resetting the Network Edition database is not allowed from the browser installer.', 403);
+            }
+            if (! $this->databaseReady()) {
+                return $this->answer(false, 'install.database.installFailed', 'The Network Edition database is not ready. Run Invoke-GravelNetworkMigration.ps1 under the GRAVEL service account, then reload this page.', 409);
+            }
+
+            // Never write DB_USERNAME or DB_PASSWORD here. The Network Edition
+            // keeps .env credentials empty and injects the runtime password
+            // from DPAPI through Start-GravelNetwork.ps1.
+            return $this->answer(true, 'install.server.databaseInstalled', 'Database installed successfully!');
         }
 
         $request->validate($this->databaseRules() + [
@@ -488,6 +515,26 @@ class InstallerController extends Controller
     }
 
     /**
+     * Whether the network database has the core tables created by the
+     * deployment migration script. The browser installer never migrates it.
+     */
+    protected function databaseReady(): bool
+    {
+        try {
+            $schema = Schema::connection(config('database.default'));
+            foreach (['migrations', 'system_settings', 'organizations', 'users', 'roles'] as $table) {
+                if (! $schema->hasTable($table)) {
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * Whether the (newly configured) database already has any tables.
      */
     protected function databaseHasTables(): bool
@@ -512,6 +559,10 @@ class InstallerController extends Controller
 
         if (! $this->setupToken()->isUnlocked($request)) {
             return redirect()->route('install.index');
+        }
+
+        if (GravelEdition::isNetwork() && ! $this->databaseReady()) {
+            abort(503, 'The Network Edition database is not ready. Run Invoke-GravelNetworkMigration.ps1 under the GRAVEL service account, then reload this page.');
         }
 
         return Inertia::render('Install/Admin');
@@ -554,6 +605,12 @@ class InstallerController extends Controller
                 'is_active' => true,
             ]);
 
+            // GRAVEL editions always get the canonical Shop Owner and Shop
+            // Employee presets with the first organization.
+            if (GravelEdition::isGravel()) {
+                GravelRoles::ensureForOrganization($organization);
+            }
+
             // Stock operations need a default bin, but GRAVEL does not expose
             // warehouse or branch administration. This location is local to
             // the single business and is not attached to a warehouse.
@@ -581,15 +638,15 @@ class InstallerController extends Controller
             SystemSetting::set('installed_at', now()->toDateTimeString(), 'string', 'Installation date');
             SystemSetting::set('app_version', AppVersion::current(), 'string', 'Application version');
 
-            // Switch back to database sessions now that tables exist, and
-            // leave the development defaults of .env.example: in debug mode
-            // every error page shows a stack trace (paths, queries, settings)
-            // to whoever hit it. APP_URL and SESSION_SECURE_COOKIE (set on
-            // the database step) are left as they are.
+            // Keep local file/file/sync runtime settings for both GRAVEL
+            // editions (offline SQLite and network PostgreSQL). Hosted
+            // Inventoros installs keep database-backed sessions, cache, and
+            // queues. APP_URL and SESSION_SECURE_COOKIE stay as they are.
+            $localRuntime = GravelEdition::isGravel();
             $this->updateEnvFile([
-                'SESSION_DRIVER' => config('gravel.offline') ? 'file' : 'database',
-                'CACHE_STORE' => config('gravel.offline') ? 'file' : 'database',
-                'QUEUE_CONNECTION' => config('gravel.offline') ? 'sync' : 'database',
+                'SESSION_DRIVER' => $localRuntime ? 'file' : 'database',
+                'CACHE_STORE' => $localRuntime ? 'file' : 'database',
+                'QUEUE_CONNECTION' => $localRuntime ? 'sync' : 'database',
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'INVENTOROS_INSTALLED' => 'true',

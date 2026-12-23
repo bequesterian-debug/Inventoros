@@ -4,6 +4,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$commonScript = Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1'
+if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
+    throw "Shared network deployment helper not found: $commonScript"
+}
+. $commonScript
 $PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
 
 function Assert-PackageFile([string]$RelativePath) {
@@ -44,6 +49,29 @@ if (-not $manifest.php.version -or $manifest.php.version -notmatch '^8\.4\.') {
 if (-not $manifest.caddy.version -or $manifest.caddy.version -notmatch '^v2\.') {
     throw 'Package manifest does not declare a Caddy 2.x version.'
 }
+if (-not $manifest.php.vc_runtime -or @($manifest.php.vc_runtime.dlls).Count -lt 3) {
+    throw 'Package manifest does not declare the bundled Visual C++ 2015-2022 x64 runtime DLLs.'
+}
+if (-not $manifest.php.vc_runtime.version -or [string]$manifest.php.vc_runtime.version -ne $script:GravelVcRuntimeApprovedVersion) {
+    throw "Package manifest vc_runtime.version must be $($script:GravelVcRuntimeApprovedVersion)."
+}
+if (-not $manifest.php.vc_runtime.sha256) {
+    throw 'Package manifest vc_runtime.sha256 is missing.'
+}
+foreach ($vcDll in @($script:GravelVcRuntimeDlls)) {
+    if (@($manifest.php.vc_runtime.dlls) -notcontains $vcDll) {
+        throw "Package manifest vc_runtime.dlls is missing $vcDll."
+    }
+    $hashProperty = $manifest.php.vc_runtime.sha256.PSObject.Properties[$vcDll]
+    if (-not $hashProperty -or [string]::IsNullOrWhiteSpace([string]$hashProperty.Value)) {
+        throw "Package manifest vc_runtime.sha256 is missing $vcDll."
+    }
+    $expectedHash = [string]$script:GravelVcRuntimePinnedSha256[$vcDll]
+    if ([string]$hashProperty.Value -ine $expectedHash) {
+        throw "Package manifest vc_runtime.sha256 for $vcDll does not match the approved pinned hash."
+    }
+}
+[void](Assert-GravelVcRuntimeDirectory -Directory (Join-Path $PackageRoot 'runtime\php'))
 
 $requiredFiles = @(
     'artisan',
@@ -57,6 +85,9 @@ $requiredFiles = @(
     'runtime\php\php-cgi.exe',
     'runtime\php\php8.dll',
     'runtime\php\php.ini',
+    'runtime\php\msvcp140.dll',
+    'runtime\php\vcruntime140.dll',
+    'runtime\php\vcruntime140_1.dll',
     'runtime\php\ext\php_curl.dll',
     'runtime\php\ext\php_fileinfo.dll',
     'runtime\php\ext\php_gd.dll',
@@ -76,11 +107,13 @@ $requiredFiles = @(
     'deployment\windows\Initialize-GravelNetwork.ps1',
     'deployment\windows\Start-GravelNetwork.ps1',
     'deployment\windows\Stop-GravelNetwork.ps1',
+    'deployment\windows\GravelNetworkCommon.ps1',
     'deployment\windows\Register-GravelNetworkService.ps1',
     'deployment\windows\Protect-GravelCaddyData.ps1',
     'deployment\windows\Update-GravelNetworkProfile.ps1',
     'deployment\windows\Set-GravelPostgresSecurity.ps1',
     'deployment\windows\Initialize-GravelPostgresRoles.ps1',
+    'deployment\windows\Invoke-GravelNetworkMigration.ps1',
     'deployment\windows\Test-GravelPostgresSecurity.ps1',
     'deployment\windows\GravelBackupCommon.ps1',
     'deployment\windows\Backup-GravelNetwork.ps1',

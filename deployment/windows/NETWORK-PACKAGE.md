@@ -20,6 +20,9 @@ GRAVEL-Network-win-x64/
       php-cgi.exe
       php8.dll
       php.ini
+      msvcp140.dll
+      vcruntime140.dll
+      vcruntime140_1.dll
       *.dll
       ext/
         php_pdo_pgsql.dll
@@ -50,8 +53,10 @@ GRAVEL-Network-win-x64/
     Update-GravelNetworkProfile.ps1
     Set-GravelPostgresSecurity.ps1
     Initialize-GravelPostgresRoles.ps1
+    Invoke-GravelNetworkMigration.ps1
     Test-GravelPostgresSecurity.ps1
     GravelBackupCommon.ps1
+    GravelNetworkCommon.ps1
     Backup-GravelNetwork.ps1
     Restore-GravelNetwork.ps1
     Restore-GravelReplacement.ps1
@@ -109,7 +114,7 @@ Place the official release archives at `runtime\php\php-8.4.28-nts-Win32-vs17-x6
   -CaddyArchivePath '.\runtime\caddy\caddy_2.11.9_windows_amd64.zip'
 ```
 
-`Build-GravelNetworkPackage.ps1` first verifies the pinned SHA-256 hash of the PHP ZIP and the pinned SHA-256 and SHA-512 hashes of the Caddy ZIP. Only after both archives pass does it extract them. It copies only the required runtime files and extension DLLs, copies `caddy.exe`, writes `runtime\manifest.json`, and runs the validator before it accepts the package. The builder does not download anything and does not need network access.
+`Build-GravelNetworkPackage.ps1` first verifies the pinned SHA-256 hash of the PHP ZIP and the pinned SHA-256 and SHA-512 hashes of the Caddy ZIP. Only after both archives pass does it extract them. It copies only the required runtime files and extension DLLs. For the three Visual C++ 2015-2022 x64 runtime DLLs (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`), it selects one trusted source directory only: `-VcRuntimeDirectory` when supplied, otherwise `runtime\php` if that directory contains any of the three DLLs, otherwise `%SystemRoot%\System32`. It never mixes DLLs from different directories. Before copying, the builder validates all three files as valid Microsoft Authenticode-signed x64 DLLs with approved version `14.52.37029.0` and pinned SHA-256 hashes; any missing, unsigned, wrong-architecture, wrong-version, or unexpected-hash DLL stops the build. It copies `caddy.exe`, writes `runtime\manifest.json` including the `vc_runtime` version and hashes, and runs the validator before it accepts the package. The validator repeats the same VC++ integrity checks on `runtime\php`. It does not download anything and does not need network access.
 
 If `-PhpArchivePath` or `-CaddyArchivePath` is omitted, the builder looks for the pinned archive name under `runtime\php\` or `runtime\caddy\`.
 
@@ -163,7 +168,7 @@ The validator fails when a required binary, extension DLL, configuration file, v
 .\deployment\windows\Test-GravelPostgresSecurity.ps1 -ServiceName 'postgresql-x64-16' -DataRoot 'C:\ProgramData\GRAVEL\Network'
 ```
 
-5. Register and start the service task as described in `NETWORK-EDITION.md` and `NETWORK-POSTGRESQL.md`. Keep the Phase 1 LAN HTTPS, loopback Tailscale listener, trusted proxy, secure cookie, and Caddy CA key ACL rules unchanged.
+5. Run migrations as the maintenance role through DPAPI (`Invoke-GravelNetworkMigration.ps1`), then register and start the service task as described in `NETWORK-EDITION.md` and `NETWORK-POSTGRESQL.md`. The browser installer never asks for database credentials and never writes `DB_PASSWORD`; the migration script decrypts the DPAPI maintenance credential, runs `php artisan migrate --force`, and keeps `.env` `DB_PASSWORD` empty. `Initialize-GravelNetwork.ps1` and `Install-GravelNetwork.ps1` also run preflight checks and accept `-Resume` to repair or finish a partial first install without overwriting existing secrets or data. Keep the Phase 1 LAN HTTPS, loopback Tailscale listener, trusted proxy, secure cookie, and Caddy CA key ACL rules unchanged.
 
 ### Verify
 
@@ -180,11 +185,11 @@ Then complete the live checklist in `NETWORK-EDITION.md`: LAN HTTPS certificate 
 
 | Item | Finding | Status |
 |---|---|---|
-| PHP 8.4.28 NTS x64 | Official PHP 8.4 Windows builds use Visual C++ 2022 and require Windows 8 or later. The package includes the VC++ runtime DLLs. The vendor build supports x64. | Official requirement checked. Not tested on the shop PC. |
+| PHP 8.4.28 NTS x64 | Official PHP 8.4 Windows builds use Visual C++ 2022 and require Windows 8 or later. The package bundles the required VC++ runtime DLLs in `runtime/php/`. The vendor build supports x64. | Official requirement checked. Not tested on the shop PC. |
 | Core 2 Duo E7500 + PHP | The CPU is x64 and supports SSE4.1, but not AVX. PHP's MSVC x64 default target is SSE2; PHP 8.4 adds AVX runtime detection. | **Unverified on this CPU.** Test the bundled `php.exe` and `php-cgi.exe` on the shop PC before cutover. |
 | Caddy v2.11.9 windows_amd64 | Official Go-based Windows amd64 release; no extra runtime needed. | Version and local binary checks passed on the development PC. Not tested on Core 2 Duo or shop Windows 10. |
 | PostgreSQL 16 | Selected to match bundled PHP 8.4.28 libpq 16.15. Native Windows builds require Windows 10 or later (64-bit). Use the official EDB installer. Core 2 Duo E7500 (no AVX) compatibility is not verified; EDB's test matrix lists Windows Server 2019/2022. | Not bundled. Must be installed and tested separately; see `NETWORK-POSTGRESQL.md`. |
-| Visual C++ runtime | `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` are included in `runtime/php/`. | Verify on a clean shop PC that no extra VC++ installer is needed. |
+| Visual C++ runtime | The package includes `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` in `runtime/php/`, all from one trusted source directory. Build and validator enforce valid Microsoft Authenticode signatures, x64 architecture, approved version `14.52.37029.0`, and pinned SHA-256 hashes, and the manifest `vc_runtime` records that version and hashes. Preflight in `Initialize-GravelNetwork.ps1` and `Start-GravelNetwork.ps1` checks the bundled files or the Windows `System32` runtime. | Build and package validation passed locally. Verify `php.exe` starts on a clean shop PC. Installing the Microsoft Visual C++ 2015-2022 Redistributable (x64) is the supported fallback. |
 | Windows 10 | PHP, Caddy, and PostgreSQL list supported Windows versions that include Windows 10. | Not verified on the exact shop OS build. |
 | Memory and disk | Core 2 Duo systems often have limited RAM. PHP, Caddy, and PostgreSQL run together. The package adds about 80–100 MB of runtime files plus vendor and build assets. | Confirm free disk and RAM on the shop PC. |
 

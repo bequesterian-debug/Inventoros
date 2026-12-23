@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "データベースに接続しました。",
       "connectionFailed": "データベースへの接続に失敗しました。ホスト、ポート、データベース名、ユーザー、パスワードを確認してください。",
       "databaseInstalled": "データベースをインストールしました。",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "データベースには、完了しなかった以前のインストールのものと思われるテーブルがすでにあり、その上へのインストールに失敗しました: {error}",
       "adminCreated": "管理者アカウントを作成しました。",
       "locked": "先にセットアップトークンでインストーラーのロックを解除してください。",

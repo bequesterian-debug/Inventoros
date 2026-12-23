@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Veritabanı bağlantısı başarılı.",
       "connectionFailed": "Veritabanı bağlantısı başarısız. Sunucu, port, veritabanı adı, kullanıcı ve parolayı kontrol edin.",
       "databaseInstalled": "Veritabanı kuruldu.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "Veritabanında, muhtemelen tamamlanmamış önceki bir kurulumdan kalan tablolar var ve bunların üzerine kurulum başarısız oldu: {error}",
       "adminCreated": "Yönetici hesabı oluşturuldu.",
       "locked": "Önce kurulum sihirbazının kilidini kurulum belirteciyle açın.",

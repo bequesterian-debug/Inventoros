@@ -4,10 +4,16 @@ param(
     [string]$OutputRoot = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'work\GRAVEL-Network-win-x64'),
     [string]$PhpArchivePath,
     [string]$CaddyArchivePath,
+    [string]$VcRuntimeDirectory,
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+$commonScript = Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1'
+if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
+    throw "Shared network deployment helper not found: $commonScript"
+}
+. $commonScript
 $SourceRoot = [System.IO.Path]::GetFullPath($SourceRoot)
 $OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
 
@@ -62,7 +68,7 @@ $extensionDlls = [ordered]@{
 $phpTemplate = Join-Path $PSScriptRoot 'php.network.ini'
 $validatorScript = Join-Path $PSScriptRoot 'Test-GravelNetworkPackage.ps1'
 $caddyfileTemplate = Join-Path $PSScriptRoot 'Caddyfile.network.template'
-foreach ($required in @($phpTemplate, $validatorScript, $caddyfileTemplate)) {
+foreach ($required in @($phpTemplate, $validatorScript, $caddyfileTemplate, $commonScript)) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Packaging source is incomplete: missing $required"
     }
@@ -91,6 +97,11 @@ function Assert-GravelArchive([string]$Path, [string]$Label, [string]$ExpectedSh
 
 Assert-GravelArchive $PhpArchivePath 'PHP' $pinnedPhpSha256 $null
 Assert-GravelArchive $CaddyArchivePath 'Caddy' $pinnedCaddySha256 $pinnedCaddySha512
+
+# All three Visual C++ runtime DLLs must come from one trusted directory and
+# must be Microsoft-signed x64 files with the approved version and pinned hash.
+$vcSourceDirectory = Resolve-GravelVcRuntimeSourceDirectory -SourceRoot $SourceRoot -RequestedDirectory $VcRuntimeDirectory
+$vcRuntime = Assert-GravelVcRuntimeDirectory -Directory $vcSourceDirectory
 
 $versionFile = Join-Path $SourceRoot 'GRAVEL_VERSION'
 $packageVersion = if (Test-Path -LiteralPath $versionFile) {
@@ -166,6 +177,14 @@ try {
     foreach ($dll in @(Get-ChildItem -LiteralPath $phpExtract -File -Filter '*.dll')) {
         if ($dll.Name -ieq 'php8phpdbg.dll') { continue }
         Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $phpOut $dll.Name) -Force
+    }
+
+    # The official PHP ZIP depends on the Visual C++ 2015-2022 x64 runtime
+    # but does not contain it. Copy the three prevalidated runtime DLLs from
+    # the single trusted source directory selected and verified above.
+    foreach ($vcDll in @($vcRuntime.Dlls)) {
+        $vcSource = Join-Path $vcRuntime.Directory $vcDll
+        Copy-Item -LiteralPath $vcSource -Destination (Join-Path $phpOut $vcDll) -Force
     }
     foreach ($entry in $extensionDlls.GetEnumerator()) {
         Copy-Item -LiteralPath (Join-Path (Join-Path $phpExtract 'ext') $entry.Value) -Destination (Join-Path $extOut $entry.Value) -Force
@@ -294,6 +313,13 @@ public static class GravelPackageHash {
             source_archive      = $pinnedPhpArchiveName
             source_sha256       = $pinnedPhpSha256
             required_extensions = $requiredExtensions
+            vc_runtime          = [ordered]@{
+                distribution = 'Microsoft Visual C++ 2015-2022 Redistributable (x64)'
+                bundled_in   = 'runtime/php'
+                version      = $vcRuntime.Version
+                dlls         = @($vcRuntime.Dlls)
+                sha256       = $vcRuntime.Sha256
+            }
         }
         caddy           = [ordered]@{
             version         = $pinnedCaddyVersion

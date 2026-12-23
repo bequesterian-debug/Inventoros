@@ -13,15 +13,86 @@ param(
     [string]$DatabaseUser = 'gravel_app',
     [string]$ServiceAccount,
     [string]$TaskName = 'GRAVEL-Network-Server',
-    [string]$SetupToken
+    [string]$SetupToken,
+    [switch]$Resume
 )
 
 $ErrorActionPreference = 'Stop'
+$AppRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
+if ($DataRoot.TrimEnd('\') -ieq $AppRoot.TrimEnd('\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'GRAVEL network data must be stored outside the replaceable application directory.'
+}
 $envFile = Join-Path $DataRoot '.env'
 $secretRoot = Join-Path $DataRoot 'Secrets'
-if (Test-Path -LiteralPath $envFile) {
-    throw "A GRAVEL data profile already exists at $DataRoot. It was left untouched."
+$networkConfigPath = Join-Path $DataRoot 'network.json'
+$passwordPath = Join-Path $secretRoot 'postgres-password.xml'
+
+function Assert-GravelNetworkPreflight {
+    if ($PSVersionTable.PSVersion -lt [Version]'5.1') {
+        throw 'GRAVEL Network Edition requires PowerShell 5.1 or later.'
+    }
+    $principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Run Initialize-GravelNetwork.ps1 from an elevated PowerShell window (Run as Administrator).'
+    }
+    foreach ($required in @(
+        (Join-Path $AppRoot 'artisan'),
+        (Join-Path $AppRoot 'vendor\autoload.php'),
+        (Join-Path $AppRoot 'runtime\php\php.exe'),
+        (Join-Path $AppRoot 'runtime\php\php-cgi.exe'),
+        (Join-Path $AppRoot 'runtime\caddy\caddy.exe'),
+        (Join-Path $AppRoot 'runtime\manifest.json')
+    )) {
+        if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+            throw "GRAVEL network preflight failed: missing $required. Install or extract the complete Network Edition package first."
+        }
+    }
+    $phpExe = Join-Path $AppRoot 'runtime\php\php.exe'
+    & $phpExe -r "exit(PHP_VERSION_ID >= 80401 && extension_loaded('pdo_pgsql') && extension_loaded('openssl') && extension_loaded('mbstring') ? 0 : 1);"
+    if ($LASTEXITCODE -ne 0) {
+        throw 'GRAVEL network preflight failed: bundled PHP must be 8.4.1+ with pdo_pgsql, openssl, and mbstring enabled.'
+    }
+    foreach ($vcDll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+        $candidates = @(
+            (Join-Path $AppRoot "runtime\php\$vcDll"),
+            (Join-Path $env:SystemRoot "System32\$vcDll")
+        )
+        $found = $false
+        foreach ($candidate in $candidates) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $found = $true; break }
+        }
+        if (-not $found) {
+            throw "GRAVEL network preflight failed: Visual C++ 2015-2022 x64 runtime DLL '$vcDll' is missing. Install the Microsoft Visual C++ 2015-2022 Redistributable (x64) or use a package that includes runtime\php\$vcDll."
+        }
+    }
+    $existingPath = $DataRoot
+    while (-not (Test-Path -LiteralPath $existingPath)) {
+        $parent = Split-Path -Parent $existingPath
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $existingPath) { break }
+        $existingPath = $parent
+    }
+    try {
+        $driveRoot = [System.IO.Path]::GetPathRoot($existingPath)
+        $drive = New-Object System.IO.DriveInfo($driveRoot)
+        if ($drive.AvailableFreeSpace -lt 1GB) {
+            throw "GRAVEL network preflight failed: less than 1 GB free on $driveRoot."
+        }
+    } catch {
+        if ($_.Exception.Message -match 'GRAVEL network preflight failed') { throw }
+    }
+    Write-Host 'GRAVEL network preflight checks passed.'
+}
+Assert-GravelNetworkPreflight
+
+$hasExistingProfile = (Test-Path -LiteralPath $envFile) -or (Test-Path -LiteralPath $networkConfigPath) -or (Test-Path -LiteralPath $passwordPath)
+if ($hasExistingProfile -and -not $Resume) {
+    throw "A GRAVEL data profile already exists at $DataRoot. It was left untouched. Run Initialize-GravelNetwork.ps1 with -Resume to repair or complete a partial installation."
+}
+if ($Resume -and -not $hasExistingProfile) {
+    Write-Host 'No existing GRAVEL network profile was found. Continuing as a normal first initialization.'
+    $Resume = $false
 }
 
 function Resolve-GravelHttpsUrl([string]$Value, [string]$Label, [switch]$Optional) {
@@ -49,12 +120,46 @@ function Resolve-GravelHttpsUrl([string]$Value, [string]$Label, [switch]$Optiona
     return $uri.GetLeftPart([UriPartial]::Authority)
 }
 
-$resolvedLanUrl = Resolve-GravelHttpsUrl $LanUrl 'LanUrl'
-$resolvedTailscaleUrl = Resolve-GravelHttpsUrl $TailscaleUrl 'TailscaleUrl' -Optional
-$resolvedPublicUrl = if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
-    $resolvedLanUrl
+$existingNetwork = $null
+if ($Resume -and (Test-Path -LiteralPath $networkConfigPath)) {
+    try {
+        $existingNetwork = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
+    } catch {
+        throw "Existing network.json is not valid JSON: $networkConfigPath. Nothing was changed."
+    }
+    if ($null -eq $existingNetwork -or [string]::IsNullOrWhiteSpace([string]$existingNetwork.database_name) -or [string]::IsNullOrWhiteSpace([string]$existingNetwork.database_user)) {
+        throw "Existing network.json is not a valid GRAVEL network profile: $networkConfigPath. Nothing was changed."
+    }
+}
+
+if ($existingNetwork) {
+    $DatabaseHost = [string]$existingNetwork.database_host
+    $DatabasePort = if ($existingNetwork.database_port) { [int]$existingNetwork.database_port } else { 5432 }
+    $DatabaseName = [string]$existingNetwork.database_name
+    $DatabaseUser = [string]$existingNetwork.database_user
+    $resolvedLanUrl = [string]$existingNetwork.lan_url
+    $resolvedTailscaleUrl = [string]$existingNetwork.tailscale_url
+    $resolvedPublicUrl = if ([string]::IsNullOrWhiteSpace([string]$existingNetwork.public_url)) { $resolvedLanUrl } else { [string]$existingNetwork.public_url }
+    if ($DatabaseHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
+        throw "Existing network.json database_host must remain loopback-only. Got: $DatabaseHost"
+    }
+    $resolvedLanUrl = Resolve-GravelHttpsUrl $resolvedLanUrl 'network.json lan_url'
+    if (-not [string]::IsNullOrWhiteSpace($resolvedTailscaleUrl)) {
+        $resolvedTailscaleUrl = Resolve-GravelHttpsUrl $resolvedTailscaleUrl 'network.json tailscale_url' -Optional
+    }
+    $resolvedPublicUrl = Resolve-GravelHttpsUrl $resolvedPublicUrl 'network.json public_url'
 } else {
-    Resolve-GravelHttpsUrl $PublicUrl 'PublicUrl'
+    $resolvedLanUrl = Resolve-GravelHttpsUrl $LanUrl 'LanUrl'
+    $resolvedTailscaleUrl = Resolve-GravelHttpsUrl $TailscaleUrl 'TailscaleUrl' -Optional
+    $resolvedPublicUrl = if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
+        $resolvedLanUrl
+    } else {
+        Resolve-GravelHttpsUrl $PublicUrl 'PublicUrl'
+    }
+}
+
+if ((Test-Path -LiteralPath $envFile) -and -not (Test-Path -LiteralPath $networkConfigPath)) {
+    throw "Existing .env found without network.json at $DataRoot. This is not a resumable GRAVEL network profile. Nothing was overwritten."
 }
 
 $directories = @(
@@ -116,62 +221,86 @@ if ($currentSid -ne $serviceSid.Value) {
     throw "Run Initialize-GravelNetwork.ps1 under the GRAVEL service account '$identity'. DPAPI encrypted credentials are tied to the Windows account that creates them, and DataRoot is granted only to that account and SYSTEM. Current account: $env:USERDOMAIN\$env:USERNAME"
 }
 
-$password = Read-Host "PostgreSQL password for the GRAVEL application role ($DatabaseUser)" -AsSecureString
-if ($password.Length -lt 1) { throw 'The PostgreSQL password cannot be empty.' }
-$passwordPath = Join-Path $secretRoot 'postgres-password.xml'
-$password | Export-Clixml -LiteralPath $passwordPath
+if (Test-Path -LiteralPath $passwordPath) {
+    $existingSecret = Import-Clixml -LiteralPath $passwordPath
+    if ($existingSecret -isnot [System.Security.SecureString]) {
+        throw "Existing credential file is not a DPAPI SecureString: $passwordPath"
+    }
+    $existingSecret = $null
+    Write-Host "Preserving existing DPAPI PostgreSQL credential: $passwordPath"
+} else {
+    $password = Read-Host "PostgreSQL password for the GRAVEL application role ($DatabaseUser)" -AsSecureString
+    if ($password.Length -lt 1) { throw 'The PostgreSQL password cannot be empty.' }
+    $password | Export-Clixml -LiteralPath $passwordPath
+    $password = $null
+}
 
-$networkConfig = [ordered]@{
-    database_host = $DatabaseHost
-    database_port = $DatabasePort
-    database_name = $DatabaseName
-    database_user = $DatabaseUser
-    password_file = $passwordPath
-    backup_database_user = 'gravel_backup'
-    backup_password_file = (Join-Path $secretRoot 'postgres-backup-password.xml')
-    maintenance_database_user = 'gravel_maint'
-    maintenance_password_file = (Join-Path $secretRoot 'postgres-maintenance-password.xml')
-    lan_url = $resolvedLanUrl
-    tailscale_url = $resolvedTailscaleUrl
-    public_url = $resolvedPublicUrl
+if ($existingNetwork) {
+    Write-Host "Preserving existing network profile: $networkConfigPath"
+} else {
+    $realPasswordPath = if (Test-Path -LiteralPath $passwordPath) { $passwordPath } else { Join-Path $secretRoot 'postgres-password.xml' }
+    $networkConfig = [ordered]@{
+        database_host = $DatabaseHost
+        database_port = $DatabasePort
+        database_name = $DatabaseName
+        database_user = $DatabaseUser
+        password_file = $realPasswordPath
+        backup_database_user = 'gravel_backup'
+        backup_password_file = (Join-Path $secretRoot 'postgres-backup-password.xml')
+        maintenance_database_user = 'gravel_maint'
+        maintenance_password_file = (Join-Path $secretRoot 'postgres-maintenance-password.xml')
+        lan_url = $resolvedLanUrl
+        tailscale_url = $resolvedTailscaleUrl
+        public_url = $resolvedPublicUrl
+    }
+    $networkConfig | ConvertTo-Json | Set-Content -LiteralPath $networkConfigPath -Encoding UTF8
 }
-$networkConfigPath = Join-Path $DataRoot 'network.json'
-$networkConfig | ConvertTo-Json | Set-Content -LiteralPath $networkConfigPath -Encoding UTF8
 
-$values = [ordered]@{
-    APP_NAME = 'GRAVEL'
-    APP_ENV = 'production'
-    APP_KEY = 'base64:' + (New-RandomBase64 32)
-    APP_DEBUG = 'false'
-    APP_URL = $resolvedPublicUrl
-    APP_TIMEZONE = 'Africa/Nairobi'
-    GRAVEL_OFFLINE = 'false'
-    GRAVEL_EDITION = 'network'
-    GRAVEL_DATA_PATH = $DataRoot
-    DEFAULT_CURRENCY = 'KES'
-    DB_CONNECTION = 'pgsql'
-    DB_HOST = $DatabaseHost
-    DB_PORT = [string]$DatabasePort
-    DB_DATABASE = $DatabaseName
-    DB_USERNAME = $DatabaseUser
-    DB_PASSWORD = ''
-    SESSION_DRIVER = 'file'
-    SESSION_ENCRYPT = 'true'
-    SESSION_SECURE_COOKIE = 'true'
-    CACHE_STORE = 'file'
-    QUEUE_CONNECTION = 'sync'
-    MAIL_MAILER = 'log'
-    FILESYSTEM_DISK = 'local'
-    TRUSTED_PROXIES = '127.0.0.1'
-    LOG_CHANNEL = 'single'
-    INVENTOROS_INSTALLED = 'false'
-    INVENTOROS_SETUP_TOKEN = $SetupToken
-    INVENTOROS_ALLOW_PLUGIN_UPLOADS = 'false'
+$createdEnvFile = $false
+if (Test-Path -LiteralPath $envFile) {
+    # Resume keeps the existing .env (APP_KEY, setup token, URLs) untouched.
+    $envText = [System.IO.File]::ReadAllText($envFile)
+    if ($envText -notmatch '(?m)^\s*APP_KEY\s*=') {
+        throw "Existing .env file is not a valid GRAVEL network profile (missing APP_KEY): $envFile. Nothing was overwritten."
+    }
+    Write-Host "Preserving existing environment file: $envFile"
+} else {
+    $values = [ordered]@{
+        APP_NAME = 'GRAVEL'
+        APP_ENV = 'production'
+        APP_KEY = 'base64:' + (New-RandomBase64 32)
+        APP_DEBUG = 'false'
+        APP_URL = $resolvedPublicUrl
+        APP_TIMEZONE = 'Africa/Nairobi'
+        GRAVEL_OFFLINE = 'false'
+        GRAVEL_EDITION = 'network'
+        GRAVEL_DATA_PATH = $DataRoot
+        DEFAULT_CURRENCY = 'KES'
+        DB_CONNECTION = 'pgsql'
+        DB_HOST = $DatabaseHost
+        DB_PORT = [string]$DatabasePort
+        DB_DATABASE = $DatabaseName
+        DB_USERNAME = $DatabaseUser
+        DB_PASSWORD = ''
+        SESSION_DRIVER = 'file'
+        SESSION_ENCRYPT = 'true'
+        SESSION_SECURE_COOKIE = 'true'
+        CACHE_STORE = 'file'
+        QUEUE_CONNECTION = 'sync'
+        MAIL_MAILER = 'log'
+        FILESYSTEM_DISK = 'local'
+        TRUSTED_PROXIES = '127.0.0.1'
+        LOG_CHANNEL = 'single'
+        INVENTOROS_INSTALLED = 'false'
+        INVENTOROS_SETUP_TOKEN = $SetupToken
+        INVENTOROS_ALLOW_PLUGIN_UPLOADS = 'false'
+    }
+    $lines = foreach ($entry in $values.GetEnumerator()) {
+        $entry.Key + '=' + (ConvertTo-DotEnvValue ([string]$entry.Value))
+    }
+    [System.IO.File]::WriteAllLines($envFile, $lines, ([System.Text.UTF8Encoding]::new($false)))
+    $createdEnvFile = $true
 }
-$lines = foreach ($entry in $values.GetEnumerator()) {
-    $entry.Key + '=' + (ConvertTo-DotEnvValue ([string]$entry.Value))
-}
-[System.IO.File]::WriteAllLines($envFile, $lines, ([System.Text.UTF8Encoding]::new($false)))
 
 # The service identity was resolved and verified above. Use the same SID and name
 # for the DataRoot and Caddy CA permissions. Directories get (OI)(CI)F; files
@@ -188,11 +317,19 @@ foreach ($aclFile in $aclFiles) {
 }
 & (Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1') -DataRoot $DataRoot -ServiceAccount $identity
 
-Write-Host "Created the GRAVEL network profile at $DataRoot"
+if ($Resume) {
+    Write-Host "Resumed and verified the GRAVEL network profile at $DataRoot"
+    Write-Host 'Existing .env, network.json, and DPAPI credentials were preserved.'
+    Write-Host 'Next: run Initialize-GravelPostgresRoles.ps1, then Invoke-GravelNetworkMigration.ps1 as the same Windows account.'
+} else {
+    Write-Host "Created the GRAVEL network profile at $DataRoot"
+}
 Write-Host "PostgreSQL: $DatabaseHost`:$DatabasePort/$DatabaseName (one central database)"
 Write-Host "LAN HTTPS URL: $resolvedLanUrl"
 if ($resolvedTailscaleUrl) { Write-Host "Tailscale HTTPS URL: $resolvedTailscaleUrl" }
 Write-Host "Initial setup: $resolvedPublicUrl/install"
-Write-Host "Setup access code: $SetupToken"
+if ($createdEnvFile) {
+    Write-Host "Setup access code: $SetupToken"
+}
 Write-Host 'Store the setup code privately. Run GRAVEL under the same Windows account that created the encrypted PostgreSQL password.'
 Write-Host "GRAVEL service account for Caddy CA data: $identity"

@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Connexion à la base de données réussie.",
       "connectionFailed": "Échec de la connexion à la base de données. Vérifiez l'hôte, le port, le nom de la base, l'utilisateur et le mot de passe.",
       "databaseInstalled": "Base de données installée.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "La base de données contient déjà des tables, sans doute d'une installation précédente inachevée, et l'installation par-dessus a échoué : {error}",
       "adminCreated": "Compte administrateur créé.",
       "locked": "Déverrouillez d'abord l'installateur avec le jeton d'installation.",

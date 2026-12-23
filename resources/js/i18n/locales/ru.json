@@ -2748,6 +2748,7 @@
       "connectionSuccessful": "Подключение к базе данных выполнено.",
       "connectionFailed": "Не удалось подключиться к базе данных. Проверьте хост, порт, имя базы данных, пользователя и пароль.",
       "databaseInstalled": "База данных установлена.",
+      "networkDatabaseManaged": "The Network Edition database is managed by the deployment scripts. No browser credentials are accepted.",
       "unfinishedInstall": "В базе данных уже есть таблицы, вероятно от незавершённой предыдущей установки, и установка поверх них не удалась: {error}",
       "adminCreated": "Учётная запись администратора создана.",
       "locked": "Сначала разблокируйте установщик с помощью токена установки.",
