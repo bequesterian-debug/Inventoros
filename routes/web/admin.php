@@ -20,6 +20,8 @@ use App\Http\Controllers\ExchangeRateSettingsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShippingSettingsController;
 use App\Http\Controllers\WebhookController;
+use App\Http\Controllers\Admin\GravelUpdateController;
+use App\Http\Middleware\EnsureGravelUpdateAdministrator;
 use App\Http\Middleware\EnsurePluginAdministrator;
 use App\Http\Middleware\EnsureUpdateAdministrator;
 use Illuminate\Support\Facades\Route;
@@ -183,4 +185,14 @@ Route::prefix('admin/update')->name('admin.update.')->middleware(['permission:ma
     Route::get('/backups', [UpdateController::class, 'listBackups'])->name('backups.list');
     Route::post('/restore', [UpdateController::class, 'restore'])->name('restore');
     Route::delete('/backup', [UpdateController::class, 'deleteBackup'])->name('backup.delete');
+});
+
+// GRAVEL update status (check, download, verify, import). Installation is
+// always performed by a local operator with Apply-GravelUpdate.ps1.
+Route::prefix('admin/gravel-updates')->name('admin.gravel-update.')->middleware(['permission:manage_organization', EnsureGravelUpdateAdministrator::class])->group(function () {
+    Route::get('/', [GravelUpdateController::class, 'index'])->name('index');
+    Route::get('/status', [GravelUpdateController::class, 'status'])->name('status');
+    Route::post('/check', [GravelUpdateController::class, 'check'])->middleware('throttle:12,1')->name('check');
+    Route::post('/download', [GravelUpdateController::class, 'download'])->middleware('throttle:6,1')->name('download');
+    Route::post('/import-local', [GravelUpdateController::class, 'importLocal'])->middleware('throttle:12,1')->name('import');
 });

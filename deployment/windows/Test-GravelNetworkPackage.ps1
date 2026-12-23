@@ -88,6 +88,8 @@ $requiredFiles = @(
     'deployment\windows\Restore-GravelReplacement.ps1',
     'deployment\windows\Register-GravelBackupTask.ps1',
     'deployment\windows\Test-GravelBackup.ps1',
+    'deployment\windows\Apply-GravelUpdate.ps1',
+    'deployment\windows\UPDATES.md',
     'deployment\windows\PostgreSQL\postgresql.gravel.conf.template',
     'deployment\windows\PostgreSQL\pg_hba.gravel.conf.template',
     'deployment\windows\PostgreSQL\roles-and-privileges.sql.template',
@@ -146,8 +148,44 @@ if ($caddyTemplateText -match '(?i)[A-Za-z]:[\\/]Users[\\/]') {
 }
 
 # Validate manifest checksums and reject unsafe paths.
+if (-not ([System.Management.Automation.PSTypeName]'GravelValidatorHash').Type) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+public static class GravelValidatorHash {
+    public static string[] Compute(string[] paths) {
+        var hashes = new string[paths.Length];
+        var errors = new ConcurrentQueue<string>();
+        Parallel.For(0, paths.Length, i => {
+            try {
+                using (var sha = SHA256.Create())
+                using (var stream = File.OpenRead(paths[i])) {
+                    hashes[i] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                }
+            } catch (Exception ex) {
+                errors.Enqueue(paths[i] + " :: " + ex.GetType().Name + ": " + ex.Message);
+            }
+        });
+        if (!errors.IsEmpty) {
+            var list = new List<string>();
+            string item;
+            while (list.Count < 5 && errors.TryDequeue(out item)) { list.Add(item); }
+            throw new IOException("Hash computation failed: " + string.Join(" | ", list.ToArray()));
+        }
+        return hashes;
+    }
+}
+"@
+}
 $checksumCount = 0
-foreach ($entry in @($manifest.files)) {
+$manifestEntries = @($manifest.files)
+$manifestFullPaths = New-Object string[] $manifestEntries.Count
+for ($index = 0; $index -lt $manifestEntries.Count; $index++) {
+    $entry = $manifestEntries[$index]
     if (-not $entry.path -or -not $entry.sha256) {
         throw 'Manifest contains a checksum entry without a path or SHA-256 value.'
     }
@@ -158,17 +196,41 @@ foreach ($entry in @($manifest.files)) {
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
         throw "Manifest checksum file is missing: $($entry.path)"
     }
-    $actualHash = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
+    $manifestFullPaths[$index] = $full
+}
+$manifestHashes = [GravelValidatorHash]::Compute($manifestFullPaths)
+for ($index = 0; $index -lt $manifestEntries.Count; $index++) {
+    $entry = $manifestEntries[$index]
+    $actualHash = $manifestHashes[$index]
     if ($actualHash -ne ([string]$entry.sha256).ToLowerInvariant()) {
         throw "Checksum mismatch for $($entry.path). The package may be corrupted or modified."
     }
-    if ($null -ne $entry.bytes -and (Get-Item -LiteralPath $full).Length -ne [long]$entry.bytes) {
+    if ($null -ne $entry.bytes -and (Get-Item -LiteralPath $manifestFullPaths[$index]).Length -ne [long]$entry.bytes) {
         throw "Size mismatch for $($entry.path)."
     }
     $checksumCount++
 }
 if ($checksumCount -lt 20) {
     throw "Manifest has too few checksum entries ($checksumCount)."
+}
+
+# Every file the update applier can install must be covered by the signed
+# runtime manifest. Unlisted installable files are refused by the verifier.
+$manifestPaths = @{}
+foreach ($entry in @($manifest.files)) {
+    $manifestPaths[([string]$entry.path).Replace('\\', '/')] = $true
+}
+$installableDirs = @('app', 'bootstrap', 'config', 'database', 'deployment', 'lang', 'plugins', 'public', 'resources', 'routes', 'runtime', 'vendor')
+$installableFiles = @('artisan', 'composer.json', 'composer.lock', 'GRAVEL_VERSION')
+$packagePrefix = $PackageRoot.TrimEnd('\') + '\'
+foreach ($item in @(Get-ChildItem -LiteralPath $PackageRoot -Recurse -File -Force)) {
+    $relative = $item.FullName.Substring($packagePrefix.Length).Replace('\', '/')
+    if ($relative -eq 'runtime/manifest.json') { continue }
+    $slash = $relative.IndexOf('/')
+    $installable = ($installableFiles -contains $relative) -or ($slash -gt 0 -and ($installableDirs -contains $relative.Substring(0, $slash)))
+    if ($installable -and -not $manifestPaths.ContainsKey($relative)) {
+        throw "Installable package file is not listed in runtime/manifest.json: $relative"
+    }
 }
 
 # Check bundled PHP runtime without using any global PHP or PATH entry.
@@ -255,8 +317,15 @@ try {
     $rendered = $rendered.Replace('__FASTCGI_PORT__', '9000')
     $renderedConfig = Join-Path $tempRoot 'Caddyfile'
     [System.IO.File]::WriteAllText($renderedConfig, $rendered, ([System.Text.UTF8Encoding]::new($false)))
-    & $caddyExe validate --config $renderedConfig --adapter caddyfile | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $caddyExe validate --config $renderedConfig --adapter caddyfile 2>&1 | Out-Null
+        $caddyValidateExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
+    if ($caddyValidateExit -ne 0) {
         throw 'Bundled Caddy rejected the shipped Caddyfile template.'
     }
 } finally {

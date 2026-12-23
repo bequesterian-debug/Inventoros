@@ -598,6 +598,106 @@ function Get-GravelRestoreLockPath {
     return (Join-Path (Join-Path ([System.IO.Path]::GetFullPath($DataRoot)) 'Backups') '.restore.lock')
 }
 
+function Get-GravelUpdateLockPath {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    return (Join-Path (Join-Path ([System.IO.Path]::GetFullPath($DataRoot)) 'Updates') '.update.lock')
+}
+
+function Enter-GravelUpdateLock {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    $lockDir = Join-Path ([System.IO.Path]::GetFullPath($DataRoot)) 'Updates'
+    if (-not (Test-Path -LiteralPath $lockDir)) {
+        New-Item -ItemType Directory -Force -Path $lockDir | Out-Null
+    }
+    $lockPath = Join-Path $lockDir '.update.lock'
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        try {
+            $stream = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            $content = "PID=$PID`nStartedUtc=$([DateTimeOffset]::UtcNow.ToString('o'))`n"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($content)
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush()
+            return [pscustomobject]@{ Path = $lockPath; Stream = $stream; Owned = $true }
+        } catch [System.IO.IOException] {
+            $stale = $false
+            try {
+                $text = [System.IO.File]::ReadAllText($lockPath)
+                $match = [regex]::Match($text, 'PID=(\d+)')
+                if ($match.Success) {
+                    $lockPid = [int]$match.Groups[1].Value
+                    if (-not (Get-Process -Id $lockPid -ErrorAction SilentlyContinue)) { $stale = $true }
+                } else {
+                    $age = (Get-Date) - (Get-Item -LiteralPath $lockPath).LastWriteTime
+                    if ($age.TotalHours -gt 24) { $stale = $true }
+                }
+            } catch {
+                $stale = $false
+            }
+            if ($stale -and $attempt -eq 0) {
+                Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+                continue
+            }
+            throw "Another GRAVEL update is already running. Lock file: $lockPath"
+        }
+    }
+    throw "Could not create GRAVEL update lock: $lockPath"
+}
+
+function Exit-GravelUpdateLock {
+    param($Lock)
+    if ($null -eq $Lock -or -not $Lock.Owned) { return }
+    try { if ($Lock.Stream) { $Lock.Stream.Dispose() } } catch {}
+    try {
+        if (Test-Path -LiteralPath $Lock.Path) {
+            Remove-Item -LiteralPath $Lock.Path -Force -ErrorAction SilentlyContinue
+        }
+    } catch {}
+}
+
+function Test-GravelUpdateInProgress {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    $lockPath = Get-GravelUpdateLockPath $DataRoot
+    if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { return $false }
+    $text = ''
+    try { $text = [System.IO.File]::ReadAllText($lockPath) } catch { return $true }
+    $pidMatch = [regex]::Match($text, 'PID=(\d+)')
+    if ($pidMatch.Success) {
+        $lockPid = [int]$pidMatch.Groups[1].Value
+        if (Get-Process -Id $lockPid -ErrorAction SilentlyContinue) { return $true }
+        Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+    $age = (Get-Date) - (Get-Item -LiteralPath $lockPath).LastWriteTime
+    return ($age.TotalHours -le 24)
+}
+
+function Test-GravelBackupLockHeld {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    $lockPath = Get-GravelBackupLockPath $DataRoot
+    if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { return $false }
+    $text = ''
+    try { $text = [System.IO.File]::ReadAllText($lockPath) } catch { return $true }
+    $pidMatch = [regex]::Match($text, 'PID=(\d+)')
+    if ($pidMatch.Success) {
+        $lockPid = [int]$pidMatch.Groups[1].Value
+        if (Get-Process -Id $lockPid -ErrorAction SilentlyContinue) { return $true }
+        Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+    $age = (Get-Date) - (Get-Item -LiteralPath $lockPath).LastWriteTime
+    return ($age.TotalHours -le 24)
+}
+
+function Assert-GravelNoUpdateInProgress {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$Operation = 'Operation'
+    )
+    if (Test-GravelUpdateInProgress $DataRoot) {
+        throw "A GRAVEL update is in progress. $Operation aborted before changing any files."
+    }
+}
+
 function Get-GravelRestoreMarkerPath {
     param([Parameter(Mandatory = $true)][string]$BackupDirectory)
     return (Join-Path ([System.IO.Path]::GetFullPath($BackupDirectory)) '.restore-in-progress')

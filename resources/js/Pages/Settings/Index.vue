@@ -110,7 +110,7 @@ const allSections = computed(() => ([
         feature: 'webhooks',
     },
     {
-        href: route('admin.update.index'),
+        href: page.props.gravelEdition ? route('admin.gravel-update.index') : route('admin.update.index'),
         icon: RefreshCw,
         title: t('nav.updates'),
         description: t('settings.hub.updatesDescription'),
@@ -120,7 +120,7 @@ const allSections = computed(() => ([
 ]));
 
 const settingsSections = computed(() =>
-    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || (!page.props.gravelOffline && page.props.auth?.canManageUpdates)) && (!s.storageOnly || page.props.auth?.canManageStorage) && (!s.feature || !page.props.gravelOffline || page.props.gravelFeatures?.[s.feature] !== false))
+    allSections.value.filter((s) => (!s.perm || hasPermission(s.perm)) && (!s.updatesOnly || (page.props.gravelEdition ? page.props.auth?.canManageGravelUpdates : page.props.auth?.canManageUpdates)) && (!s.storageOnly || page.props.auth?.canManageStorage) && (!s.feature || !page.props.gravelOffline || page.props.gravelFeatures?.[s.feature] !== false))
 );
 
 const settingsGroups = computed(() => [

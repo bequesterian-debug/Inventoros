@@ -1,41 +1,62 @@
 [CmdletBinding()]
 param(
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL')
+    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
+    [switch]$LockHeldByUpdate
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
 if ($DataRoot.TrimEnd('\') -ieq $AppRoot.TrimEnd('\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'GRAVEL data must be stored outside the replaceable application directory.'
 }
-$phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
-if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime not found: $phpPath" }
 
-$databasePath = Join-Path (Join-Path $DataRoot 'Data') 'gravel.sqlite'
-$envFile = Join-Path $DataRoot '.env'
-if (-not (Test-Path -LiteralPath $envFile)) { throw "GRAVEL environment file is missing: $envFile" }
-if (-not (Test-Path -LiteralPath $databasePath)) { throw "GRAVEL database is missing: $databasePath" }
-
+$backupLock = $null
 $wasRunning = $false
-$pidFile = Join-Path $DataRoot 'server.pid'
-if (Test-Path -LiteralPath $pidFile) {
-    [int]$serverPid = 0
-    if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$serverPid) -and
-        (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
-        $wasRunning = $true
-    }
-}
-if ($wasRunning) {
-    & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
-}
-
-$tempVerifyScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-verify-" + [guid]::NewGuid().ToString('N') + '.php')
-$tempBackupScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-backup-" + [guid]::NewGuid().ToString('N') + '.php')
+$tempVerifyScript = $null
+$tempBackupScript = $null
 
 try {
+    if (-not $LockHeldByUpdate) {
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Backup'
+        if (Test-GravelRestoreInProgress $DataRoot) {
+            throw 'A GRAVEL restore is in progress. Backup aborted before changing any files.'
+        }
+        $backupLock = Enter-GravelBackupLock $DataRoot
+        # Recheck after taking the backup lock so an update or restore cannot
+        # start between the first check and lock acquisition.
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Backup'
+        if (Test-GravelRestoreInProgress $DataRoot) {
+            throw 'A GRAVEL restore is in progress. Backup aborted before changing any files.'
+        }
+    }
+
+    $phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
+    if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime not found: $phpPath" }
+
+    $databasePath = Join-Path (Join-Path $DataRoot 'Data') 'gravel.sqlite'
+    $envFile = Join-Path $DataRoot '.env'
+    if (-not (Test-Path -LiteralPath $envFile)) { throw "GRAVEL environment file is missing: $envFile" }
+    if (-not (Test-Path -LiteralPath $databasePath)) { throw "GRAVEL database is missing: $databasePath" }
+
+    $pidFile = Join-Path $DataRoot 'server.pid'
+    if (Test-Path -LiteralPath $pidFile) {
+        [int]$serverPid = 0
+        if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$serverPid) -and
+            (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
+            $wasRunning = $true
+        }
+    }
+    if ($wasRunning) {
+        & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
+    }
+
+    $tempVerifyScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-verify-" + [guid]::NewGuid().ToString('N') + '.php')
+    $tempBackupScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-backup-" + [guid]::NewGuid().ToString('N') + '.php')
+
     [System.IO.File]::WriteAllText($tempVerifyScript, @'
 <?php
 $db = new SQLite3($argv[1], SQLITE3_OPEN_READONLY);
@@ -116,9 +137,10 @@ if ($result !== 'ok') {
     Write-Host "Verified GRAVEL data backup created: $backupDirectory"
     Write-Output $backupDirectory
 } finally {
-    Remove-Item -LiteralPath $tempVerifyScript -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $tempBackupScript -Force -ErrorAction SilentlyContinue
+    if ($tempVerifyScript) { Remove-Item -LiteralPath $tempVerifyScript -Force -ErrorAction SilentlyContinue }
+    if ($tempBackupScript) { Remove-Item -LiteralPath $tempBackupScript -Force -ErrorAction SilentlyContinue }
     if ($wasRunning) {
         & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
     }
+    if ($backupLock) { Exit-GravelBackupLock $backupLock }
 }

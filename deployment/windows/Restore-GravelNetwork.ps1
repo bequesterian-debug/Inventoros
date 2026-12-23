@@ -9,7 +9,8 @@ param(
     [string]$PgDumpPath,
     [string]$PostgresServiceName = 'postgresql-x64-16',
     [switch]$SkipServiceCheck,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$LockHeldByUpdate
 )
 
 <#
@@ -34,6 +35,9 @@ $ErrorActionPreference = 'Stop'
 
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+if (-not $LockHeldByUpdate) {
+    Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
+}
 if ($BackupDirectory -match '(^|[\\/])\.\.([\\/]|$)') {
     throw 'BackupDirectory must not contain path traversal (..). Restore cancelled.'
 }
@@ -171,6 +175,11 @@ $oldStorageMoved = $false
 try {
     $backupLock = Enter-GravelBackupLock $DataRoot
     $restoreLock = Set-GravelRestoreLock -DataRoot $DataRoot -BackupDirectory $BackupDirectory
+    # Recheck after taking the locks so an update cannot start in the gap
+    # between the early check and lock acquisition.
+    if (-not $LockHeldByUpdate) {
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
+    }
     Write-GravelBackupLog -DataRoot $DataRoot -Message "Restore started from $BackupDirectory (database=$dbName)."
 
     try {

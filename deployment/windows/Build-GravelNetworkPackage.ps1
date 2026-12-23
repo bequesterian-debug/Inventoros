@@ -103,7 +103,7 @@ $parent = Split-Path -Parent $OutputRoot
 if ($parent -and -not (Test-Path -LiteralPath $parent)) {
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
 }
-$stage = Join-Path $parent ((Split-Path -Leaf $OutputRoot) + '.building-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path $parent ((Split-Path -Leaf $OutputRoot) + '.b-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 $extractRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('gravel-package-extract-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
@@ -215,22 +215,66 @@ try {
     $phpSourceUrl = "https://windows.php.net/downloads/releases/$pinnedPhpArchiveName"
     $caddySourceUrl = "https://github.com/caddyserver/caddy/releases/download/$pinnedCaddyVersion/$pinnedCaddyArchiveName"
 
-    # Checksums cover all runtime files, deployment scripts/docs, and key app files.
+    # Checksums cover every file the update applier can install. The applier
+    # only installs these allowlisted top-level paths, and the update verifier
+    # rejects any unlisted file under them.
+    $installDirs = @('app', 'bootstrap', 'config', 'database', 'deployment', 'lang', 'plugins', 'public', 'resources', 'routes', 'runtime', 'vendor')
     $checksumFiles = @()
-    $checksumFiles += @(Get-ChildItem -LiteralPath (Join-Path $stage 'runtime') -Recurse -File -Force)
-    $checksumFiles += @(Get-ChildItem -LiteralPath (Join-Path $stage 'deployment\windows') -Recurse -File -Force)
-    foreach ($relative in @('artisan', 'composer.json', 'composer.lock', 'GRAVEL_VERSION', 'public\build\manifest.json')) {
-        $full = Join-Path $stage $relative
-        if (Test-Path -LiteralPath $full) { $checksumFiles += Get-Item -LiteralPath $full }
-    }
-    $checksums = @()
-    foreach ($file in @($checksumFiles | Sort-Object FullName)) {
-        $relativePath = $file.FullName.Substring($stage.Length).TrimStart('\').Replace('\', '/')
-        $checksums += [ordered]@{
-            path   = $relativePath
-            sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            bytes  = $file.Length
+    foreach ($installDir in $installDirs) {
+        $dirPath = Join-Path $stage $installDir
+        if (Test-Path -LiteralPath $dirPath -PathType Container) {
+            $checksumFiles += @(Get-ChildItem -LiteralPath $dirPath -Recurse -File -Force)
         }
+    }
+    foreach ($relative in @('artisan', 'composer.json', 'composer.lock', 'GRAVEL_VERSION')) {
+        $full = Join-Path $stage $relative
+        if (Test-Path -LiteralPath $full -PathType Leaf) { $checksumFiles += Get-Item -LiteralPath $full }
+    }
+    if (-not ([System.Management.Automation.PSTypeName]'GravelPackageHash').Type) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+public static class GravelPackageHash {
+    public static string[] Compute(string[] paths) {
+        var hashes = new string[paths.Length];
+        var errors = new ConcurrentQueue<string>();
+        Parallel.For(0, paths.Length, i => {
+            try {
+                using (var sha = SHA256.Create())
+                using (var stream = File.OpenRead(paths[i])) {
+                    hashes[i] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                }
+            } catch (Exception ex) {
+                errors.Enqueue(paths[i] + " :: " + ex.GetType().Name + ": " + ex.Message);
+            }
+        });
+        if (!errors.IsEmpty) {
+            var list = new List<string>();
+            string item;
+            while (list.Count < 5 && errors.TryDequeue(out item)) { list.Add(item); }
+            throw new IOException("Hash computation failed: " + string.Join(" | ", list.ToArray()));
+        }
+        return hashes;
+    }
+}
+"@
+    }
+    $sortedFiles = @($checksumFiles | Sort-Object FullName)
+    $hashPaths = [string[]]@($sortedFiles | ForEach-Object { $_.FullName })
+    $hashValues = [GravelPackageHash]::Compute($hashPaths)
+    $checksums = New-Object System.Collections.Generic.List[object]
+    for ($index = 0; $index -lt $sortedFiles.Count; $index++) {
+        $file = $sortedFiles[$index]
+        $relativePath = $file.FullName.Substring($stage.Length).TrimStart('\').Replace('\', '/')
+        [void]$checksums.Add([ordered]@{
+            path   = $relativePath
+            sha256 = $hashValues[$index]
+            bytes  = $file.Length
+        })
     }
 
     $manifest = [ordered]@{

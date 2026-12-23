@@ -57,6 +57,8 @@ GRAVEL-Network-win-x64/
     Restore-GravelReplacement.ps1
     Register-GravelBackupTask.ps1
     Test-GravelBackup.ps1
+    Apply-GravelUpdate.ps1
+    UPDATES.md
     PostgreSQL/
       postgresql.gravel.conf.template
       pg_hba.gravel.conf.template
@@ -66,9 +68,12 @@ GRAVEL-Network-win-x64/
     NETWORK-POSTGRESQL.md
     NETWORK-RECOVERY.md
     NETWORK-PACKAGE.md
+    UPDATES.md
 ```
 
 The package does **not** include `.git`, `tests`, `e2e`, `node_modules`, `storage`, `.env`, SQLite databases, Composer, PHP development tools, or PHP source ZIP files. Application secrets and business data live under `%ProgramData%\GRAVEL\Network` after installation.
+
+Safe updates for both editions are described in `UPDATES.md`. The web update screen checks, downloads, and verifies packages only; a local operator applies them with `Apply-GravelUpdate.ps1`.
 
 ## Runtime Versions and Sources
 
@@ -77,8 +82,8 @@ The package does **not** include `.git`, `tests`, `e2e`, `node_modules`, `storag
 | PHP CLI + CGI (NTS, Visual C++ 2022, x64) | 8.4.28 | `https://windows.php.net/downloads/releases/php-8.4.28-nts-Win32-vs17-x64.zip` | ZIP SHA-256: `c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed` |
 | Caddy (Windows amd64) | v2.11.9 | `https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip` | ZIP SHA-256: `ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472`; ZIP SHA-512: `98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871` |
 | PostgreSQL (native Windows service) | 16 (latest 16.x; 16.16 at review), 64-bit | `https://www.postgresql.org/download/windows/` | Not bundled |
-| GRAVEL application dependencies | `composer.lock` (122 production packages) | Vendored under `vendor/` | Listed in `runtime/manifest.json` for key files |
-| Frontend assets | Built with Vite | `public/build/` | Listed in `runtime/manifest.json` for `public/build/manifest.json` |
+| GRAVEL application dependencies | `composer.lock` (122 production packages) | Vendored under `vendor/` | Every installable file is listed in `runtime/manifest.json` |
+| Frontend assets | Built with Vite | `public/build/` | Every installable file is listed in `runtime/manifest.json` |
 
 Hash sources: PHP uses the official `https://www.php.net/~windows/releases/sha256sum.txt` record (and `https://downloads.php.net/~windows/releases/releases.json`). Caddy uses the official `caddy_2.11.9_checksums.txt` release manifest (SHA-512) and the official GitHub release asset SHA-256 digest. The build script pins these values and checks them before extraction. A mismatched archive stops the build before any file is extracted.
 

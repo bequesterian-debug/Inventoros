@@ -14,6 +14,7 @@ use App\Domains\Organizations\Support\OrganizationCreation;
 use App\Domains\Platform\Services\PluginService;
 use App\Domains\Platform\Services\PluginUIService;
 use App\Support\StorageAdministration;
+use App\Support\GravelUpdateAccess;
 use App\Support\UpdateAdministration;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -63,6 +64,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'permissions' => $user ? $user->getAllPermissions() : [],
                 'canManageUpdates' => fn () => UpdateAdministration::canManage($user),
+                'canManageGravelUpdates' => fn () => GravelUpdateAccess::canManage($user),
                 'canManageStorage' => fn () => StorageAdministration::canManage($user),
                 'canCreateOrganizations' => fn () => \App\Support\GravelEdition::featureEnabled('multi_organization') && OrganizationCreation::allows($user),
                 // The organization this page was rendered for (sent back on

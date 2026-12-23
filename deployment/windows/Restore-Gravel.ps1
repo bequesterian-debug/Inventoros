@@ -3,15 +3,20 @@ param(
     [string]$BackupDirectory,
     [string]$AppRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$DataRoot = (Join-Path $env:LOCALAPPDATA 'GRAVEL'),
-    [switch]$Force
+    [switch]$Force,
+    [switch]$LockHeldByUpdate
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
 if ($DataRoot.TrimEnd('\') -ieq $AppRoot.TrimEnd('\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'GRAVEL data must be stored outside the replaceable application directory.'
+}
+if (-not $LockHeldByUpdate) {
+    Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
 }
 $phpPath = Join-Path $AppRoot 'runtime\php\php.exe'
 if (-not (Test-Path -LiteralPath $phpPath)) { throw "GRAVEL PHP runtime not found: $phpPath" }
@@ -76,18 +81,8 @@ $envFile = Join-Path $DataRoot '.env'
 $storagePath = Join-Path $DataRoot 'Storage'
 $pidFile = Join-Path $DataRoot 'server.pid'
 $wasRunning = $false
-if (Test-Path -LiteralPath $pidFile) {
-    [int]$serverPid = 0
-    if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$serverPid) -and
-        (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
-        $wasRunning = $true
-    }
-}
-
-if ($wasRunning) {
-    & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
-}
-
+$backupLock = $null
+$restoreLock = $null
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $stageDatabase = Join-Path (Split-Path -Parent $databasePath) "gravel.restore.$timestamp.sqlite"
 $stageEnv = Join-Path $DataRoot '.env.restore'
@@ -102,15 +97,43 @@ $walSwapped = $false
 $shmSwapped = $false
 $envSwapped = $false
 $storageSwapped = $false
-
-$tempRestoreScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-restore-" + [guid]::NewGuid().ToString('N') + '.php')
+$tempRestoreScript = $null
 
 try {
-    if (Test-Path -LiteralPath $databasePath) {
-        & (Join-Path $PSScriptRoot 'Backup-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot
+    if (-not $LockHeldByUpdate) {
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
+        if (Test-GravelRestoreInProgress $DataRoot) {
+            throw 'A GRAVEL restore is already in progress. Restore aborted before changing any files.'
+        }
+    }
+    $backupLock = Enter-GravelBackupLock $DataRoot
+    $restoreLock = Set-GravelRestoreLock -DataRoot $DataRoot -BackupDirectory $BackupDirectory
+    # Recheck after taking the locks so an update cannot start between the
+    # first check and lock acquisition.
+    if (-not $LockHeldByUpdate) {
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
     }
 
-    [System.IO.File]::WriteAllText($tempRestoreScript, @'
+    if (Test-Path -LiteralPath $pidFile) {
+        [int]$serverPid = 0
+        if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$serverPid) -and
+            (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
+            $wasRunning = $true
+        }
+    }
+
+    if ($wasRunning) {
+        & (Join-Path $PSScriptRoot 'Stop-Gravel.ps1') -DataRoot $DataRoot
+    }
+
+    $tempRestoreScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-restore-" + [guid]::NewGuid().ToString('N') + '.php')
+
+    try {
+        if (Test-Path -LiteralPath $databasePath) {
+            & (Join-Path $PSScriptRoot 'Backup-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -LockHeldByUpdate
+        }
+
+        [System.IO.File]::WriteAllText($tempRestoreScript, @'
 <?php
 $source = new SQLite3($argv[1], SQLITE3_OPEN_READONLY);
 $target = new SQLite3($argv[2]);
@@ -129,53 +152,59 @@ if ($result !== 'ok') {
     exit(4);
 }
 '@, ([System.Text.UTF8Encoding]::new($false)))
-    & $phpPath $tempRestoreScript $backupDatabase $stageDatabase
-    if ($LASTEXITCODE -ne 0) { throw 'The backup database failed verification; the live data was not replaced.' }
+        & $phpPath $tempRestoreScript $backupDatabase $stageDatabase
+        if ($LASTEXITCODE -ne 0) { throw 'The backup database failed verification; the live data was not replaced.' }
 
-    Copy-Item -LiteralPath $backupEnv -Destination $stageEnv -Force
-    if (Test-Path -LiteralPath $stageStorage) { Remove-Item -LiteralPath $stageStorage -Recurse -Force }
-    Copy-Item -LiteralPath $backupStorage -Destination $stageStorage -Recurse -Force
+        Copy-Item -LiteralPath $backupEnv -Destination $stageEnv -Force
+        if (Test-Path -LiteralPath $stageStorage) { Remove-Item -LiteralPath $stageStorage -Recurse -Force }
+        Copy-Item -LiteralPath $backupStorage -Destination $stageStorage -Recurse -Force
 
-    if (Test-Path -LiteralPath "$databasePath-wal") {
-        Move-Item -LiteralPath "$databasePath-wal" -Destination $oldWal
-        $walSwapped = $true
+        if (Test-Path -LiteralPath "$databasePath-wal") {
+            Move-Item -LiteralPath "$databasePath-wal" -Destination $oldWal
+            $walSwapped = $true
+        }
+        if (Test-Path -LiteralPath "$databasePath-shm") {
+            Move-Item -LiteralPath "$databasePath-shm" -Destination $oldShm
+            $shmSwapped = $true
+        }
+        if (Test-Path -LiteralPath $databasePath) { Move-Item -LiteralPath $databasePath -Destination $oldDatabase }
+        Move-Item -LiteralPath $stageDatabase -Destination $databasePath
+        $dbSwapped = $true
+
+        if (Test-Path -LiteralPath $envFile) { Move-Item -LiteralPath $envFile -Destination $oldEnv }
+        Move-Item -LiteralPath $stageEnv -Destination $envFile
+        $envSwapped = $true
+
+        if (Test-Path -LiteralPath $storagePath) { Move-Item -LiteralPath $storagePath -Destination $oldStorage }
+        Move-Item -LiteralPath $stageStorage -Destination $storagePath
+        $storageSwapped = $true
+
+        Write-Host "GRAVEL data restored from $BackupDirectory"
+        Write-Host "Pre-restore files were preserved with the suffix .pre-restore-$timestamp"
+    } catch {
+        if ($storageSwapped -and (Test-Path -LiteralPath $storagePath)) { Remove-Item -LiteralPath $storagePath -Recurse -Force }
+        if (Test-Path -LiteralPath $oldStorage) { Move-Item -LiteralPath $oldStorage -Destination $storagePath }
+        if ($envSwapped -and (Test-Path -LiteralPath $envFile)) { Remove-Item -LiteralPath $envFile -Force }
+        if (Test-Path -LiteralPath $oldEnv) { Move-Item -LiteralPath $oldEnv -Destination $envFile }
+        if ($dbSwapped -and (Test-Path -LiteralPath $databasePath)) { Remove-Item -LiteralPath $databasePath -Force }
+        if (Test-Path -LiteralPath $oldDatabase) { Move-Item -LiteralPath $oldDatabase -Destination $databasePath }
+        if ($walSwapped -and (Test-Path -LiteralPath "$databasePath-wal")) { Remove-Item -LiteralPath "$databasePath-wal" -Force }
+        if (Test-Path -LiteralPath $oldWal) { Move-Item -LiteralPath $oldWal -Destination "$databasePath-wal" }
+        if ($shmSwapped -and (Test-Path -LiteralPath "$databasePath-shm")) { Remove-Item -LiteralPath "$databasePath-shm" -Force }
+        if (Test-Path -LiteralPath $oldShm) { Move-Item -LiteralPath $oldShm -Destination "$databasePath-shm" }
+        throw
+    } finally {
+        if ($tempRestoreScript) { Remove-Item -LiteralPath $tempRestoreScript -Force -ErrorAction SilentlyContinue }
+        Remove-Item -LiteralPath $stageDatabase -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stageEnv -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stageStorage -Recurse -Force -ErrorAction SilentlyContinue
+        if ($wasRunning) {
+            & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
+        }
     }
-    if (Test-Path -LiteralPath "$databasePath-shm") {
-        Move-Item -LiteralPath "$databasePath-shm" -Destination $oldShm
-        $shmSwapped = $true
-    }
-    if (Test-Path -LiteralPath $databasePath) { Move-Item -LiteralPath $databasePath -Destination $oldDatabase }
-    Move-Item -LiteralPath $stageDatabase -Destination $databasePath
-    $dbSwapped = $true
-
-    if (Test-Path -LiteralPath $envFile) { Move-Item -LiteralPath $envFile -Destination $oldEnv }
-    Move-Item -LiteralPath $stageEnv -Destination $envFile
-    $envSwapped = $true
-
-    if (Test-Path -LiteralPath $storagePath) { Move-Item -LiteralPath $storagePath -Destination $oldStorage }
-    Move-Item -LiteralPath $stageStorage -Destination $storagePath
-    $storageSwapped = $true
-
-    Write-Host "GRAVEL data restored from $BackupDirectory"
-    Write-Host "Pre-restore files were preserved with the suffix .pre-restore-$timestamp"
-} catch {
-    if ($storageSwapped -and (Test-Path -LiteralPath $storagePath)) { Remove-Item -LiteralPath $storagePath -Recurse -Force }
-    if (Test-Path -LiteralPath $oldStorage) { Move-Item -LiteralPath $oldStorage -Destination $storagePath }
-    if ($envSwapped -and (Test-Path -LiteralPath $envFile)) { Remove-Item -LiteralPath $envFile -Force }
-    if (Test-Path -LiteralPath $oldEnv) { Move-Item -LiteralPath $oldEnv -Destination $envFile }
-    if ($dbSwapped -and (Test-Path -LiteralPath $databasePath)) { Remove-Item -LiteralPath $databasePath -Force }
-    if (Test-Path -LiteralPath $oldDatabase) { Move-Item -LiteralPath $oldDatabase -Destination $databasePath }
-    if ($walSwapped -and (Test-Path -LiteralPath "$databasePath-wal")) { Remove-Item -LiteralPath "$databasePath-wal" -Force }
-    if (Test-Path -LiteralPath $oldWal) { Move-Item -LiteralPath $oldWal -Destination "$databasePath-wal" }
-    if ($shmSwapped -and (Test-Path -LiteralPath "$databasePath-shm")) { Remove-Item -LiteralPath "$databasePath-shm" -Force }
-    if (Test-Path -LiteralPath $oldShm) { Move-Item -LiteralPath $oldShm -Destination "$databasePath-shm" }
-    throw
 } finally {
-    Remove-Item -LiteralPath $tempRestoreScript -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $stageDatabase -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $stageEnv -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $stageStorage -Recurse -Force -ErrorAction SilentlyContinue
-    if ($wasRunning) {
-        & (Join-Path $PSScriptRoot 'Start-Gravel.ps1') -AppRoot $AppRoot -DataRoot $DataRoot -NoBrowser
+    if ($restoreLock -or $LockHeldByUpdate -or $backupLock) {
+        Clear-GravelRestoreLock -DataRoot $DataRoot -BackupDirectory $BackupDirectory
     }
+    if ($backupLock) { Exit-GravelBackupLock $backupLock }
 }

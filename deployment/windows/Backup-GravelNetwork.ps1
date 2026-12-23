@@ -70,6 +70,9 @@ foreach ($named in @(
 }
 
 $restoreInProgress = Test-GravelRestoreInProgress $DataRoot
+if (-not $LockAlreadyHeld) {
+    Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Backup'
+}
 if (-not $LockAlreadyHeld -and $restoreInProgress) {
     throw 'A GRAVEL restore is in progress. Backup aborted before changing any files.'
 }
@@ -83,6 +86,9 @@ $networkStopped = $false
 try {
     if (-not $LockAlreadyHeld) {
         $backupLock = Enter-GravelBackupLock $DataRoot
+        # Recheck after acquiring the backup lock so an update cannot start
+        # between the first check and lock acquisition.
+        Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Backup'
         $restoreInProgress = Test-GravelRestoreInProgress $DataRoot
         if ($restoreInProgress) {
             throw 'A GRAVEL restore is in progress. Backup aborted before changing any files.'

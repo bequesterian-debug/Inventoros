@@ -205,6 +205,10 @@ See `NETWORK-RECOVERY.md` for the full backup policy, strict manifest format, re
   7. Preserves current `.env`, `network.json`, and DPAPI secret intact, keeps the old live DB as `<db>_prerestore_<timestamp>`, and rolls back database names and Storage automatically on failure. The pre-restore backup never stops or restarts the web stack.
 - **Replacement computer recovery:** Run `.\Restore-GravelReplacement.ps1` on a new Windows computer with a new GRAVEL service account. It validates the backup, preserves `.env` (including `APP_KEY`), does not reuse the backed-up DPAPI XML, creates fresh DPAPI credentials and random PostgreSQL role passwords, restores the database and Storage, and validates application access before any service is enabled. See `NETWORK-RECOVERY.md` section 9. The backed-up `postgres-password.xml` cannot be decrypted on another computer or account.
 
+## Safe Application Updates
+
+See `UPDATES.md`. The owner can check the signed HTTPS release feed, download and verify a package, and view update status on the GRAVEL Updates screen. The screen never installs an update. A local operator runs `Apply-GravelUpdate.ps1 -Edition network` on the shop computer. Updates are disabled while no release feed URL and signing public key are configured. The applier coordinates the update, backup, and restore locks, verifies the signed manifest and `runtime/manifest.json` package contents, takes and verifies a Network backup before changing files, and uses `Restore-GravelNetwork.ps1` for rollback. Restoring a pre-update database backup can lose transactions entered after that backup was taken.
+
 ## SQLite-to-PostgreSQL Migration (Optional / Secondary)
 
 Migrating an existing standalone SQLite database into a fresh PostgreSQL network database is intentionally treated as an optional, separate step and does not block core network deployment. Always verify counts, decimal quantities, and receipts in a disposable staging PostgreSQL database before cutover.
