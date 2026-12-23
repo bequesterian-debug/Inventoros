@@ -13,6 +13,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$commonScript = Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1'
+if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
+    throw "Shared network deployment helper not found: $commonScript"
+}
+. $commonScript
+# Never start with a stale credential from the caller's session.
+Clear-GravelDbPasswordEnvironment
+try {
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
@@ -120,12 +128,8 @@ if (-not (Test-Path -LiteralPath $secretFile)) {
     throw "Encrypted PostgreSQL credential not found: $secretFile"
 }
 $securePassword = Import-Clixml -LiteralPath $secretFile
-$passwordPointer = [IntPtr]::Zero
-try {
-    $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
-    $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
-} finally {
-    if ($passwordPointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer) }
+if ($securePassword -isnot [System.Security.SecureString] -or $securePassword.Length -lt 1) {
+    throw "Encrypted PostgreSQL credential '$secretFile' is not a valid non-empty DPAPI SecureString. Re-run the GRAVEL setup under the service account."
 }
 
 $env:GRAVEL_DATA_PATH = $DataRoot
@@ -237,6 +241,7 @@ Wait-GravelPostgresReady $PostgresServiceName ([string]$network.database_host) $
 
 # Verify central PostgreSQL connectivity before starting web processes
 $tempCheckScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-pg-check-" + [guid]::NewGuid().ToString('N') + '.php')
+$dbCheckExitCode = 1
 try {
     [System.IO.File]::WriteAllText($tempCheckScript, @'
 <?php
@@ -252,12 +257,15 @@ foreach (['migrations', 'system_settings', 'organizations', 'users', 'roles'] as
     }
 }
 '@, ([System.Text.UTF8Encoding]::new($false)))
+    Set-GravelDbPasswordEnvironment -SecurePassword $securePassword
     & $phpCliPath $tempCheckScript $AppRoot
-    if ($LASTEXITCODE -ne 0) {
-        throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
-    }
+    $dbCheckExitCode = $LASTEXITCODE
 } finally {
+    Clear-GravelDbPasswordEnvironment
     Remove-Item -LiteralPath $tempCheckScript -Force -ErrorAction SilentlyContinue
+}
+if ($dbCheckExitCode -ne 0) {
+    throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
 }
 
 # Clean up any stale processes started by this script
@@ -288,10 +296,16 @@ if ($LASTEXITCODE -ne 0) {
 $env:PHP_FCGI_MAX_REQUESTS = '500'
 $fcgiOut = Join-Path $logsDir 'php-cgi.out.log'
 $fcgiErr = Join-Path $logsDir 'php-cgi.err.log'
-$fcgiProc = Start-Process -FilePath $phpCgiPath `
-    -ArgumentList @('-b', "127.0.0.1:$FastCgiPort") `
-    -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
-    -RedirectStandardOutput $fcgiOut -RedirectStandardError $fcgiErr
+try {
+    Set-GravelDbPasswordEnvironment -SecurePassword $securePassword
+    $fcgiProc = Start-Process -FilePath $phpCgiPath `
+        -ArgumentList @('-b', "127.0.0.1:$FastCgiPort") `
+        -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput $fcgiOut -RedirectStandardError $fcgiErr
+} finally {
+    Clear-GravelDbPasswordEnvironment
+    $securePassword = $null
+}
 Set-Content -LiteralPath $fastCgiPidFile -Value $fcgiProc.Id -NoNewline
 
 # Start Caddy fronting php-cgi.exe (LAN HTTPS + Tailscale loopback HTTP)
@@ -363,7 +377,7 @@ exit(str_contains($status, ' 200') ? 0 : 1);
     }
 } finally {
     Remove-Item -LiteralPath $tempHealthScript -Force -ErrorAction SilentlyContinue
-    Remove-Item Env:\DB_PASSWORD -ErrorAction SilentlyContinue
+    Clear-GravelDbPasswordEnvironment
 }
 
 if (-not $ready) {
@@ -384,3 +398,7 @@ Write-Host "Browser URL:      $($publicUri.GetLeftPart([UriPartial]::Authority))
 Write-Host "Tailscale proxy:  http://127.0.0.1:$TailscalePort (loopback only; run 'tailscale serve --bg http://127.0.0.1:$TailscalePort')"
 Write-Host "FastCGI loopback: 127.0.0.1:$FastCgiPort (internal only)"
 Write-Host "PostgreSQL:       $($network.database_host):$($network.database_port) (loopback only)"
+} finally {
+    Clear-GravelDbPasswordEnvironment
+    $securePassword = $null
+}

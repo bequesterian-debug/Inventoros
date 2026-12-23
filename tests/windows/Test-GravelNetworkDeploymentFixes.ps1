@@ -1,7 +1,8 @@
 # Focused tests for GRAVEL Network deployment safety corrections:
 # - B2 service-account identity, DataRoot access, and DPAPI credential checks.
-# - B2 SeBatchLogonRight check before password-logon task registration.
+# - B2 SeBatchLogonRight check before password-logon task registration, including group SIDs.
 # - B3 Visual C++ runtime DLL source, signature, architecture, version, and hash checks.
+# - DB_PASSWORD environment cleanup in Start-GravelNetwork.ps1.
 # Uses temporary fixtures, the current test account, and copied signed system/repo
 # DLLs. It does not register tasks, change live services, or use real credentials.
 
@@ -202,17 +203,138 @@ try {
     Assert-True ($registerText -notmatch 'if\s*\(\s*-not\s+\$InteractiveOnly\s*\)\s*\{[^}]*Assert-GravelRegisteringServiceAccount') 'account safety check is not bypassed by InteractiveOnly'
 
     Write-Host 'B2 SeBatchLogonRight checks:'
-    $grantedPolicy = "[Unicode]`n[Version]`nsignature=`"`$CHICAGO`$`"`n[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-544,*$($script:current.Sid)`n"
-    $missingPolicy = "[Unicode]`n[Version]`nsignature=`"`$CHICAGO`$`"`n[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-544,*S-1-5-32-551`n"
-    $absentPolicy = "[Unicode]`n[Version]`nsignature=`"`$CHICAGO`$`"`n[Privilege Rights]`nSeServiceLogonRight = *S-1-5-18`n"
+    $currentGroupSids = @([System.Security.Principal.WindowsIdentity]::GetCurrent().Groups | ForEach-Object { $_.Value } | Where-Object { $_ } | Select-Object -Unique)
+    $otherGroupSid = @('S-1-5-32-544','S-1-5-32-551','S-1-5-32-552','S-1-5-32-547','S-1-5-32-555','S-1-5-32-556','S-1-5-32-558','S-1-5-32-559','S-1-5-32-568','S-1-5-32-569') | Where-Object { $currentGroupSids -notcontains $_ -and $_ -ne $script:current.Sid } | Select-Object -First 1
+    if (-not $otherGroupSid) { $otherGroupSid = 'S-1-5-21-4242424242-4242424242-4242424242-4242' }
+    $grantGroupSid = @($currentGroupSids | Where-Object { $_ -ine $script:current.Sid }) | Select-Object -First 1
+    if (-not $grantGroupSid) { throw 'Current Windows identity has no group SID for batch-logon group tests.' }
+    $policyHeader = "[Unicode]`n[Version]`nsignature=`"`$CHICAGO`$`"`n[Privilege Rights]`n"
+    $grantedPolicy = $policyHeader + "SeBatchLogonRight = *S-1-5-32-544,*$($script:current.Sid)`n"
+    $missingPolicy = $policyHeader + "SeBatchLogonRight = *$otherGroupSid`n"
+    $absentPolicy = $policyHeader + "SeServiceLogonRight = *S-1-5-18`n"
+    $groupGrantedPolicy = $policyHeader + "SeBatchLogonRight = *$grantGroupSid`n"
+    $groupDeniedPolicy = $policyHeader + "SeBatchLogonRight = *$grantGroupSid`nSeDenyBatchLogonRight = *$($script:current.Sid)`n"
+    $directGrantedPolicy = $policyHeader + "SeBatchLogonRight = *$($script:current.Sid)`n"
+    $malformedDenySidPolicy = $policyHeader + "SeBatchLogonRight = *$($script:current.Sid)`nSeDenyBatchLogonRight = *S-1-5-21-not-a-sid`n"
+    $unresolvedDenyName = "$env:COMPUTERNAME\GravelMissingAccount-$([guid]::NewGuid().ToString('N'))"
+    $unresolvedDenyNamePolicy = $policyHeader + "SeBatchLogonRight = *$($script:current.Sid)`nSeDenyBatchLogonRight = *$unresolvedDenyName`n"
+    $malformedDenyLinePolicy = $policyHeader + "SeBatchLogonRight = *$($script:current.Sid)`nSeDenyBatchLogonRight *S-1-5-18`n"
+    $groupDenyOverridesDirectAllowPolicy = $policyHeader + "SeBatchLogonRight = *$($script:current.Sid)`nSeDenyBatchLogonRight = *$grantGroupSid`n"
+    $malformedAllowSidPolicy = $policyHeader + "SeBatchLogonRight = *S-1-5-21-not-a-sid`n"
+    $malformedAllowLinePolicy = $policyHeader + "SeBatchLogonRight *$($script:current.Sid)`n"
+    $otherTokenDirectAllowPolicy = $policyHeader + "SeBatchLogonRight = *$otherGroupSid`n"
     Assert-True (Test-GravelSeBatchLogonRightInPolicy -PolicyText $grantedPolicy -ServiceSid $script:current.Sid) 'SeBatchLogonRight granted is detected by service SID'
     Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $missingPolicy -ServiceSid $script:current.Sid)) 'SeBatchLogonRight missing is detected when only other accounts are listed'
     Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $absentPolicy -ServiceSid $script:current.Sid)) 'missing SeBatchLogonRight policy line is treated as not granted'
+    Assert-True (Test-GravelSeBatchLogonRightInPolicy -PolicyText $groupGrantedPolicy -ServiceSid $script:current.Sid) 'SeBatchLogonRight granted through a Windows group SID is detected'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $groupDeniedPolicy -ServiceSid $script:current.Sid)) 'SeDenyBatchLogonRight for the account overrides a group-granted right'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $malformedDenySidPolicy -ServiceSid $script:current.Sid)) 'malformed SeDenyBatchLogonRight SID fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $unresolvedDenyNamePolicy -ServiceSid $script:current.Sid)) 'unresolved SeDenyBatchLogonRight account name fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $malformedDenyLinePolicy -ServiceSid $script:current.Sid)) 'malformed SeDenyBatchLogonRight policy line fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $groupDenyOverridesDirectAllowPolicy -ServiceSid $script:current.Sid)) 'group-based SeDenyBatchLogonRight overrides a direct allow'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText '' -ServiceSid $script:current.Sid)) 'empty policy data fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText "   `n" -ServiceSid $script:current.Sid)) 'blank policy data fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $malformedAllowSidPolicy -ServiceSid $script:current.Sid)) 'malformed SeBatchLogonRight SID fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $malformedAllowLinePolicy -ServiceSid $script:current.Sid)) 'malformed SeBatchLogonRight policy line fails closed'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $groupGrantedPolicy -ServiceSid $otherGroupSid)) 'group-granted right fails closed when group membership cannot be verified'
+    $badGroupIdentity = [pscustomobject]@{
+        User = [System.Security.Principal.SecurityIdentifier]::new($script:current.Sid)
+        Groups = @('not-a-security-identifier')
+    }
+    $incompleteGroupInfo = ConvertTo-GravelServiceAccountGroupSidInfo -Identity $badGroupIdentity -ServiceSid $script:current.Sid
+    Assert-True ($incompleteGroupInfo.IsCurrentToken -and -not $incompleteGroupInfo.Complete) 'malformed group SID makes group enumeration incomplete'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $directGrantedPolicy -ServiceSid $script:current.Sid -GroupSidInfo $incompleteGroupInfo)) 'incomplete group SID enumeration fails closed even when direct allow exists'
+    $missingGroupsIdentity = [pscustomobject]@{
+        User = [System.Security.Principal.SecurityIdentifier]::new($script:current.Sid)
+        Groups = $null
+    }
+    $missingGroupInfo = ConvertTo-GravelServiceAccountGroupSidInfo -Identity $missingGroupsIdentity -ServiceSid $script:current.Sid
+    Assert-True ($missingGroupInfo.IsCurrentToken -and -not $missingGroupInfo.Complete) 'missing group data makes group enumeration incomplete'
+    Assert-True (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $directGrantedPolicy -ServiceSid $script:current.Sid -GroupSidInfo $missingGroupInfo)) 'missing group data fails closed even when direct allow exists'
+    $otherTokenIdentity = [pscustomobject]@{
+        User = [System.Security.Principal.SecurityIdentifier]::new($script:current.Sid)
+        Groups = @('not-a-security-identifier')
+    }
+    $otherTokenInfo = ConvertTo-GravelServiceAccountGroupSidInfo -Identity $otherTokenIdentity -ServiceSid $otherGroupSid
+    Assert-True (-not $otherTokenInfo.IsCurrentToken -and $otherTokenInfo.Complete -and @($otherTokenInfo.Sids).Count -eq 0) 'non-current SID keeps the direct-SID-only restriction'
+    Assert-True (Test-GravelSeBatchLogonRightInPolicy -PolicyText $otherTokenDirectAllowPolicy -ServiceSid $otherGroupSid -GroupSidInfo $otherTokenInfo) 'direct allow still works for a non-current SID with trusted deny data'
     $batchGranted = Assert-GravelSeBatchLogonRight -ServiceAccount $script:current.Name -ServiceSid $script:current.Sid -PolicyText $grantedPolicy
     Assert-True ($batchGranted -eq $true) 'batch-logon check passes when SeBatchLogonRight is granted'
+    $batchGroupGranted = Assert-GravelSeBatchLogonRight -ServiceAccount $script:current.Name -ServiceSid $script:current.Sid -PolicyText $groupGrantedPolicy
+    Assert-True ($batchGroupGranted -eq $true) 'batch-logon check passes when SeBatchLogonRight is granted through a group SID'
     Assert-Throws {
         Assert-GravelSeBatchLogonRight -ServiceAccount $script:current.Name -ServiceSid $script:current.Sid -PolicyText $missingPolicy
     } 'SeBatchLogonRight.*Local Security Policy' 'batch-logon check stops with administrator instructions when right is missing'
+
+    Write-Host 'DB_PASSWORD environment cleanup:'
+    $fixtureSecretValue = 'fixture-db-password-value'
+    $fixtureSecret = ConvertTo-SecureString $fixtureSecretValue -AsPlainText -Force
+    $cmdPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+    try {
+        Set-GravelDbPasswordEnvironment -SecurePassword $fixtureSecret
+        Assert-True ($env:DB_PASSWORD -eq $fixtureSecretValue) 'DB_PASSWORD is set in the process environment only by the scoped helper'
+        $secretChild = (& $cmdPath /d /c 'if defined DB_PASSWORD (echo set) else (echo clear)' | Out-String).Trim()
+        Assert-True ($secretChild -eq 'set') 'the intended child process can read DB_PASSWORD from the environment'
+        Clear-GravelDbPasswordEnvironment
+        Assert-True ([string]::IsNullOrEmpty($env:DB_PASSWORD) -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process'))) 'DB_PASSWORD is removed from the current process environment'
+        $plainChild = (& $cmdPath /d /c 'if defined DB_PASSWORD (echo set) else (echo clear)' | Out-String).Trim()
+        Assert-True ($plainChild -eq 'clear') 'unrelated child processes started after cleanup do not inherit DB_PASSWORD'
+        [Environment]::SetEnvironmentVariable('DB_PASSWORD', 'stale-fixture-secret', 'Process')
+        Clear-GravelDbPasswordEnvironment
+        Assert-True ([string]::IsNullOrEmpty($env:DB_PASSWORD) -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process'))) 'Clear helper removes a stale DB_PASSWORD set through .NET'
+        Clear-GravelDbPasswordEnvironment
+        Assert-True ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process'))) 'Clear helper succeeds when DB_PASSWORD is already unset'
+    } finally {
+        Clear-GravelDbPasswordEnvironment
+    }
+
+    $startScriptPath = Join-Path $winDir 'Start-GravelNetwork.ps1'
+    $startText = Get-Content -LiteralPath $startScriptPath -Raw
+    $startTokens = $null
+    $startParseErrors = $null
+    $startAst = [System.Management.Automation.Language.Parser]::ParseFile($startScriptPath, [ref]$startTokens, [ref]$startParseErrors)
+    Assert-True ($null -ne $startAst -and @($startParseErrors).Count -eq 0) 'Start-GravelNetwork.ps1 parses without errors'
+    $directAssignments = @($startAst.FindAll({
+        param($node)
+        if ($node -isnot [System.Management.Automation.Language.AssignmentStatementAst]) { return $false }
+        return ($node.Left.Extent.Text -match '(?i)^\$env:DB_PASSWORD$')
+    }, $true))
+    Assert-True ($directAssignments.Count -eq 0) 'Start script never assigns DB_PASSWORD directly; the helper owns the environment variable'
+    $commandNodes = @($startAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
+    $setCalls = @($commandNodes | Where-Object { $_.GetCommandName() -eq 'Set-GravelDbPasswordEnvironment' })
+    $clearCalls = @($commandNodes | Where-Object { $_.GetCommandName() -eq 'Clear-GravelDbPasswordEnvironment' })
+    Assert-True ($setCalls.Count -eq 2) 'Start script sets DB_PASSWORD only for the database preflight check and php-cgi startup'
+    $tryNodes = @($startAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.TryStatementAst] }, $true))
+    $innermostScopes = @()
+    $allProtected = $true
+    foreach ($setCall in $setCalls) {
+        $containing = @($tryNodes | Where-Object {
+            $null -ne $_.Finally -and
+            $_.Body.Extent.StartOffset -le $setCall.Extent.StartOffset -and
+            $setCall.Extent.EndOffset -le $_.Body.Extent.EndOffset
+        } | Sort-Object { $_.Body.Extent.EndOffset - $_.Body.Extent.StartOffset })
+        $innermost = $containing | Select-Object -First 1
+        if ($null -eq $innermost) { $allProtected = $false; continue }
+        $innermostScopes += $innermost.Body.Extent.Text
+        $finallyCommands = @($innermost.Finally.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
+        if (@($finallyCommands | Where-Object { $_.GetCommandName() -eq 'Clear-GravelDbPasswordEnvironment' }).Count -lt 1) {
+            $allProtected = $false
+        }
+    }
+    Assert-True $allProtected 'each DB_PASSWORD set call has an immediate finally block that clears it'
+    $scopeText = $innermostScopes -join "`n"
+    Assert-True ($scopeText -match 'Set-GravelDbPasswordEnvironment' -and $scopeText -match '& \$phpCliPath \$tempCheckScript \$AppRoot') 'database preflight check receives DB_PASSWORD inside its scoped try block'
+    Assert-True ($scopeText -match 'Start-Process -FilePath \$phpCgiPath') 'php-cgi startup receives DB_PASSWORD inside its scoped try block'
+    $topLevelTry = @($startAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $null -ne $_.Finally })
+    $topLevelFinallyClears = $false
+    foreach ($tryNode in $topLevelTry) {
+        $finallyCommands = @($tryNode.Finally.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
+        if (@($finallyCommands | Where-Object { $_.GetCommandName() -eq 'Clear-GravelDbPasswordEnvironment' }).Count -gt 0) { $topLevelFinallyClears = $true }
+    }
+    Assert-True $topLevelFinallyClears 'Start script top-level finally clears DB_PASSWORD on every failure and exit path'
+    $firstClearIndex = $startText.IndexOf('Clear-GravelDbPasswordEnvironment')
+    $firstChildIndex = $startText.IndexOf('& $phpCliPath -r')
+    Assert-True ($firstClearIndex -ge 0 -and $firstChildIndex -gt $firstClearIndex) 'stale DB_PASSWORD is cleared before the first child process starts'
 
     Write-Host 'B3 Visual C++ runtime integrity:'
     $validVc = Assert-GravelVcRuntimeDirectory -Directory $vcSource

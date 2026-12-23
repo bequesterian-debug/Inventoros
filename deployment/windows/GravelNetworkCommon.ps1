@@ -10,6 +10,26 @@ $script:GravelVcRuntimePinnedSha256 = @{
     'vcruntime140_1.dll'  = 'a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63'
 }
 
+function Set-GravelDbPasswordEnvironment {
+    param([Parameter(Mandatory = $true)][System.Security.SecureString]$SecurePassword)
+    Clear-GravelDbPasswordEnvironment
+    $pointer = [IntPtr]::Zero
+    try {
+        $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePassword)
+        $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    } finally {
+        if ($pointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+    }
+}
+
+function Clear-GravelDbPasswordEnvironment {
+    try {
+        [Environment]::SetEnvironmentVariable('DB_PASSWORD', $null, 'Process')
+    } finally {
+        Remove-Item Env:\DB_PASSWORD -ErrorAction SilentlyContinue
+    }
+}
+
 function ConvertTo-GravelSidValue {
     param([Parameter(Mandatory = $true)]$IdentityReference)
     if ($IdentityReference -is [System.Security.Principal.SecurityIdentifier]) {
@@ -253,33 +273,167 @@ function Get-GravelBatchLogonRightPolicyText {
     }
 }
 
+function ConvertTo-GravelServiceAccountGroupSidInfo {
+    param(
+        $Identity,
+        [Parameter(Mandatory = $true)][string]$ServiceSid
+    )
+    $info = [pscustomobject]@{
+        IsCurrentToken = $false
+        Complete = $false
+        Sids = [string[]]@()
+    }
+    if ($null -eq $Identity -or $null -eq $Identity.User -or [string]::IsNullOrWhiteSpace([string]$Identity.User.Value)) {
+        # The current logon token is unavailable, so group trust cannot be evaluated.
+        return $info
+    }
+    if ([string]$Identity.User.Value -ine $ServiceSid) {
+        # Group membership can only be proven for the current logon token.
+        # Preserve the direct-SID-only restriction for every other SID.
+        $info.IsCurrentToken = $false
+        $info.Complete = $true
+        return $info
+    }
+    $info.IsCurrentToken = $true
+    $sids = New-Object System.Collections.Generic.List[string]
+    $complete = $true
+    try {
+        if ($null -eq $Identity.Groups) {
+            $complete = $false
+        } else {
+            foreach ($group in @($Identity.Groups)) {
+                if ($null -eq $group) { $complete = $false; continue }
+                try {
+                    $sid = ConvertTo-GravelSidValue $group
+                } catch {
+                    $complete = $false
+                    continue
+                }
+                if ([string]::IsNullOrWhiteSpace($sid)) { $complete = $false; continue }
+                if (-not $sids.Contains($sid)) { $sids.Add($sid) }
+            }
+        }
+    } catch {
+        $complete = $false
+    }
+    $info.Complete = $complete
+    $info.Sids = [string[]]$sids.ToArray()
+    return $info
+}
+
+function Get-GravelServiceAccountGroupSidInfo {
+    param([Parameter(Mandatory = $true)][string]$ServiceSid)
+    $identity = $null
+    try {
+        $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    } catch {
+        $identity = $null
+    }
+    return ConvertTo-GravelServiceAccountGroupSidInfo -Identity $identity -ServiceSid $ServiceSid
+}
+
+function Get-GravelServiceAccountGroupSids {
+    param([Parameter(Mandatory = $true)][string]$ServiceSid)
+    $info = Get-GravelServiceAccountGroupSidInfo -ServiceSid $ServiceSid
+    if (-not $info.IsCurrentToken -or -not $info.Complete) { return [string[]]@() }
+    return [string[]]$info.Sids
+}
+
+function Get-GravelPolicySidEntries {
+    param(
+        [string]$PolicyText,
+        [Parameter(Mandatory = $true)][string]$RightName
+    )
+    $sids = New-Object System.Collections.Generic.List[string]
+    $complete = $true
+    if ([string]::IsNullOrWhiteSpace($PolicyText)) {
+        return [pscustomobject]@{ Sids = [string[]]@(); Complete = $true }
+    }
+    $assignmentPattern = '^\s*' + [regex]::Escape($RightName) + '\s*=\s*(?<value>.*)$'
+    $mentionPattern = '\b' + [regex]::Escape($RightName) + '\b'
+    foreach ($line in ($PolicyText -split '\r?\n')) {
+        if ($line -match $assignmentPattern) {
+            $value = $Matches['value']
+            foreach ($entry in $value.Split(',')) {
+                $raw = $entry.Trim()
+                if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+                $token = $raw
+                if ($token.StartsWith('*')) { $token = $token.Substring(1).Trim() }
+                if ([string]::IsNullOrWhiteSpace($token)) {
+                    $complete = $false
+                    continue
+                }
+                try {
+                    if ($token -match '^S-1-') {
+                        $entrySid = [System.Security.Principal.SecurityIdentifier]::new($token).Value
+                    } else {
+                        $entrySid = [System.Security.Principal.NTAccount]::new($token).Translate([System.Security.Principal.SecurityIdentifier]).Value
+                    }
+                } catch {
+                    $complete = $false
+                    continue
+                }
+                if ([string]::IsNullOrWhiteSpace($entrySid)) {
+                    $complete = $false
+                    continue
+                }
+                if (-not $sids.Contains($entrySid)) {
+                    $sids.Add($entrySid)
+                }
+            }
+        } elseif ($line -match $mentionPattern) {
+            # A line that names the right but is not a well-formed "Right = value" entry is malformed.
+            $complete = $false
+        }
+    }
+    return [pscustomobject]@{ Sids = [string[]]$sids.ToArray(); Complete = $complete }
+}
+
 function Test-GravelSeBatchLogonRightInPolicy {
     param(
         [string]$PolicyText,
-        [Parameter(Mandatory = $true)][string]$ServiceSid
+        [Parameter(Mandatory = $true)][string]$ServiceSid,
+        $GroupSidInfo
     )
     if ([string]::IsNullOrWhiteSpace($PolicyText)) { return $false }
-    $match = [regex]::Match($PolicyText, '(?im)^\s*SeBatchLogonRight\s*=\s*(?<value>[^\r\n]*)\s*$')
-    if (-not $match.Success) { return $false }
     $expectedSid = $ServiceSid
-    if ($expectedSid -match '^S-1-') {
-        try { $expectedSid = [System.Security.Principal.SecurityIdentifier]::new($expectedSid).Value } catch { return $false }
-    }
-    foreach ($entry in $match.Groups['value'].Value.Split(',')) {
-        $token = $entry.Trim()
-        if ([string]::IsNullOrWhiteSpace($token)) { continue }
-        if ($token.StartsWith('*')) { $token = $token.Substring(1).Trim() }
-        if ([string]::IsNullOrWhiteSpace($token)) { continue }
-        try {
-            if ($token -match '^S-1-') {
-                $entrySid = [System.Security.Principal.SecurityIdentifier]::new($token).Value
-            } else {
-                $entrySid = [System.Security.Principal.NTAccount]::new($token).Translate([System.Security.Principal.SecurityIdentifier]).Value
-            }
-        } catch {
-            continue
+    try {
+        if ($expectedSid -match '^S-1-') {
+            $expectedSid = [System.Security.Principal.SecurityIdentifier]::new($expectedSid).Value
+        } else {
+            $expectedSid = [System.Security.Principal.NTAccount]::new($expectedSid).Translate([System.Security.Principal.SecurityIdentifier]).Value
         }
-        if ($entrySid -ieq $expectedSid) { return $true }
+    } catch {
+        return $false
+    }
+    if ([string]::IsNullOrWhiteSpace($expectedSid)) { return $false }
+    if ($null -eq $GroupSidInfo) {
+        $GroupSidInfo = Get-GravelServiceAccountGroupSidInfo -ServiceSid $expectedSid
+    }
+    if ($null -eq $GroupSidInfo -or -not $GroupSidInfo.Complete) {
+        # Incomplete group enumeration makes deny evaluation untrustworthy: fail closed.
+        return $false
+    }
+    $effectiveSids = New-Object System.Collections.Generic.List[string]
+    $effectiveSids.Add($expectedSid)
+    foreach ($groupSid in @($GroupSidInfo.Sids)) {
+        if (-not [string]::IsNullOrWhiteSpace($groupSid) -and -not $effectiveSids.Contains($groupSid)) {
+            $effectiveSids.Add($groupSid)
+        }
+    }
+    $denyEntries = Get-GravelPolicySidEntries -PolicyText $PolicyText -RightName 'SeDenyBatchLogonRight'
+    if (-not $denyEntries.Complete) { return $false }
+    foreach ($denySid in @($denyEntries.Sids)) {
+        foreach ($sid in $effectiveSids) {
+            if ($denySid -ieq $sid) { return $false }
+        }
+    }
+    $allowEntries = Get-GravelPolicySidEntries -PolicyText $PolicyText -RightName 'SeBatchLogonRight'
+    if (-not $allowEntries.Complete) { return $false }
+    foreach ($allowSid in @($allowEntries.Sids)) {
+        foreach ($sid in $effectiveSids) {
+            if ($allowSid -ieq $sid) { return $true }
+        }
     }
     return $false
 }
@@ -303,7 +457,7 @@ function Assert-GravelSeBatchLogonRight {
         $PolicyText = Get-GravelBatchLogonRightPolicyText
     }
     if (-not (Test-GravelSeBatchLogonRightInPolicy -PolicyText $PolicyText -ServiceSid $ServiceSid)) {
-        throw "Windows account '$ServiceAccount' does not have the 'Log on as a batch job' user right (SeBatchLogonRight). The password-logon server task requires this right, and GRAVEL will not weaken the task to interactive logon. An administrator must grant SeBatchLogonRight to '$ServiceAccount' in Local Security Policy (Local Policies > User Rights Assignment > Log on as a batch job) or with secedit.exe on the shop computer. Sign out and back in (or reboot) if the right was just granted, then re-run Register-GravelNetworkService.ps1 elevated without -InteractiveOnly. Nothing was registered."
+        throw "Windows account '$ServiceAccount' does not have the 'Log on as a batch job' user right (SeBatchLogonRight), directly or through a Windows group membership. The password-logon server task requires this right, and GRAVEL will not weaken the task to interactive logon. An administrator must grant SeBatchLogonRight to '$ServiceAccount' in Local Security Policy (Local Policies > User Rights Assignment > Log on as a batch job) or with secedit.exe on the shop computer. Sign out and back in (or reboot) if the right was just granted, then re-run Register-GravelNetworkService.ps1 elevated without -InteractiveOnly. Nothing was registered."
     }
     return $true
 }
