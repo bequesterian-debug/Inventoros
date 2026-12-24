@@ -110,6 +110,29 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringNotContainsString('http://127.0.0.1:$HttpPort', $start);
     }
 
+    public function test_start_script_reports_and_logs_https_health_diagnostics(): void
+    {
+        $start = $this->source('deployment/windows/Start-GravelNetwork.ps1');
+
+        $this->assertStringContainsString('set_error_handler(static function', $start);
+        $this->assertStringContainsString('$streamError = $message;', $start);
+        $this->assertStringContainsString('restore_error_handler();', $start);
+        $this->assertStringContainsString('$headers = $http_response_header ?? [];', $start);
+        $this->assertStringContainsString("fwrite(STDERR, 'PHP stream error: '", $start);
+        $this->assertStringContainsString("fwrite(STDERR, 'HTTP status: '", $start);
+        $this->assertStringContainsString("fwrite(STDERR, 'Response headers:'", $start);
+        $this->assertStringContainsString("Join-Path \$logsDir 'https-health.log'", $start);
+        $this->assertStringContainsString('[System.IO.File]::AppendAllText($httpsHealthLog', $start);
+        $this->assertStringContainsString('Write-Host $lastHttpsHealthDiagnostic', $start);
+        $this->assertStringNotContainsString('@file_get_contents("https://127.0.0.1:', $start);
+
+        // Diagnostics must not weaken certificate, hostname, or SNI checks.
+        $this->assertStringContainsString("'verify_peer' => true", $start);
+        $this->assertStringContainsString("'verify_peer_name' => true", $start);
+        $this->assertStringContainsString("'peer_name' => \$hostname", $start);
+        $this->assertStringContainsString("'SNI_enabled' => true", $start);
+    }
+
     public function test_network_start_and_initialize_force_https_security_settings(): void
     {
         $start = $this->source('deployment/windows/Start-GravelNetwork.ps1');

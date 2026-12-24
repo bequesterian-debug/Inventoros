@@ -343,14 +343,33 @@ $context = stream_context_create([
         'ignore_errors' => true,
     ],
 ]);
-$body = @file_get_contents("https://127.0.0.1:$port/up", false, $context);
-$status = $http_response_header[0] ?? '';
-exit(str_contains($status, ' 200') ? 0 : 1);
+$streamError = '';
+set_error_handler(static function (int $severity, string $message) use (&$streamError): bool {
+    if ((error_reporting() & $severity) === 0) {
+        return false;
+    }
+    $streamError = $message;
+    return true;
+}, E_WARNING);
+$body = file_get_contents("https://127.0.0.1:$port/up", false, $context);
+restore_error_handler();
+$headers = $http_response_header ?? [];
+$status = $headers[0] ?? '';
+if ($body === false || ! preg_match('/\\s200(?:\\s|$)/', $status)) {
+    fwrite(STDERR, 'PHP stream error: ' . ($streamError !== '' ? $streamError : '(none)') . PHP_EOL);
+    fwrite(STDERR, 'HTTP status: ' . ($status !== '' ? $status : '(no HTTP response)') . PHP_EOL);
+    fwrite(STDERR, 'Response headers:' . PHP_EOL);
+    fwrite(STDERR, $headers !== [] ? implode(PHP_EOL, $headers) . PHP_EOL : '(none received)' . PHP_EOL);
+    exit(1);
+}
+exit(0);
 '@, ([System.Text.UTF8Encoding]::new($false)))
 
     $ready = $false
     $loopbackOk = $false
     $aclFailure = $null
+    $httpsHealthLog = Join-Path $logsDir 'https-health.log'
+    $lastHttpsHealthDiagnostic = $null
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         Start-Sleep -Milliseconds 750
         if (-not (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)) { break }
@@ -366,8 +385,18 @@ exit(str_contains($status, ' 200') ? 0 : 1);
         if (-not (Test-GravelLoopbackOnlyListener $TailscalePort)) { continue }
         $loopbackOk = $true
 
-        & $phpCliPath $tempHealthScript $lanHttpsPort $caCertPath $lanHostname
-        if ($LASTEXITCODE -ne 0) { continue }
+        $healthOutput = @(& $phpCliPath $tempHealthScript $lanHttpsPort $caCertPath $lanHostname 2>&1)
+        $healthExitCode = $LASTEXITCODE
+        if ($healthExitCode -ne 0) {
+            $healthDiagnostic = ($healthOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+            if ([string]::IsNullOrWhiteSpace($healthDiagnostic)) {
+                $healthDiagnostic = "PHP HTTPS health check exited with code $healthExitCode and returned no diagnostic output."
+            }
+            $lastHttpsHealthDiagnostic = "$(Get-Date -Format o) HTTPS health check attempt $($attempt + 1)/20 failed for https://${lanHostname}:$lanHttpsPort/up`r`n$healthDiagnostic"
+            Write-Host $lastHttpsHealthDiagnostic
+            [System.IO.File]::AppendAllText($httpsHealthLog, $lastHttpsHealthDiagnostic + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+            continue
+        }
 
         try {
             Invoke-WebRequest -Uri "http://127.0.0.1:$TailscalePort/up" -UseBasicParsing -TimeoutSec 5 | Out-Null
@@ -388,7 +417,7 @@ if (-not $ready) {
     if (-not $loopbackOk) {
         throw "GRAVEL network server did not confirm loopback-only FastCGI (127.0.0.1:$FastCgiPort) and Tailscale (127.0.0.1:$TailscalePort) listeners. Review $caddyErr and $fcgiErr."
     }
-    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. Review $caddyErr and $fcgiErr."
+    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. Review $caddyErr and $fcgiErr. PHP diagnostics: $httpsHealthLog. Last failure: $lastHttpsHealthDiagnostic"
 }
 
 if ($OpenBrowser) { Start-Process ($publicUri.GetLeftPart([UriPartial]::Authority)) }
