@@ -229,6 +229,24 @@ final class PurchaseOrderReceivingDestinationTest extends TestCase
         $this->assertEquals($this->locationB->id, $line->fresh()->receiving_location_id);
     }
 
+    public function test_a_standalone_planned_line_cannot_be_redirected_to_a_warehouse(): void
+    {
+        [$po, $line] = $this->makeSentPurchaseOrder($this->productA);
+        $standalone = ProductLocation::create([
+            'organization_id' => $this->organization->id, 'warehouse_id' => null,
+            'name' => 'Shop Floor', 'code' => 'SHOP', 'is_active' => true,
+        ]);
+        $line->update(['receiving_location_id' => $standalone->id]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson("/api/v1/purchase-orders/{$po->id}/receive", [
+            'items' => [$this->receipt($line, 3, $this->locationA->id)],
+        ])->assertUnprocessable()->assertJsonValidationErrors('items.0.receiving_location_id');
+
+        $this->assertUnreceived($po, $line);
+        $this->assertEquals($standalone->id, $line->fresh()->receiving_location_id);
+    }
+
     public function test_variant_receipts_book_the_variant_at_the_selected_bin_and_preserve_parent_stock(): void
     {
         [$po, $line, $variant] = $this->variantLine();

@@ -31,7 +31,7 @@ final class VariantReplenishmentService
 
     public static function rules(): array
     {
-        return ['product_variant_id' => ['required', 'integer'], 'warehouse_id' => ['required', 'integer'],
+        return ['product_variant_id' => ['required', 'integer'], 'warehouse_id' => ['nullable', 'integer'],
             'location_id' => ['required', 'integer'], 'supplier_id' => ['required', 'integer'],
             'reorder_point' => ['required', 'integer', 'min:0', 'max:2147483647'],
             'target_stock' => ['required', 'integer', 'gt:reorder_point', 'max:2147483647'],
@@ -49,32 +49,44 @@ final class VariantReplenishmentService
         if ($data['auto_reorder'] ?? false) {
             abort_unless($actor->hasPermission('create_purchase_orders'), 403);
         }
+        $warehouseId = isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null;
         if ($policy !== null) {
             abort_unless((int) $policy->organization_id === (int) $actor->organization_id, 404);
-            if ((int) $data['product_variant_id'] !== (int) $policy->product_variant_id || (int) $data['warehouse_id'] !== (int) $policy->warehouse_id) {
+            $policyWarehouseId = $policy->warehouse_id !== null ? (int) $policy->warehouse_id : null;
+            if ((int) $data['product_variant_id'] !== (int) $policy->product_variant_id || $warehouseId !== $policyWarehouseId) {
                 throw ValidationException::withMessages(['product_variant_id' => 'Create a new policy to change its variant or warehouse.']);
             }
         }
         $org = (int) $actor->organization_id;
         $variant = ProductVariant::where('organization_id', $org)->where('is_active', true)->findOrFail($data['product_variant_id']);
         Product::forOrganization($org)->active()->where('has_variants', true)->where('type', '<>', 'kit')->findOrFail($variant->product_id);
-        $warehouse = Warehouse::forOrganization($org)->where('is_active', true)->findOrFail($data['warehouse_id']);
-        $this->warehouseAccess->authorizeWarehouse($actor, (int) $warehouse->id);
-        ProductLocation::forOrganization($org)->active()->where('warehouse_id', $warehouse->id)->findOrFail($data['location_id']);
+        $warehouse = null;
+        if ($warehouseId !== null) {
+            $warehouse = Warehouse::forOrganization($org)->where('is_active', true)->findOrFail($warehouseId);
+            $this->warehouseAccess->authorizeWarehouse($actor, (int) $warehouse->id);
+            $location = ProductLocation::forOrganization($org)->active()->where('warehouse_id', $warehouse->id)->findOrFail($data['location_id']);
+        } else {
+            $location = ProductLocation::forOrganization($org)->active()->whereNull('warehouse_id')->findOrFail($data['location_id']);
+            $this->warehouseAccess->authorizeLocation($actor, $location);
+        }
         $supplier = Supplier::forOrganization($org)->where('is_active', true)->findOrFail($data['supplier_id']);
         $currency = $supplier->currency ?: Organization::currencyFor($org);
         if (strtoupper($data['currency'] ?? '') !== strtoupper($currency)) {
             throw ValidationException::withMessages(['currency' => 'The supplier currency changed. Review the unit cost before saving.']);
         }
 
-        return DB::transaction(function () use ($actor, $data, $org, $variant, $warehouse, $supplier, $currency, $policy): VariantReplenishmentPolicy {
-            $saved = $policy ?? VariantReplenishmentPolicy::withTrashed()->firstOrCreate([
-                'organization_id' => $org, 'product_variant_id' => $variant->id, 'warehouse_id' => $warehouse->id,
-            ], ['location_id' => $data['location_id'], 'supplier_id' => $supplier->id, 'reorder_point' => $data['reorder_point'],
+        return DB::transaction(function () use ($actor, $data, $org, $variant, $warehouse, $location, $supplier, $currency, $policy): VariantReplenishmentPolicy {
+            $identity = ['organization_id' => $org, 'product_variant_id' => $variant->id, 'warehouse_id' => $warehouse?->id];
+            if ($warehouse === null) {
+                $identity['location_id'] = $location->id;
+            }
+            $saved = $policy ?? VariantReplenishmentPolicy::withTrashed()->firstOrCreate($identity, [
+                'location_id' => $location->id, 'supplier_id' => $supplier->id, 'reorder_point' => $data['reorder_point'],
                 'target_stock' => $data['target_stock'], 'unit_cost' => Money::of($data['unit_cost']), 'currency' => $currency]);
             $saved = VariantReplenishmentPolicy::withTrashed()->where('organization_id', $org)->whereKey($saved->id)->lockForUpdate()->firstOrFail();
             $old = $saved->getAttributes();
             $saved->fill(collect($data)->only(['location_id', 'reorder_point', 'target_stock', 'reorder_quantity', 'minimum_order_quantity', 'supplier_sku'])->all());
+            $saved->warehouse_id = $warehouse?->id;
             $saved->fill(['supplier_id' => $supplier->id, 'unit_cost' => Money::of($data['unit_cost']), 'currency' => strtoupper($currency),
                 'auto_reorder' => (bool) ($data['auto_reorder'] ?? false), 'managed_by' => $actor->id, 'deleted_at' => null])->save();
             $this->log($saved, $actor, 'replenishment_policy_saved', $old, $saved->getAttributes());
@@ -87,7 +99,7 @@ final class VariantReplenishmentService
     {
         abort_unless((int) $policy->organization_id === (int) $actor->organization_id
             && $actor->hasPermission('edit_products') && $actor->hasPermission('view_products'), 403);
-        $this->warehouseAccess->authorizeWarehouse($actor, (int) $policy->warehouse_id);
+        $this->authorizeDestination($actor, $policy->warehouse_id !== null ? (int) $policy->warehouse_id : null, (int) $policy->location_id);
         DB::transaction(function () use ($actor, $policy): void {
             $locked = VariantReplenishmentPolicy::whereKey($policy->id)->lockForUpdate()->firstOrFail();
             $locked->update(['auto_reorder' => false]);
@@ -104,12 +116,18 @@ final class VariantReplenishmentService
         }
         $org = (int) $policies->first()->organization_id;
         $variants = $policies->pluck('product_variant_id')->unique()->all();
-        $onHand = DB::table('variant_location_stocks as bin')->join('product_locations as location', 'location.id', '=', 'bin.location_id')
+        $onHand = [];
+        $onHandRows = DB::table('variant_location_stocks as bin')->join('product_locations as location', 'location.id', '=', 'bin.location_id')
             ->where('bin.organization_id', $org)->where('location.organization_id', $org)->whereNull('location.deleted_at')
-            ->whereIn('bin.product_variant_id', $variants)->groupBy('bin.product_variant_id', 'location.warehouse_id')
-            ->selectRaw('bin.product_variant_id, location.warehouse_id, SUM(bin.quantity) as quantity')->get()
-            ->keyBy(fn ($row) => $row->product_variant_id.':'.$row->warehouse_id);
-        $incoming = DB::table('purchase_order_items as line')->join('purchase_orders as po', 'po.id', '=', 'line.purchase_order_id')
+            ->whereIn('bin.product_variant_id', $variants)->groupBy('bin.product_variant_id', 'location.warehouse_id', 'location.id')
+            ->selectRaw('bin.product_variant_id, location.warehouse_id, location.id as location_id, SUM(bin.quantity) as quantity')->get();
+        foreach ($onHandRows as $row) {
+            $key = $this->forecastScopeKey((int) $row->product_variant_id,
+                $row->warehouse_id !== null ? (int) $row->warehouse_id : null, (int) $row->location_id);
+            $onHand[$key] = ($onHand[$key] ?? 0) + (int) $row->quantity;
+        }
+        $incoming = [];
+        $incomingRows = DB::table('purchase_order_items as line')->join('purchase_orders as po', 'po.id', '=', 'line.purchase_order_id')
             ->join('product_variants as variant', 'variant.id', '=', 'line.product_variant_id')
             ->join('products as product', 'product.id', '=', 'variant.product_id')
             ->join('product_locations as location', 'location.id', '=', DB::raw('COALESCE(line.receiving_location_id, product.location_id)'))
@@ -118,14 +136,20 @@ final class VariantReplenishmentService
             ->whereColumn('line.product_id', 'product.id')
             ->whereIn('line.product_variant_id', $variants)->whereIn('po.status', [PurchaseOrder::STATUS_DRAFT, PurchaseOrder::STATUS_SENT, PurchaseOrder::STATUS_PARTIAL])
             ->where(fn ($q) => $q->whereNull('po.approval_status')->orWhere('po.approval_status', '<>', 'rejected'))
-            ->whereColumn('line.quantity_ordered', '>', 'line.quantity_received')->groupBy('line.product_variant_id', 'location.warehouse_id')
-            ->selectRaw('line.product_variant_id, location.warehouse_id, SUM(line.quantity_ordered - line.quantity_received) as quantity')->get()
-            ->keyBy(fn ($row) => $row->product_variant_id.':'.$row->warehouse_id);
+            ->whereColumn('line.quantity_ordered', '>', 'line.quantity_received')
+            ->groupBy('line.product_variant_id', 'location.warehouse_id', 'location.id')
+            ->selectRaw('line.product_variant_id, location.warehouse_id, location.id as location_id, SUM(line.quantity_ordered - line.quantity_received) as quantity')->get();
+        foreach ($incomingRows as $row) {
+            $key = $this->forecastScopeKey((int) $row->product_variant_id,
+                $row->warehouse_id !== null ? (int) $row->warehouse_id : null, (int) $row->location_id);
+            $incoming[$key] = ($incoming[$key] ?? 0) + (int) $row->quantity;
+        }
 
         return $policies->mapWithKeys(function ($policy) use ($onHand, $incoming): array {
-            $key = $policy->product_variant_id.':'.$policy->warehouse_id;
+            $key = $this->forecastScopeKey((int) $policy->product_variant_id,
+                $policy->warehouse_id !== null ? (int) $policy->warehouse_id : null, (int) $policy->location_id);
 
-            return [$policy->id => $this->quantities($policy, (int) ($onHand[$key]->quantity ?? 0), (int) ($incoming[$key]->quantity ?? 0))];
+            return [$policy->id => $this->quantities($policy, $onHand[$key] ?? 0, $incoming[$key] ?? 0)];
         })->all();
     }
 
@@ -133,7 +157,7 @@ final class VariantReplenishmentService
     {
         abort_unless((int) $actor->organization_id === (int) $policy->organization_id
             && $actor->hasPermission('view_products') && $actor->hasPermission('create_purchase_orders'), 403);
-        $this->warehouseAccess->authorizeWarehouse($actor, (int) $policy->warehouse_id);
+        $this->authorizeDestination($actor, $policy->warehouse_id !== null ? (int) $policy->warehouse_id : null, (int) $policy->location_id);
         if ($automatic) {
             abort_unless($actor->hasPermission('edit_products'), 403);
         }
@@ -149,8 +173,8 @@ final class VariantReplenishmentService
                 // then location/bin. Current locking reads also work inside
                 // an older MySQL repeatable-read caller snapshot.
                 $incoming = $this->incomingLocked($locked);
-                [$product, $variant, $warehouse, $supplier, $locations] = $this->assetsLocked($locked);
-                $this->warehouseAccess->authorizeWarehouse($actor, (int) $warehouse->id);
+                [$product, $variant, $warehouse, $supplier, $locations, $location] = $this->assetsLocked($locked);
+                $this->authorizeDestination($actor, $warehouse?->id, (int) $location->id);
                 $onHand = 0;
                 foreach (DB::table('variant_location_stocks')->where('organization_id', $locked->organization_id)
                     ->where('product_variant_id', $variant->id)->whereIn('location_id', $locations)
@@ -158,8 +182,8 @@ final class VariantReplenishmentService
                     $onHand += (int) $bin->quantity;
                 }
                 $pending = 0;
-                foreach ($locations as $location) {
-                    $pending += $incoming[$location] ?? 0;
+                foreach ($locations as $locationId) {
+                    $pending += $incoming[$locationId] ?? 0;
                 }
                 if (in_array((int) $product->location_id, $locations, true)) {
                     $pending += $incoming[0] ?? 0;
@@ -176,7 +200,7 @@ final class VariantReplenishmentService
                 $po = PurchaseOrder::create(['organization_id' => $locked->organization_id, 'supplier_id' => $supplier->id,
                     'created_by' => $actor->id, 'po_number' => $number, 'status' => PurchaseOrder::STATUS_DRAFT,
                     'currency' => $locked->currency, 'order_date' => now(), 'subtotal' => $subtotal, 'tax' => 0, 'shipping' => 0, 'total' => $subtotal,
-                    'notes' => 'Variant replenishment: '.$variant->sku.'; destination '.$warehouse->name]);
+                    'notes' => 'Variant replenishment: '.$variant->sku.'; destination '.($warehouse?->name ?? $location->name)]);
                 PurchaseOrderItem::create(['purchase_order_id' => $po->id, 'product_id' => $product->id, 'product_variant_id' => $variant->id,
                     'product_name' => $product->name.' ('.$variant->title.')', 'sku' => $variant->sku, 'supplier_sku' => $locked->supplier_sku,
                     'quantity_ordered' => $quantity, 'quantity_received' => 0, 'unit_cost' => $locked->unit_cost,
@@ -228,18 +252,43 @@ final class VariantReplenishmentService
             ->where('has_variants', true)->where('type', '<>', 'kit')->sharedLock()->findOrFail($stub->product_id);
         $variant = ProductVariant::where('organization_id', $policy->organization_id)->where('is_active', true)
             ->where('product_id', $product->id)->sharedLock()->findOrFail($policy->product_variant_id);
-        $warehouse = Warehouse::where('organization_id', $policy->organization_id)->where('is_active', true)->sharedLock()->findOrFail($policy->warehouse_id);
+        $warehouse = $policy->warehouse_id !== null
+            ? Warehouse::where('organization_id', $policy->organization_id)->where('is_active', true)->sharedLock()->findOrFail($policy->warehouse_id)
+            : null;
         $supplier = Supplier::where('organization_id', $policy->organization_id)->where('is_active', true)->sharedLock()->findOrFail($policy->supplier_id);
         if (strtoupper($supplier->currency ?: Organization::currencyFor((int) $policy->organization_id)) !== $policy->currency) {
             throw ValidationException::withMessages(['currency' => 'Review this policy after the supplier currency change.']);
         }
-        $locations = ProductLocation::where('organization_id', $policy->organization_id)->where('warehouse_id', $warehouse->id)
-            ->active()->orderBy('id')->sharedLock()->pluck('id')->map(fn ($id) => (int) $id)->all();
-        if (! in_array((int) $policy->location_id, $locations, true)) {
-            throw ValidationException::withMessages(['location_id' => 'The receiving location is no longer available in this warehouse.']);
+        $locationQuery = ProductLocation::where('organization_id', $policy->organization_id)->active();
+        if ($warehouse !== null) {
+            $locationQuery->where('warehouse_id', $warehouse->id);
+        } else {
+            $locationQuery->whereNull('warehouse_id')->whereKey($policy->location_id);
+        }
+        $locationModels = $locationQuery->orderBy('id')->sharedLock()->get(['id', 'name']);
+        $locations = $locationModels->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $location = $locationModels->firstWhere('id', (int) $policy->location_id);
+        if ($location === null) {
+            throw ValidationException::withMessages(['location_id' => $warehouse !== null
+                ? 'The receiving location is no longer available in this warehouse.'
+                : 'The receiving location is no longer available.']);
         }
 
-        return [$product, $variant, $warehouse, $supplier, $locations];
+        return [$product, $variant, $warehouse, $supplier, $locations, $location];
+    }
+
+    private function authorizeDestination(User $actor, ?int $warehouseId, int $locationId): void
+    {
+        if ($warehouseId !== null) {
+            $this->warehouseAccess->authorizeWarehouse($actor, $warehouseId);
+        } else {
+            $this->warehouseAccess->authorizeLocation($actor, $locationId);
+        }
+    }
+
+    private function forecastScopeKey(int $variantId, ?int $warehouseId, int $locationId): string
+    {
+        return $warehouseId !== null ? "w:{$variantId}:{$warehouseId}" : "l:{$variantId}:{$locationId}";
     }
 
     private function quantities(VariantReplenishmentPolicy $policy, int $onHand, int $incoming): array

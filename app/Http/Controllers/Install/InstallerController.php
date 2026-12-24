@@ -611,10 +611,11 @@ class InstallerController extends Controller
                 GravelRoles::ensureForOrganization($organization);
             }
 
-            // Stock operations need a default bin, but GRAVEL does not expose
-            // warehouse or branch administration. This location is local to
-            // the single business and is not attached to a warehouse.
-            if (config('gravel.offline')) {
+            // Stock operations and replenishment need a default bin, but
+            // GRAVEL does not expose warehouse or branch administration. This
+            // location is local to the single business and is not attached to
+            // a warehouse, for both Network and Offline editions.
+            if (GravelEdition::isGravel()) {
                 ProductLocation::create([
                     'organization_id' => $organization->id,
                     'name' => config('gravel.default_location_name', 'Main Stock'),

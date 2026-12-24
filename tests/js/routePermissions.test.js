@@ -26,3 +26,8 @@ test('any-of and all-of specs', () => {
 test('a route without a permission gate is open', () => {
     assert.equal(canVisit('dashboard', []), true);
 });
+
+test('variant replenishment requires product viewing permission', () => {
+    assert.equal(canVisit('variant-replenishment.index', ['view_products']), true);
+    assert.equal(canVisit('variant-replenishment.index', []), false);
+});

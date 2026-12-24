@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Warehouses;
 
 use App\Models\Inventory\Product;
+use App\Models\Inventory\ProductLocation;
 use App\Models\Inventory\ProductLocationStock;
 use App\Models\Inventory\ProductVariant;
 use App\Models\Inventory\Supplier;
@@ -210,6 +211,37 @@ final class VariantReplenishmentTest extends TestCase
         $this->assertSame(0, $forecasts[$b->id]['incoming']);
         $this->assertSame(52, $this->service->createDraft($this->admin, $a)->items()->sole()->quantity_ordered);
         $this->assertSame(8, $this->service->createDraft($this->admin, $b)->items()->sole()->quantity_ordered);
+    }
+
+    public function test_standalone_locations_have_independent_forecasts_and_drafts(): void
+    {
+        $first = ProductLocation::create(['organization_id' => $this->organization->id, 'warehouse_id' => null,
+            'name' => 'Shop A', 'code' => 'SHOP-A', 'is_active' => true]);
+        $second = ProductLocation::create(['organization_id' => $this->organization->id, 'warehouse_id' => null,
+            'name' => 'Shop B', 'code' => 'SHOP-B', 'is_active' => true]);
+        $policyA = $this->policy(['warehouse_id' => null, 'location_id' => $first->id]);
+        $policyB = $this->policy(['warehouse_id' => null, 'location_id' => $second->id]);
+        VariantLocationStock::updateOrCreate([
+            'organization_id' => $this->organization->id, 'product_variant_id' => $this->variant->id,
+            'location_id' => $first->id,
+        ], ['quantity' => 10]);
+        VariantLocationStock::updateOrCreate([
+            'organization_id' => $this->organization->id, 'product_variant_id' => $this->variant->id,
+            'location_id' => $second->id,
+        ], ['quantity' => 0]);
+
+        $forecasts = $this->service->forecasts(collect([$policyA, $policyB]));
+        $this->assertSame(10, $forecasts[$policyA->id]['on_hand']);
+        $this->assertSame(0, $forecasts[$policyA->id]['suggested_quantity']);
+        $this->assertSame(0, $forecasts[$policyB->id]['on_hand']);
+        $this->assertSame(10, $forecasts[$policyB->id]['suggested_quantity']);
+
+        $po = $this->service->createDraft($this->admin, $policyB);
+        $this->assertNotNull($po);
+        $line = $po->items()->sole();
+        $this->assertSame($second->id, $line->receiving_location_id);
+        $this->assertSame(10, $line->quantity_ordered);
+        $this->assertNull($this->service->createDraft($this->admin, $policyB));
     }
 
     public function test_po_edit_preserves_the_selected_receiving_destination_and_policy_link(): void

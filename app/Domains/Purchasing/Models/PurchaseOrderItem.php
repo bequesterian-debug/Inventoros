@@ -160,8 +160,11 @@ class PurchaseOrderItem extends Model
         if ($overrideLocationId !== null && $this->receiving_location_id !== null) {
             $planned = ProductLocation::withoutGlobalScope(OrganizationScope::class)->withTrashed()
                 ->where('organization_id', $org)->find($this->receiving_location_id);
-            if ($planned === null || ($planned->warehouse_id !== null
-                && (int) $planned->warehouse_id !== (int) $location->warehouse_id)) {
+            $plannedWarehouseId = $planned?->warehouse_id;
+            $selectedWarehouseId = $location->warehouse_id;
+            $sameWarehouseScope = ($plannedWarehouseId === null) === ($selectedWarehouseId === null)
+                && ($plannedWarehouseId === null || (int) $plannedWarehouseId === (int) $selectedWarehouseId);
+            if ($planned === null || ! $sameWarehouseScope) {
                 throw new InvalidStateException('Choose a receiving location in the purchase order line\'s planned warehouse.', 'invalid_receiving_location');
             }
         }

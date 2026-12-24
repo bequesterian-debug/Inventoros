@@ -11,7 +11,7 @@ import PluginSlot from '@/Components/PluginSlot.vue';
 import PageHeader from '@/Components/ui/PageHeader.vue';
 import Button from '@/Components/ui/Button.vue';
 import EmptyState from '@/Components/ui/EmptyState.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { defineAsyncComponent, ref, onMounted, onUnmounted, watch, computed } from 'vue';
 import { Plus, Search, Eye, Pencil, Trash2, Copy, Barcode, ScanLine, AlertTriangle, X, QrCode } from '@lucide/vue';
 
@@ -24,6 +24,8 @@ import { isAtOrBelowMinimum } from '@/lib/productStock';
 import { usePermissions } from '@/composables/usePermissions';
 
 const { hasPermission, canVisit } = usePermissions();
+const page = usePage();
+const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
 
 const { t } = useI18n();
 
@@ -246,7 +248,7 @@ const thClass =
 
         <PageHeader :title="t('products.title')" :description="t('products.subtitle')" :icon="IconInventory" :count="products.total">
             <template #actions>
-                <Button v-if="canVisit('variant-replenishment.index')" variant="secondary" size="sm" as="Link" :href="route('variant-replenishment.index')">{{ t('variantReplenishment.title') }}</Button>
+                <Button v-if="gravelFeatureEnabled('variant_replenishment') && canVisit('variant-replenishment.index')" variant="secondary" size="sm" as="Link" :href="route('variant-replenishment.index')">{{ t('variantReplenishment.title') }}</Button>
                 <Button v-if="canResetStock" variant="secondary" size="sm" as="Link" :href="route('products.stock-reset.preview')">{{ t('stockReset.title') }}</Button>
                 <Button v-if="hasPermission('view_products')" type="button" variant="secondary" size="sm" :title="t('products.scanBarcode')" data-testid="products-scan-button" @click="openScanner">
                     <ScanLine :size="14" />

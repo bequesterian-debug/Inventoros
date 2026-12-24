@@ -92,7 +92,10 @@ class HandleInertiaRequests extends Middleware
             ],
             'gravelOffline' => \App\Support\GravelEdition::isGravel(),
             'gravelEdition' => \App\Support\GravelEdition::current(),
-            'gravelFeatures' => (array) config('gravel.features', []),
+            'gravelFeatures' => [
+                ...(array) config('gravel.features', []),
+                'variant_replenishment' => \App\Support\GravelEdition::featureEnabled('variant_replenishment'),
+            ],
             'pluginMenuItems' => $pluginMenuItems,
             // Pre-built runtime UI bundles of active plugins; app.js import()s
             // each entry so ZIP-installed plugins get UI without an npm build.

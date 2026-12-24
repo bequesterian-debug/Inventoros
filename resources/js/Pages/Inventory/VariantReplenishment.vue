@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import axios from 'axios';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -19,12 +19,13 @@ const editing = ref(null);
 const loading = ref(false);
 const optionsError = ref(false);
 const options = ref({ variants: [], suppliers: [], warehouses: [], locations: [] });
+const hasWarehouses = computed(() => options.value.warehouses.length > 0 || Boolean(editing.value?.warehouse_id));
 const variantSearch = ref('');
 const supplierSearch = ref('');
 const locationSearch = ref('');
 const processingId = ref(null);
 let requestSequence = 0;
-const form = useForm({ product_variant_id: '', warehouse_id: '', location_id: '', supplier_id: '',
+const form = useForm({ product_variant_id: '', warehouse_id: null, location_id: '', supplier_id: '',
     reorder_point: 5, target_stock: 10, reorder_quantity: '', minimum_order_quantity: 1,
     unit_cost: '', currency: props.defaultCurrency, supplier_sku: '', auto_reorder: false });
 const inputClass = 'mt-1 block w-full rounded-md border border-border-subtle bg-surface-canvas px-3 py-2 text-text-primary ds-focus-ring';
@@ -50,7 +51,7 @@ async function loadOptions() {
         if (selected) {
             if (!data.variants.some(v => v.id === selected.product_variant_id)) data.variants.unshift({ id: selected.product_variant_id, label: `${selected.product_name} / ${selected.variant?.sku}` });
             if (!data.suppliers.some(v => v.id === selected.supplier_id)) data.suppliers.unshift(selected.supplier);
-            if (Number(form.warehouse_id) === selected.warehouse_id && !data.locations.some(v => v.id === selected.location_id)) data.locations.unshift(selected.location);
+            if (Number(form.warehouse_id || 0) === Number(selected.warehouse_id || 0) && !data.locations.some(v => v.id === selected.location_id)) data.locations.unshift(selected.location);
         }
         options.value = data;
     } catch {
@@ -66,7 +67,10 @@ function open(policy = null) {
     form.clearErrors();
     variantSearch.value = supplierSearch.value = locationSearch.value = '';
     options.value = { variants: [], suppliers: [], warehouses: [], locations: [] };
-    if (policy) for (const key of Object.keys(form.data())) form[key] = policy[key] ?? '';
+    if (policy) {
+        for (const key of Object.keys(form.data())) form[key] = policy[key] ?? '';
+        form.warehouse_id = policy.warehouse_id ?? null;
+    }
     show.value = true;
     loadOptions();
 }
@@ -79,7 +83,7 @@ function supplierChanged() {
 }
 
 function save() {
-    form.transform(data => ({ ...data, reorder_quantity: data.reorder_quantity || null, supplier_sku: data.supplier_sku || null }));
+    form.transform(data => ({ ...data, warehouse_id: data.warehouse_id || null, reorder_quantity: data.reorder_quantity || null, supplier_sku: data.supplier_sku || null }));
     const settings = { preserveScroll: true, onSuccess: () => { show.value = false; } };
     if (editing.value) form.put(route('variant-replenishment.update', editing.value.id), settings);
     else form.post(route('variant-replenishment.store'), settings);
@@ -115,7 +119,7 @@ function remove(policy) {
         <div class="mt-5 grid gap-4 lg:grid-cols-2">
             <Card v-for="policy in policies.data" :key="policy.id">
                 <h2 class="font-semibold text-text-primary">{{ policy.product_name }} · {{ policy.variant?.title }}</h2>
-                <p class="mt-1 text-sm text-text-secondary">{{ policy.variant?.sku }} · {{ policy.warehouse?.name }}</p>
+                <p class="mt-1 text-sm text-text-secondary">{{ policy.variant?.sku }}<template v-if="policy.warehouse?.name"> · {{ policy.warehouse.name }}</template></p>
                 <dl class="my-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                     <div v-for="key in ['on_hand', 'incoming', 'position', 'suggested_quantity']" :key="key">
                         <dt class="text-text-secondary">{{ t(`variantReplenishment.${key}`) }}</dt>
@@ -123,7 +127,7 @@ function remove(policy) {
                     </div>
                 </dl>
                 <p class="text-sm text-text-secondary">{{ policy.supplier?.name }} · {{ policy.unit_cost }} {{ policy.currency }}</p>
-                <p class="mt-1 text-sm text-text-secondary">{{ t('variantReplenishment.receiveAt', { location: policy.location?.name, warehouse: policy.warehouse?.name }) }}</p>
+                <p class="mt-1 text-sm text-text-secondary">{{ policy.warehouse?.name ? t('variantReplenishment.receiveAt', { location: policy.location?.name, warehouse: policy.warehouse.name }) : policy.location?.name }}</p>
                 <p class="mt-1 text-sm text-text-secondary">{{ t('variantReplenishment.point') }}: {{ policy.reorder_point }} · {{ t('variantReplenishment.target') }}: {{ policy.target_stock }}</p>
                 <p class="mt-1 text-sm text-text-secondary">{{ t(policy.auto_reorder ? 'variantReplenishment.automatic' : 'variantReplenishment.manual') }}</p>
                 <p v-if="!policy.available" role="status" class="mt-2 text-sm text-status-warning">{{ t('variantReplenishment.unavailable') }}</p>
@@ -148,12 +152,12 @@ function remove(policy) {
                         <input v-model="variantSearch" type="search" maxlength="100" :aria-label="t('variantReplenishment.searchVariant')" :disabled="Boolean(editing)" :class="inputClass" @change="loadOptions" />
                         <select id="replenishment-product_variant_id" v-model.number="form.product_variant_id" required :disabled="Boolean(editing) || loading" :class="inputClass"><option value="" disabled>-</option><option v-for="v in options.variants" :key="v.id" :value="v.id">{{ v.label }}</option></select>
                     </label>
-                    <label class="text-sm text-text-secondary">{{ t('nav.warehouses') }}
+                    <label v-if="hasWarehouses" class="text-sm text-text-secondary">{{ t('nav.warehouses') }}
                         <select id="replenishment-warehouse_id" v-model.number="form.warehouse_id" required :disabled="Boolean(editing) || loading" :class="inputClass" @change="form.location_id = ''; loadOptions()"><option value="" disabled>-</option><option v-for="w in options.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select>
                     </label>
                     <label class="text-sm text-text-secondary">{{ t('products.location') }}
                         <input v-model="locationSearch" type="search" maxlength="100" :aria-label="t('variantReplenishment.searchLocation')" :class="inputClass" @change="loadOptions" />
-                        <select id="replenishment-location_id" v-model.number="form.location_id" required :disabled="loading" :class="inputClass"><option value="" disabled>-</option><option v-for="l in options.locations" :key="l.id" :value="l.id">{{ l.name }} {{ l.code }}</option></select>
+                        <select id="replenishment-location_id" v-model.number="form.location_id" required :disabled="loading || (hasWarehouses && !form.warehouse_id)" :class="inputClass"><option value="" disabled>-</option><option v-for="l in options.locations" :key="l.id" :value="l.id">{{ l.name }} {{ l.code }}</option></select>
                     </label>
                     <label class="text-sm text-text-secondary">{{ t('purchaseOrders.supplier') }}
                         <input v-model="supplierSearch" type="search" maxlength="100" :aria-label="t('variantReplenishment.searchSupplier')" :class="inputClass" @change="loadOptions" />

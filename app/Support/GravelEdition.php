@@ -41,6 +41,12 @@ final class GravelEdition
             return true;
         }
 
+        // Offline single-location installs have no warehouse records to plan
+        // against, so variant replenishment stays hidden there.
+        if ($feature === 'variant_replenishment' && self::isOffline()) {
+            return false;
+        }
+
         return (bool) config("gravel.features.{$feature}", true);
     }
 }

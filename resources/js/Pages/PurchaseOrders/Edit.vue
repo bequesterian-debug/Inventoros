@@ -354,7 +354,7 @@ const fieldError = 'mt-1 text-xs text-status-danger';
                         <div class="flex items-start gap-3">
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-medium text-text-primary">{{ item.product_name }}</p>
-                                <p v-if="item.receiving_location" class="text-xs text-text-secondary">{{ t('variantReplenishment.receiveAt', { location: item.receiving_location.name, warehouse: item.receiving_location.warehouse?.name }) }}</p>
+                                <p v-if="item.receiving_location" class="text-xs text-text-secondary">{{ item.receiving_location.warehouse?.name ? t('variantReplenishment.receiveAt', { location: item.receiving_location.name, warehouse: item.receiving_location.warehouse.name }) : item.receiving_location.name }}</p>
                                 <p class="text-xs text-text-tertiary">SKU: {{ item.sku || '-' }}</p>
                                 <p class="text-xs text-text-tertiary">{{ t('purchaseOrders.create.supplierSku') }}: {{ item.supplier_sku || '-' }}</p>
                                 <template v-if="productFor(item.product_id)?.has_variants">

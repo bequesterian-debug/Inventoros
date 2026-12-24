@@ -245,6 +245,7 @@ const sections = computed(() => [
         label: t('nav.sections.stock'),
         items: [
             { icon: IconStockAdjustments, name: t('nav.stockAdjustments'), href: route('stock-adjustments.index'), active: ['stock-adjustments.*'], perm: 'manage_stock' },
+            ...(gravelFeatureEnabled('variant_replenishment') ? [{ icon: IconInventory, name: t('variantReplenishment.title'), href: route('variant-replenishment.index'), active: ['variant-replenishment.*'], perm: 'view_products' }] : []),
             { icon: IconStockByWarehouse, name: t('warehouseStock.title'), href: route('stock.index'), active: ['stock.*'], perm: 'view_products' },
             ...(gravelFeatureEnabled('stock_transfers') ? [{ icon: IconStockTransfers, name: t('nav.stockTransfers'), href: route('stock-transfers.index'), active: ['stock-transfers.*'], perm: 'transfer_stock' }] : []),
             { icon: IconStockAudits, name: t('nav.stockAudits'), href: route('stock-audits.index'), active: ['stock-audits.*'], perm: 'view_stock_audits' },

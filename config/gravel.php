@@ -36,6 +36,9 @@ return [
         'online_updates' => false,
         'work_orders' => false,
         'reservations' => false,
+        // Network Edition exposes variant replenishment without exposing the
+        // wider warehouse, transfer or work-order modules.
+        'variant_replenishment' => true,
         'email' => false,
         'webhooks' => false,
         'shipping' => false,

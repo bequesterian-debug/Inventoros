@@ -16,12 +16,12 @@ import Card from '@/Components/ui/Card.vue';
 import CardHeader from '@/Components/ui/CardHeader.vue';
 import Badge from '@/Components/ui/Badge.vue';
 import Button from '@/Components/ui/Button.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ref, reactive, computed } from 'vue';
 import { useQuickReorder } from '@/composables/useQuickReorder';
 import { usePermissions } from '@/composables/usePermissions';
 import { useI18n } from 'vue-i18n';
-import { IconImportExport, IconStockAdjustments, IconStockTransfers } from '@/icons';
+import { IconImportExport, IconInventory, IconStockAdjustments, IconStockTransfers } from '@/icons';
 import { displayCalendarDate, displayDateTime } from '@/lib/dates';
 import { formatCompactMoney, formatMoney, formatNumber as formatPlainNumber } from '@/lib/money';
 import { categoryBreakdown, periodChange, stockLevel, stockUrgency } from '@/lib/dashboard';
@@ -47,6 +47,9 @@ import {
 } from '@lucide/vue';
 
 const { canVisit } = usePermissions();
+const page = usePage();
+const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
+const variantReplenishmentAvailable = computed(() => gravelFeatureEnabled('variant_replenishment') && canVisit('variant-replenishment.index'));
 const { t, te, n } = useI18n();
 const props = defineProps({
     stats: { type: Object, default: () => ({}) },
@@ -217,6 +220,7 @@ const formatShare = (share) =>
 const quickActions = computed(() =>
     [
         { route: 'products.create', label: t('dashboard.addProduct'), icon: Plus },
+        ...(variantReplenishmentAvailable.value ? [{ route: 'variant-replenishment.index', label: t('variantReplenishment.title'), icon: IconInventory }] : []),
         { route: 'stock-adjustments.create', label: t('nav.stockAdjustments'), icon: IconStockAdjustments },
         { route: 'stock-transfers.create', label: t('nav.stockTransfers'), icon: IconStockTransfers },
         { route: 'import-export.index', label: t('nav.importExport'), icon: IconImportExport },
@@ -341,7 +345,13 @@ const ordersStatusIcon = (status) => (status === 'delivered' ? Check : status ==
                         >
                     </div>
                     <Link
-                        v-if="canVisit('products.index')"
+                        v-if="variantReplenishmentAvailable"
+                        :href="route('variant-replenishment.index')"
+                        class="dashboard-text-link ds-focus-ring"
+                        >{{ t('variantReplenishment.title') }}<ArrowUpRight :size="14" aria-hidden="true"
+                    /></Link>
+                    <Link
+                        v-else-if="canVisit('products.index')"
                         :href="route('products.index', { low_stock: 1 })"
                         class="dashboard-text-link ds-focus-ring"
                         >{{ t('dashboard.viewInventory') }}<ArrowUpRight :size="14" aria-hidden="true"

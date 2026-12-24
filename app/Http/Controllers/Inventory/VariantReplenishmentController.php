@@ -36,11 +36,15 @@ final class VariantReplenishmentController extends Controller
         $page = $query->orderBy('id')->paginate(20)->withQueryString();
         $forecasts = $replenishment->forecasts($page->getCollection());
         $page->through(function ($policy) use ($forecasts): array {
+            $warehouseAvailable = $policy->warehouse_id === null
+                || ($policy->warehouse && ! $policy->warehouse->trashed() && $policy->warehouse->is_active);
+            $locationAvailable = $policy->location && ! $policy->location->trashed() && $policy->location->is_active
+                && ($policy->warehouse_id === null
+                    ? $policy->location->warehouse_id === null
+                    : (int) $policy->location->warehouse_id === (int) $policy->warehouse_id);
             $available = $policy->variant && ! $policy->variant->trashed() && $policy->variant->is_active
                 && $policy->variant->product?->is_active && $policy->variant->product?->has_variants && ! $policy->variant->product?->isKit()
-                && $policy->warehouse && ! $policy->warehouse->trashed() && $policy->warehouse->is_active
-                && $policy->location && ! $policy->location->trashed() && $policy->location->is_active
-                && (int) $policy->location->warehouse_id === (int) $policy->warehouse_id
+                && $warehouseAvailable && $locationAvailable
                 && $policy->supplier && ! $policy->supplier->trashed() && $policy->supplier->is_active
                 && strtoupper($policy->supplier->currency ?: Organization::currencyFor((int) $policy->organization_id)) === $policy->currency;
 
@@ -74,6 +78,10 @@ final class VariantReplenishmentController extends Controller
         if (! empty($data['warehouse_id'])) {
             $access->authorizeWarehouse($request->user(), (int) $data['warehouse_id']);
             $locations = ProductLocation::where('organization_id', $org)->where('warehouse_id', $data['warehouse_id'])->active()
+                ->tap(fn ($q) => Search::apply($q, ['name', 'code'], (string) ($data['location_search'] ?? '')))
+                ->orderBy('name')->limit(25)->get(['id', 'name', 'code']);
+        } elseif ($access->accessibleWarehouseIds($request->user()) === null) {
+            $locations = ProductLocation::where('organization_id', $org)->whereNull('warehouse_id')->active()
                 ->tap(fn ($q) => Search::apply($q, ['name', 'code'], (string) ($data['location_search'] ?? '')))
                 ->orderBy('name')->limit(25)->get(['id', 'name', 'code']);
         }
