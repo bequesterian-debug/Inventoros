@@ -40,7 +40,7 @@ Prepare a disposable SQLite database under `work/qa-browser` and a test-only adm
 .\e2e\prepare-qa.ps1
 ```
 
-To discard and recreate only that disposable QA database, pass `-Reset`. Install locked npm dependencies and Playwright's Chromium browser, then run:
+Re-running `e2e/prepare-qa.ps1` on an existing QA database applies pending migrations and updates the QA login. The seeder uses `firstOrCreate` for the seeded QA product. It keeps an existing product and does not reset its stock or overwrite its values. To discard and recreate only that disposable QA database, pass `-Reset`. This runs `migrate:fresh --force` and removes all data in that QA database. Both QA scripts remove `DB_URL` before they call Laravel and verify the effective SQLite database path before migrations, seeding, or starting the server. `e2e/start-qa-server.ps1` checks migration status first and stops if migrations are pending, with an instruction to run `e2e/prepare-qa.ps1`. Install locked npm dependencies and Playwright's Chromium browser, then run:
 
 ```powershell
 npm ci

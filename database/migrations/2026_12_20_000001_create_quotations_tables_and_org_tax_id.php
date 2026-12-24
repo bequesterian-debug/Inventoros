@@ -111,10 +111,8 @@ return new class extends Migration
         Schema::dropIfExists('quotation_items');
         Schema::dropIfExists('quotations');
 
-        if (Schema::hasColumn('organizations', 'tax_id')) {
-            Schema::table('organizations', function (Blueprint $table): void {
-                $table->dropColumn('tax_id');
-            });
-        }
+        // Keep organizations.tax_id and its data. The column may have existed
+        // before this migration, and dropping a nullable column is less
+        // important than preventing accidental data loss on rollback.
     }
 };
