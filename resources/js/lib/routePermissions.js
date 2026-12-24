@@ -23,6 +23,12 @@ export const ROUTE_PERMISSIONS = {
     "activity-log.index": [
         "view_activity_log"
     ],
+    "admin.gravel-update.index": [
+        "manage_organization"
+    ],
+    "admin.gravel-update.status": [
+        "manage_organization"
+    ],
     "admin.update.backups.list": [
         "manage_organization"
     ],
