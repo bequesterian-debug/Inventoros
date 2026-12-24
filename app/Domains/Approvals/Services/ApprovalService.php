@@ -28,6 +28,7 @@ use App\Domains\Stock\Models\StockTransfer;
 use App\Domains\Stock\Services\StockReservationService;
 use App\Domains\Stock\Services\WarehouseAccessService;
 use App\Models\Scopes\OrganizationScope;
+use App\Support\GravelEdition;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -519,6 +520,10 @@ final class ApprovalService
      */
     private function authorizeDecision(User $user, string $type, Model $subject): void
     {
+        if (! $this->approvalTypeEnabled($type)) {
+            throw ApprovalException::notFound();
+        }
+
         if (! $user->hasPermission(self::permissionFor($type))) {
             throw ApprovalException::forbidden();
         }
@@ -590,12 +595,24 @@ final class ApprovalService
     }
 
     /**
+     * Stock transfers are a dormant module in GRAVEL editions.
+     */
+    private function approvalTypeEnabled(string $type): bool
+    {
+        return $type !== self::STOCK_TRANSFER || GravelEdition::featureEnabled('stock_transfers');
+    }
+
+    /**
      * Resolve a request inside the user's organization.
      *
      * @throws ApprovalException when it does not exist there
      */
     public function find(User $user, string $type, int $id): Model
     {
+        if (! $this->approvalTypeEnabled($type)) {
+            throw ApprovalException::notFound();
+        }
+
         $model = match ($type) {
             self::PURCHASE_ORDER => PurchaseOrder::class,
             self::STOCK_ADJUSTMENT => StockAdjustmentRequest::class,
@@ -625,6 +642,10 @@ final class ApprovalService
         $tokenAllows = TokenAbilities::tokenAllows($user->currentAccessToken());
 
         foreach (self::TYPES as $type) {
+            if (! $this->approvalTypeEnabled($type)) {
+                continue;
+            }
+
             $permission = self::permissionFor($type);
 
             if (! $user->hasPermission($permission) || ! $tokenAllows($permission->value)) {
@@ -671,7 +692,8 @@ final class ApprovalService
         // A scoped API token only sees the kinds of request it has an ability
         // for (raising or deciding them); session auth sees all of its own.
         $tokenAllows = TokenAbilities::tokenAllows($user->currentAccessToken());
-        $visible = fn (string $type): bool => collect(self::REQUEST_ABILITIES[$type])->contains($tokenAllows);
+        $visible = fn (string $type): bool => $this->approvalTypeEnabled($type)
+            && collect(self::REQUEST_ABILITIES[$type])->contains($tokenAllows);
 
         $pos = PurchaseOrder::withoutGlobalScope(OrganizationScope::class)->with(['supplier', 'approvalRequester', 'approver'])
             ->where('organization_id', $orgId)->where('approval_requested_by', $user->id)

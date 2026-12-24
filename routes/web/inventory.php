@@ -151,8 +151,10 @@ Route::middleware('gravel.feature:warehouses')->group(function () {
     Route::post('warehouses/{warehouse}/users', [WarehouseController::class, 'updateUsers'])->name('warehouses.users.update')->middleware('permission:manage_warehouse_users');
     Route::post('warehouses/{warehouse}/set-default', [WarehouseController::class, 'setDefault'])->name('warehouses.set-default')->middleware('permission:edit_warehouses');
     Route::post('/set-warehouse', [WarehouseController::class, 'setActiveWarehouse'])->name('warehouses.set-active');
-    
-    // Stock Transfers - Permission based
+});
+
+// Stock Transfers - Permission based
+Route::middleware('gravel.feature:stock_transfers')->group(function () {
     Route::get('/stock-transfers', [StockTransferController::class, 'index'])->name('stock-transfers.index')->middleware('permission:transfer_stock');
     Route::get('/stock-transfers/create', [StockTransferController::class, 'create'])->name('stock-transfers.create')->middleware('permission:transfer_stock');
     Route::get('/stock-transfers/source-stock', [StockTransferController::class, 'sourceStock'])->name('stock-transfers.source-stock')->middleware('permission:transfer_stock');
@@ -163,8 +165,6 @@ Route::middleware('gravel.feature:warehouses')->group(function () {
     Route::post('/stock-transfers/{stockTransfer}/ship', [StockTransferController::class, 'ship'])->name('stock-transfers.ship')->middleware('permission:transfer_stock');
     Route::post('/stock-transfers/{stockTransfer}/complete', [StockTransferController::class, 'complete'])->name('stock-transfers.complete')->middleware('permission:transfer_stock');
     Route::post('/stock-transfers/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('stock-transfers.cancel')->middleware('permission:transfer_stock');
-    
-    
 });
 
 // Stock Audits - Permission based

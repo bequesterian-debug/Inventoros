@@ -8,6 +8,7 @@ use App\Domains\Stock\Models\StockTransfer;
 use App\Domains\Stock\Services\StockTransferService;
 use App\GraphQL\Concerns\RequiresPermissions;
 use App\GraphQL\Queries\StockTransfersQuery;
+use App\Support\GravelEdition;
 use GraphQL\Error\Error;
 use GraphQL\Type\Definition\Type;
 use Rebing\GraphQL\Support\Facades\GraphQL;
@@ -44,6 +45,10 @@ class TransitionStockTransferMutation extends Mutation
 
     public function resolve($root, array $args)
     {
+        if (! GravelEdition::featureEnabled('stock_transfers')) {
+            throw new Error('Stock transfers are not enabled.');
+        }
+
         $transfer = StockTransfer::forOrganization($this->organizationId())->find($args['id'])
             ?? throw new Error('Stock transfer not found');
 

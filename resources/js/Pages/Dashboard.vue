@@ -222,7 +222,7 @@ const quickActions = computed(() =>
         { route: 'products.create', label: t('dashboard.addProduct'), icon: Plus },
         ...(variantReplenishmentAvailable.value ? [{ route: 'variant-replenishment.index', label: t('variantReplenishment.title'), icon: IconInventory }] : []),
         { route: 'stock-adjustments.create', label: t('nav.stockAdjustments'), icon: IconStockAdjustments },
-        { route: 'stock-transfers.create', label: t('nav.stockTransfers'), icon: IconStockTransfers },
+        ...(gravelFeatureEnabled('stock_transfers') ? [{ route: 'stock-transfers.create', label: t('nav.stockTransfers'), icon: IconStockTransfers }] : []),
         { route: 'import-export.index', label: t('nav.importExport'), icon: IconImportExport },
     ].filter((action) => canVisit(action.route)),
 );

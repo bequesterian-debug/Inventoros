@@ -210,6 +210,13 @@ const pendingApprovalsCount = computed(() => Number(page.props.pendingApprovalsC
 const workspaceName = computed(() => page.props.auth?.organization?.name || 'GRAVEL');
 const workspaceLogo = computed(() => page.props.auth?.organization?.logo_url);
 const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
+// Stock transfer approvals disappear with the feature. Other approval types
+// still open the generic Approvals page.
+const approvalPermissions = computed(() => [
+    'approve_purchase_orders',
+    'approve_stock_adjustments',
+    ...(gravelFeatureEnabled('stock_transfers') ? ['approve_stock_transfers'] : []),
+]);
 
 /**
  * Nav schema. Each section is { id, label, items: [{ icon, name, href, active, perm? }] }.
@@ -228,7 +235,7 @@ const sections = computed(() => [
             ...(gravelFeatureEnabled('returns') ? [{ icon: IconReturns, name: t('nav.returns'), href: route('returns.index'), active: ['returns.*'], perm: 'manage_returns' }] : []),
             { icon: IconPurchaseOrders, name: t('nav.purchaseOrders'), href: route('purchase-orders.index'), active: ['purchase-orders.*'], perm: 'view_purchase_orders' },
             { icon: IconSuppliers, name: t('nav.suppliers'), href: route('suppliers.index'), active: ['suppliers.*'], perm: 'view_suppliers' },
-            { icon: IconApprovals, name: t('nav.approvals'), href: route('approvals.index'), active: ['approvals.*'], perm: ['approve_purchase_orders', 'approve_stock_adjustments', 'approve_stock_transfers'], badge: pendingApprovalsCount.value },
+            { icon: IconApprovals, name: t('nav.approvals'), href: route('approvals.index'), active: ['approvals.*'], perm: approvalPermissions.value, badge: pendingApprovalsCount.value },
         ],
     },
     {

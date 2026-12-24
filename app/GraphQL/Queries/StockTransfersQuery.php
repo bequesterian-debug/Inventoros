@@ -8,7 +8,9 @@ use App\Domains\Stock\Models\StockTransfer;
 use App\Domains\Stock\Services\WarehouseAccessService;
 use App\GraphQL\Concerns\RequiresPermissions;
 use App\GraphQL\Support\ListResourceLimits;
+use App\Support\GravelEdition;
 use App\Support\Search;
+use GraphQL\Error\Error;
 use GraphQL\Type\Definition\Type;
 use Rebing\GraphQL\Support\Facades\GraphQL;
 use Rebing\GraphQL\Support\Query;
@@ -46,6 +48,10 @@ class StockTransfersQuery extends Query
 
     public function resolve($root, array $args)
     {
+        if (! GravelEdition::featureEnabled('stock_transfers')) {
+            throw new Error('Stock transfers are not enabled.');
+        }
+
         return StockTransfer::with([...self::WITH, ...ListResourceLimits::eager('items')])
             ->forOrganization($this->organizationId())
             ->tap(fn ($q) => app(WarehouseAccessService::class)->scopeByAnyLocation($q, $this->actor(), ['from_location_id', 'to_location_id']))

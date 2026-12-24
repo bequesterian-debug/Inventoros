@@ -1,5 +1,5 @@
 <script setup>
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { computed, watch } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -8,6 +8,8 @@ import Card from '@/Components/ui/Card.vue';
 import Button from '@/Components/ui/Button.vue';
 
 const props = defineProps({ preview: Object, token: String, organizationName: String, pendingRun: String });
+const page = usePage();
+const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
 const { t, te } = useI18n();
 const form = useForm({ token: props.token, confirmation: '', reason: '', password: '' });
 watch(() => props.token, (token) => {
@@ -22,7 +24,7 @@ const rows = computed(() => [
 ]);
 const blockers = computed(() => [
     ['reservations', 'reservations.title', 'reservations.index'],
-    ['transfers', 'stockTransfers.title', 'stock-transfers.index'],
+    ['transfers', 'stockTransfers.title', gravelFeatureEnabled('stock_transfers') ? 'stock-transfers.index' : null],
     ['audits', 'nav.stockAudits', 'stock-audits.index'],
     ['production', 'workOrders.title', 'work-orders.index'],
     ['serials', 'stockReset.reservedSerials', null],

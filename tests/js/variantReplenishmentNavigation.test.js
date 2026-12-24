@@ -65,7 +65,8 @@ function navigationStubs() {
                 return `
                     import { defineComponent, h } from 'vue';
                     export default defineComponent({
-                        setup: () => () => h('div', { class: 'nav-test-stub' }),
+                        inheritAttrs: false,
+                        setup: (_, { slots }) => () => h('div', { class: 'nav-test-stub' }, slots.default?.()),
                     });
                 `;
             }
@@ -78,6 +79,8 @@ let server;
 let AppLayout;
 let Dashboard;
 let ProductsIndex;
+let SettingsOrganizationIndex;
+let ResetStock;
 
 before(async () => {
     server = await createServer({
@@ -95,6 +98,8 @@ before(async () => {
     AppLayout = (await server.ssrLoadModule('/resources/js/Layouts/AppLayout.vue')).default;
     Dashboard = (await server.ssrLoadModule('/resources/js/Pages/Dashboard.vue')).default;
     ProductsIndex = (await server.ssrLoadModule('/resources/js/Pages/Products/Index.vue')).default;
+    SettingsOrganizationIndex = (await server.ssrLoadModule('/resources/js/Pages/Settings/Organization/Index.vue')).default;
+    ResetStock = (await server.ssrLoadModule('/resources/js/Pages/Products/ResetStock.vue')).default;
 });
 
 after(async () => {
@@ -110,19 +115,21 @@ function route(name) {
     }
     if (name === 'variant-replenishment.index') return '/variant-replenishment';
     if (name === 'products.index') return '/products';
+    if (name === 'stock-transfers.index') return '/stock-transfers';
+    if (name === 'stock-transfers.create') return '/stock-transfers/create';
     return `/__route/${name}`;
 }
 route.current = () => false;
 route.has = () => true;
 
-function setPage({ offline = true, variantReplenishment = true, permissions = ['view_products'] } = {}) {
+function setPage({ offline = true, variantReplenishment = true, stockTransfers = false, permissions = ['view_products'] } = {}) {
     globalThis.__NAV_TEST_PAGE__ = {
         props: {
             gravelOffline: offline,
             gravelFeatures: {
                 variant_replenishment: variantReplenishment,
                 warehouses: false,
-                stock_transfers: false,
+                stock_transfers: stockTransfers,
             },
             auth: {
                 permissions,
@@ -194,4 +201,99 @@ test('offline edition and missing permission hide every rendered replenishment l
     route.current = () => false;
     assert.ok(!hasLink(await render(ProductsIndex, productsProps), '/variant-replenishment', 'Variant replenishment'));
     assert.ok(!hasLink(await render(Dashboard, dashboardProps), '/variant-replenishment', 'Variant replenishment'));
+});
+
+const settingsProps = {
+    organization: { name: 'Fresh Shop', logo_url: null },
+    user: {},
+    approvalSettings: { stock_transfers_enabled: true },
+    backorderSettings: {},
+    can: { manageOrganization: true, viewUsers: false },
+    portal: { enabled: false, login_url: null },
+    currencies: [],
+    timezones: [],
+};
+
+const resetStockProps = {
+    preview: {
+        counts: {
+            products: 0,
+            product_variants: 0,
+            product_location_stocks: 0,
+            variant_location_stocks: 0,
+            product_serials: 0,
+            product_batches: 0,
+        },
+        blockers: {
+            reservations: 0,
+            transfers: 1,
+            audits: 0,
+            production: 0,
+            serials: 0,
+            integrity: 0,
+            limit: 0,
+        },
+        blocked: true,
+    },
+    token: 'token',
+    organizationName: 'Fresh Shop',
+    pendingRun: null,
+};
+
+test('stock transfers stay hidden in GRAVEL and return on reactivation and hosted installs', async () => {
+    const permissions = ['view_products', 'create_products', 'manage_stock', 'transfer_stock', 'export_data'];
+
+    route.current = (pattern) => pattern === 'stock.*';
+    setPage({ offline: true, permissions, stockTransfers: false });
+    assert.ok(!hasLink(await render(AppLayout), '/stock-transfers', 'Stock Transfers'), 'sidebar link is hidden');
+
+    route.current = () => false;
+    const dashboard = await render(Dashboard, dashboardProps);
+    assert.ok(!hasLink(dashboard, '/stock-transfers/create', 'Stock Transfers'), 'dashboard action is hidden');
+    assert.ok(hasLink(dashboard, '/__route/stock-adjustments.create', 'Stock Adjustments'), 'other actions remain');
+
+    const settings = await render(SettingsOrganizationIndex, settingsProps);
+    assert.ok(!settings.includes('Stock transfers need approval before they ship'), 'approval setting is hidden');
+    const reset = await render(ResetStock, resetStockProps);
+    assert.ok(!hasLink(reset, '/stock-transfers', 'Stock Transfers'), 'reset blocker has no link');
+    assert.ok(reset.includes('Stock Transfers'), 'reset blocker label remains');
+
+    route.current = (pattern) => pattern === 'stock.*';
+    setPage({ offline: true, permissions, stockTransfers: true });
+    assert.ok(hasLink(await render(AppLayout), '/stock-transfers', 'Stock Transfers'), 'sidebar link returns');
+    route.current = () => false;
+    assert.ok(hasLink(await render(Dashboard), '/stock-transfers/create', 'Stock Transfers'), 'dashboard action returns');
+    assert.ok((await render(SettingsOrganizationIndex, settingsProps)).includes('Stock transfers need approval before they ship'), 'approval setting returns');
+    assert.ok(hasLink(await render(ResetStock, resetStockProps), '/stock-transfers', 'Stock Transfers'), 'reset blocker link returns');
+
+    // Hosted Inventoros ignores the GRAVEL flag.
+    route.current = (pattern) => pattern === 'stock.*';
+    setPage({ offline: false, permissions, stockTransfers: false });
+    assert.ok(hasLink(await render(AppLayout), '/stock-transfers', 'Stock Transfers'), 'hosted sidebar link remains');
+    route.current = () => false;
+    assert.ok(hasLink(await render(Dashboard), '/stock-transfers/create', 'Stock Transfers'), 'hosted dashboard action remains');
+    assert.ok((await render(SettingsOrganizationIndex, settingsProps)).includes('Stock transfers need approval before they ship'), 'hosted approval setting remains');
+});
+
+test('GRAVEL hides the Approvals link for transfer-only approvers while Stock Transfers are disabled', async () => {
+    route.current = () => false;
+    setPage({ offline: true, permissions: ['approve_stock_transfers'], stockTransfers: false });
+    const layout = await render(AppLayout);
+    assert.ok(!hasLink(layout, '/__route/approvals.index', 'Approvals'), 'Approvals link is hidden');
+});
+
+test('the Approvals link returns for transfer-only approvers when Stock Transfers are enabled', async () => {
+    route.current = () => false;
+    setPage({ offline: true, permissions: ['approve_stock_transfers'], stockTransfers: true });
+    const layout = await render(AppLayout);
+    assert.ok(hasLink(layout, '/__route/approvals.index', 'Approvals'), 'Approvals link is visible');
+});
+
+test('the Approvals link stays visible for other approval permissions while Stock Transfers are disabled', async () => {
+    route.current = () => false;
+    setPage({ offline: true, permissions: ['approve_purchase_orders'], stockTransfers: false });
+    assert.ok(hasLink(await render(AppLayout), '/__route/approvals.index', 'Approvals'), 'purchase order approver keeps the link');
+
+    setPage({ offline: true, permissions: ['approve_stock_adjustments'], stockTransfers: false });
+    assert.ok(hasLink(await render(AppLayout), '/__route/approvals.index', 'Approvals'), 'stock adjustment approver keeps the link');
 });

@@ -8,6 +8,7 @@ use App\Domains\Platform\Exceptions\BusinessRuleException;
 use App\Domains\Stock\Models\StockTransfer;
 use App\Domains\Stock\Services\StockTransferService;
 use App\Mcp\Support\UntrustedText;
+use App\Support\GravelEdition;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -34,6 +35,10 @@ class TransitionStockTransferTool extends McpTool
     {
         // Agents copy tool output into write calls; never store the envelope.
         UntrustedText::stripArguments($request);
+
+        if (! GravelEdition::featureEnabled('stock_transfers')) {
+            return Response::error('Stock transfers are not enabled.');
+        }
 
         $this->authorize(['transfer_stock']);
         $data = $request->validate([

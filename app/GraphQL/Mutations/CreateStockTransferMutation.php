@@ -7,6 +7,8 @@ namespace App\GraphQL\Mutations;
 use App\Domains\Stock\Services\StockTransferService;
 use App\GraphQL\Concerns\RequiresPermissions;
 use App\GraphQL\Queries\StockTransfersQuery;
+use App\Support\GravelEdition;
+use GraphQL\Error\Error;
 use GraphQL\Type\Definition\Type;
 use Illuminate\Validation\Rule;
 use Rebing\GraphQL\Support\Facades\GraphQL;
@@ -64,6 +66,10 @@ class CreateStockTransferMutation extends Mutation
 
     public function resolve($root, array $args)
     {
+        if (! GravelEdition::featureEnabled('stock_transfers')) {
+            throw new Error('Stock transfers are not enabled.');
+        }
+
         $transfer = $this->attempt(fn () => app(StockTransferService::class)->create($this->organizationId(), $this->actor(), $args));
 
         return $transfer->load(StockTransfersQuery::WITH);

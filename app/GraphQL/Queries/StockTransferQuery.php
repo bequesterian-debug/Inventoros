@@ -8,6 +8,7 @@ use App\Domains\Stock\Models\StockTransfer;
 use App\Domains\Stock\Services\StockTransferService;
 use App\GraphQL\Concerns\RequiresPermissions;
 use App\GraphQL\Support\ListResourceLimits;
+use App\Support\GravelEdition;
 use GraphQL\Error\Error;
 use GraphQL\Type\Definition\Type;
 use Rebing\GraphQL\Support\Facades\GraphQL;
@@ -41,6 +42,10 @@ class StockTransferQuery extends Query
 
     public function resolve($root, array $args)
     {
+        if (! GravelEdition::featureEnabled('stock_transfers')) {
+            throw new Error('Stock transfers are not enabled.');
+        }
+
         $transfer = StockTransfer::with([...StockTransfersQuery::WITH, ...ListResourceLimits::eager('items')])
             ->forOrganization($this->organizationId())
             ->find($args['id']) ?? throw new Error('Stock transfer not found');

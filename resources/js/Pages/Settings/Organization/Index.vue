@@ -6,7 +6,7 @@ import SectionPanel from '@/Components/ui/SectionPanel.vue';
 import Card from '@/Components/ui/Card.vue';
 import Button from '@/Components/ui/Button.vue';
 import Badge from '@/Components/ui/Badge.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { ExternalLink, Users } from '@lucide/vue';
 
@@ -14,6 +14,8 @@ import { useI18n } from 'vue-i18n';
 import { usePermissions } from '@/composables/usePermissions';
 
 const { canVisit } = usePermissions();
+const page = usePage();
+const gravelFeatureEnabled = (feature) => !page.props.gravelOffline || page.props.gravelFeatures?.[feature] !== false;
 const props = defineProps({
     organization: Object,
     user: Object,
@@ -413,7 +415,7 @@ const tabs = computed(() => [
                         </fieldset>
 
                         <!-- Stock transfers -->
-                        <label :class="toggleRow">
+                        <label v-if="gravelFeatureEnabled('stock_transfers')" :class="toggleRow">
                             <input v-model="approvalsForm.stock_transfers_enabled" type="checkbox" :class="toggleBox" :disabled="!canManage" />
                             <span>
                                 <span class="block text-sm font-medium text-text-primary">{{ t('approvals.settings.stockTransfers') }}</span>
