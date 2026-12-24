@@ -890,3 +890,246 @@ function Install-GravelNetworkFiles {
         }
     }
 }
+
+function ConvertTo-GravelCanonicalListenerAddress {
+    param([string]$Address)
+    $value = ([string]$Address).Trim()
+    if ($value.StartsWith('[') -and $value.EndsWith(']')) {
+        $value = $value.Substring(1, $value.Length - 2)
+    }
+    if ($value -match '(?i)^::ffff:(127\.0\.0\.1)$') {
+        return $Matches[1]
+    }
+    return $value
+}
+
+function ConvertFrom-GravelNetstatListenerLines {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [AllowEmptyCollection()][string[]]$Lines = @()
+    )
+    $entries = New-Object System.Collections.Generic.List[object]
+    foreach ($line in @($Lines)) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        if ($line -notmatch '(?i)^\s*TCP\s+(?<local>\S+)\s+(?<foreign>\S+)\s+(?<state>\S+)\s+(?<pid>\d+)\s*$') { continue }
+        $local = $Matches['local']
+        $foreign = $Matches['foreign']
+        $state = $Matches['state']
+        $owningProcess = 0
+        if (-not [int]::TryParse($Matches['pid'], [ref]$owningProcess)) { continue }
+        # The Windows state word is localized. A listening socket has no foreign peer.
+        $isListening = ($state -ieq 'LISTENING') -or ($foreign -match '^(?:0\.0\.0\.0|\[::\]|\[::ffff:0\.0\.0\.0\]|::):0$')
+        if (-not $isListening) { continue }
+        $rawAddress = ''
+        $localPort = 0
+        if ($local.StartsWith('[')) {
+            $separator = $local.LastIndexOf(']:')
+            if ($separator -lt 1) { continue }
+            $rawAddress = $local.Substring(1, $separator - 1)
+            if (-not [int]::TryParse($local.Substring($separator + 2), [ref]$localPort)) { continue }
+        } else {
+            $separator = $local.LastIndexOf(':')
+            if ($separator -lt 1) { continue }
+            $rawAddress = $local.Substring(0, $separator)
+            if (-not [int]::TryParse($local.Substring($separator + 1), [ref]$localPort)) { continue }
+        }
+        if ($localPort -ne $Port) { continue }
+        $entries.Add([pscustomobject]@{
+            Port = $Port
+            Address = (ConvertTo-GravelCanonicalListenerAddress $rawAddress)
+            RawAddress = $rawAddress
+            OwningProcess = $owningProcess
+        })
+    }
+    return @($entries.ToArray())
+}
+
+function Get-GravelTcpListenerEntries {
+    param([Parameter(Mandatory = $true)][int]$Port)
+    $entries = New-Object System.Collections.Generic.List[object]
+    $useFallback = $true
+    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
+        try {
+            foreach ($connection in @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction Stop)) {
+                $rawAddress = [string]$connection.LocalAddress
+                $entries.Add([pscustomobject]@{
+                    Port = $Port
+                    Address = (ConvertTo-GravelCanonicalListenerAddress $rawAddress)
+                    RawAddress = $rawAddress
+                    OwningProcess = [int]$connection.OwningProcess
+                })
+            }
+            $useFallback = $false
+        } catch {
+            $useFallback = $true
+        }
+    }
+    if ($useFallback) {
+        $lines = @()
+        foreach ($protocol in @('tcp', 'tcpv6')) {
+            try { $lines += @(& netstat.exe -ano -p $protocol 2>$null) } catch { }
+        }
+        foreach ($entry in @(ConvertFrom-GravelNetstatListenerLines -Port $Port -Lines $lines)) {
+            $entries.Add($entry)
+        }
+    }
+    return @($entries.ToArray())
+}
+
+function Get-GravelListenerReadiness {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [int]$ExpectedProcessId = 0,
+        [AllowNull()][object[]]$Listeners
+    )
+    if (-not $PSBoundParameters.ContainsKey('Listeners')) {
+        $Listeners = @(Get-GravelTcpListenerEntries -Port $Port)
+    }
+    $entries = @($Listeners | Where-Object {
+        if ($null -eq $_) { return $false }
+        if ($_.PSObject.Properties['Port'] -and [int]$_.Port -ne $Port) { return $false }
+        return $true
+    })
+    if ($entries.Count -eq 0) {
+        return [pscustomobject]@{
+            Ready = $false
+            Reason = 'Absent'
+            Port = $Port
+            ExpectedProcessId = $ExpectedProcessId
+            Listeners = @()
+            Message = "No TCP listener is bound on port $Port (expected 127.0.0.1:$Port)."
+        }
+    }
+    $nonLoopback = @($entries | Where-Object {
+        $address = ConvertTo-GravelCanonicalListenerAddress ([string]$_.Address)
+        return ($address -ne '127.0.0.1')
+    })
+    if ($nonLoopback.Count -gt 0) {
+        $observed = ($nonLoopback | ForEach-Object { "$($_.Address):$Port (PID $($_.OwningProcess))" }) -join ', '
+        return [pscustomobject]@{
+            Ready = $false
+            Reason = 'NonLoopback'
+            Port = $Port
+            ExpectedProcessId = $ExpectedProcessId
+            Listeners = $entries
+            Message = "Port $Port has a listener that is not bound exclusively to 127.0.0.1: $observed."
+        }
+    }
+    if ($ExpectedProcessId -gt 0) {
+        $wrongOwner = @($entries | Where-Object { [int]$_.OwningProcess -ne $ExpectedProcessId })
+        if ($wrongOwner.Count -gt 0) {
+            $observed = ($wrongOwner | ForEach-Object { "$($_.Address):$Port (PID $($_.OwningProcess))" }) -join ', '
+            return [pscustomobject]@{
+                Ready = $false
+                Reason = 'WrongOwner'
+                Port = $Port
+                ExpectedProcessId = $ExpectedProcessId
+                Listeners = $entries
+                Message = "Port $Port is owned by a different process than the launched PID ${ExpectedProcessId}: $observed."
+            }
+        }
+    }
+    return [pscustomobject]@{
+        Ready = $true
+        Reason = 'Ready'
+        Port = $Port
+        ExpectedProcessId = $ExpectedProcessId
+        Listeners = $entries
+        Message = "Port $Port is bound exclusively to 127.0.0.1 and owned by PID $ExpectedProcessId."
+    }
+}
+
+function Format-GravelListenerState {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [int]$ExpectedProcessId = 0,
+        [AllowNull()][object[]]$Listeners
+    )
+    if ($null -eq $Listeners) {
+        $Listeners = @(Get-GravelTcpListenerEntries -Port $Port)
+    }
+    $entries = @($Listeners | Where-Object { $null -ne $_ })
+    if ($entries.Count -eq 0) {
+        return "port ${Port}: no listener observed (expected 127.0.0.1:$Port, PID $ExpectedProcessId)"
+    }
+    $observed = ($entries | ForEach-Object { "$($_.Address):$Port (PID $($_.OwningProcess))" }) -join ', '
+    return "port ${Port}: $observed (expected 127.0.0.1:$Port, PID $ExpectedProcessId)"
+}
+
+function Wait-GravelListenerReady {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [int]$ExpectedProcessId = 0,
+        [ValidateRange(1, 600)][int]$TimeoutSeconds = 60,
+        [ValidateRange(50, 5000)][int]$PollMilliseconds = 500,
+        [scriptblock]$ListenerProvider
+    )
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $last = $null
+    while ($true) {
+        if ($ListenerProvider) {
+            $listeners = @(& $ListenerProvider)
+        } else {
+            $listeners = @(Get-GravelTcpListenerEntries -Port $Port)
+        }
+        $last = Get-GravelListenerReadiness -Port $Port -ExpectedProcessId $ExpectedProcessId -Listeners $listeners
+        if ($last.Ready -or $last.Reason -in @('NonLoopback', 'WrongOwner')) {
+            return $last
+        }
+        $remaining = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
+        if ($remaining -le 0) { break }
+        $sleep = [int][Math]::Min([double]$PollMilliseconds, $remaining)
+        if ($sleep -lt 1) { $sleep = 1 }
+        Start-Sleep -Milliseconds $sleep
+    }
+    return $last
+}
+
+function Stop-GravelLaunchedProcess {
+    param(
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [string]$ExpectedName,
+        [datetime]$StartedAtUtc = [datetime]::MinValue,
+        [string]$PidFile
+    )
+    $stopped = $false
+    if ($ProcessId -gt 0) {
+        $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+        if ($process) {
+            $nameMatches = $true
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedName)) {
+                $expectedProcessName = [System.IO.Path]::GetFileNameWithoutExtension($ExpectedName.Trim())
+                $nameMatches = ($process.ProcessName -ieq $expectedProcessName)
+            }
+            $timeMatches = $true
+            if ($StartedAtUtc -ne [datetime]::MinValue) {
+                try {
+                    $actualStart = $process.StartTime.ToUniversalTime()
+                    $timeMatches = ([Math]::Abs(($actualStart - $StartedAtUtc).TotalSeconds) -le 2)
+                } catch {
+                    $timeMatches = $false
+                }
+            }
+            if (-not $nameMatches -or -not $timeMatches) {
+                Write-Warning "Refusing to stop PID $ProcessId because it is not the process launched by this startup invocation."
+                return $false
+            }
+            try {
+                Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+                $stopped = $true
+            } catch {
+                Write-Warning "Could not stop PID $ProcessId : $($_.Exception.Message)"
+                return $false
+            }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PidFile) -and (Test-Path -LiteralPath $PidFile -PathType Leaf)) {
+        try {
+            $text = (Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim()
+            if ($text -eq [string]$ProcessId) {
+                Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+            }
+        } catch { }
+    }
+    return $stopped
+}

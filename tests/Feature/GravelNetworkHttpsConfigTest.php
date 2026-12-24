@@ -133,6 +133,35 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringContainsString("'SNI_enabled' => true", $start);
     }
 
+    public function test_start_script_waits_for_delayed_loopback_listeners_and_cleans_up_only_launched_processes(): void
+    {
+        $start = $this->source('deployment/windows/Start-GravelNetwork.ps1');
+        $common = $this->source('deployment/windows/GravelNetworkCommon.ps1');
+
+        $this->assertStringContainsString('listenerTimeoutSeconds = 90', $start);
+        $this->assertStringContainsString('Get-GravelListenerReadiness -Port $FastCgiPort -ExpectedProcessId $fcgiProc.Id', $start);
+        $this->assertStringContainsString('Get-GravelListenerReadiness -Port $TailscalePort -ExpectedProcessId $caddyProc.Id', $start);
+        $this->assertStringContainsString('startup-failure.log', $start);
+        $this->assertStringContainsString('Stop-GravelLaunchedProcess -ProcessId $launched.ProcessId', $start);
+        $this->assertStringNotContainsString('for ($attempt = 0; $attempt -lt 20', $start);
+        $this->assertSame(1, substr_count($start, "Stop-GravelNetwork.ps1"), 'Only the initial stale-process cleanup may call the generic Stop script.');
+
+        foreach ([
+            'function Get-GravelTcpListenerEntries',
+            'function Get-GravelListenerReadiness',
+            'function Format-GravelListenerState',
+            'function Wait-GravelListenerReady',
+            'function Stop-GravelLaunchedProcess',
+            'function ConvertFrom-GravelNetstatListenerLines',
+            "Reason = 'NonLoopback'",
+            "Reason = 'WrongOwner'",
+            "Reason = 'Absent'",
+            'Refusing to stop PID $ProcessId because it is not the process launched by this startup invocation.',
+        ] as $needle) {
+            $this->assertStringContainsString($needle, $common);
+        }
+    }
+
     public function test_network_start_and_initialize_force_https_security_settings(): void
     {
         $start = $this->source('deployment/windows/Start-GravelNetwork.ps1');

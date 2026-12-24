@@ -20,6 +20,8 @@ if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
 . $commonScript
 # Never start with a stale credential from the caller's session.
 Clear-GravelDbPasswordEnvironment
+$launchedProcesses = New-Object System.Collections.Generic.List[object]
+$startupSucceeded = $false
 try {
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
@@ -167,20 +169,7 @@ $protectScript = Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1'
 & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount
 
 function Get-GravelListenerAddresses([int]$Port) {
-    $addresses = @()
-    $connectionCmd = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
-    if ($connectionCmd) {
-        $addresses = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
-    } else {
-        $pattern = '^\s*TCP\s+(?<addr>\S+):' + $Port + '\s+\S+\s+LISTENING\s+'
-        foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
-            if ($line -match $pattern) {
-                $addr = $Matches['addr']
-                $addresses += $addr.Substring(0, $addr.LastIndexOf(':')).Trim('[', ']')
-            }
-        }
-    }
-    return @($addresses | Where-Object { $_ } | Select-Object -Unique)
+    return @(Get-GravelTcpListenerEntries -Port $Port | ForEach-Object { [string]$_.Address } | Where-Object { $_ } | Select-Object -Unique)
 }
 
 function Test-GravelLoopbackOnlyListener([int]$Port) {
@@ -190,6 +179,30 @@ function Test-GravelLoopbackOnlyListener([int]$Port) {
         if ($address -ne '127.0.0.1') { return $false }
     }
     return $true
+}
+
+function Get-GravelProcessStateText([string]$Label, $LaunchedProcess) {
+    if ($null -eq $LaunchedProcess) { return "$Label process was not started." }
+    $alive = Get-Process -Id $LaunchedProcess.ProcessId -ErrorAction SilentlyContinue
+    if ($alive) { return "$Label process PID $($LaunchedProcess.ProcessId) is running." }
+    $exitText = ''
+    try {
+        if ($LaunchedProcess.Process -and $LaunchedProcess.Process.HasExited) {
+            $exitText = " with exit code $($LaunchedProcess.Process.ExitCode)"
+        }
+    } catch { }
+    return "$Label process PID $($LaunchedProcess.ProcessId) exited$exitText."
+}
+
+function Get-GravelLogTail([string]$Path, [int]$Lines = 6) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return "(missing file: $Path)" }
+    try {
+        $content = @(Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction Stop)
+        if ($content.Count -eq 0) { return "(empty file: $Path)" }
+        return ($content -join [Environment]::NewLine)
+    } catch {
+        return "(could not read $Path : $($_.Exception.Message))"
+    }
 }
 
 function Wait-GravelPostgresReady([string]$Name, [string]$HostAddress, [int]$Port) {
@@ -306,6 +319,16 @@ try {
     Clear-GravelDbPasswordEnvironment
     $securePassword = $null
 }
+$fcgiStartedAtUtc = [datetime]::MinValue
+try { $fcgiStartedAtUtc = $fcgiProc.StartTime.ToUniversalTime() } catch { }
+$launchedProcesses.Add([pscustomobject]@{
+    Label = 'PHP FastCGI'
+    ProcessId = $fcgiProc.Id
+    ExpectedName = 'php-cgi'
+    StartedAtUtc = $fcgiStartedAtUtc
+    PidFile = $fastCgiPidFile
+    Process = $fcgiProc
+})
 Set-Content -LiteralPath $fastCgiPidFile -Value $fcgiProc.Id -NoNewline
 
 # Start Caddy fronting php-cgi.exe (LAN HTTPS + Tailscale loopback HTTP)
@@ -315,6 +338,16 @@ $caddyProc = Start-Process -FilePath $CaddyPath `
     -ArgumentList @('run', '--config', $caddyfilePath, '--adapter', 'caddyfile') `
     -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput $caddyOut -RedirectStandardError $caddyErr
+$caddyStartedAtUtc = [datetime]::MinValue
+try { $caddyStartedAtUtc = $caddyProc.StartTime.ToUniversalTime() } catch { }
+$launchedProcesses.Add([pscustomobject]@{
+    Label = 'Caddy'
+    ProcessId = $caddyProc.Id
+    ExpectedName = 'caddy'
+    StartedAtUtc = $caddyStartedAtUtc
+    PidFile = $caddyPidFile
+    Process = $caddyProc
+})
 Set-Content -LiteralPath $caddyPidFile -Value $caddyProc.Id -NoNewline
 
 # Validate the LAN certificate chain and hostname against Caddy's local root CA.
@@ -370,10 +403,24 @@ exit(0);
     $aclFailure = $null
     $httpsHealthLog = Join-Path $logsDir 'https-health.log'
     $lastHttpsHealthDiagnostic = $null
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        Start-Sleep -Milliseconds 750
-        if (-not (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)) { break }
-        if (-not (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)) { break }
+    $listenerTimeoutSeconds = 90
+    $listenerDeadline = [DateTime]::UtcNow.AddSeconds($listenerTimeoutSeconds)
+    $healthDeadline = $null
+    $lastListenerStatus = @()
+    $processExitReason = $null
+    $healthAttempt = 0
+    while ($true) {
+        $now = [DateTime]::UtcNow
+        $activeDeadline = if ($null -ne $healthDeadline) { $healthDeadline } else { $listenerDeadline }
+        if ($now -ge $activeDeadline) { break }
+        Start-Sleep -Milliseconds 500
+        $fcgiAlive = $null -ne (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)
+        $caddyAlive = $null -ne (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)
+        if (-not $fcgiAlive -or -not $caddyAlive) {
+            if (-not $fcgiAlive) { $processExitReason = "PHP FastCGI process (PID $($fcgiProc.Id)) exited before its listener became ready." }
+            if (-not $caddyAlive) { $processExitReason = "Caddy process (PID $($caddyProc.Id)) exited before its listener became ready." }
+            break
+        }
         if (-not (Test-Path -LiteralPath $caCertPath)) { continue }
         try {
             & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount -VerifyOnly
@@ -381,10 +428,21 @@ exit(0);
             $aclFailure = $_.Exception.Message
             break
         }
-        if (-not (Test-GravelLoopbackOnlyListener $FastCgiPort)) { continue }
-        if (-not (Test-GravelLoopbackOnlyListener $TailscalePort)) { continue }
+        $fcgiListener = Get-GravelListenerReadiness -Port $FastCgiPort -ExpectedProcessId $fcgiProc.Id
+        $caddyListener = Get-GravelListenerReadiness -Port $TailscalePort -ExpectedProcessId $caddyProc.Id
+        $lastListenerStatus = @($fcgiListener, $caddyListener)
+        if ($fcgiListener.Reason -in @('NonLoopback', 'WrongOwner') -or $caddyListener.Reason -in @('NonLoopback', 'WrongOwner')) {
+            $loopbackOk = $false
+            break
+        }
+        if (-not $fcgiListener.Ready -or -not $caddyListener.Ready) {
+            $loopbackOk = $false
+            continue
+        }
         $loopbackOk = $true
+        if ($null -eq $healthDeadline) { $healthDeadline = [DateTime]::UtcNow.AddSeconds(30) }
 
+        $healthAttempt++
         $healthOutput = @(& $phpCliPath $tempHealthScript $lanHttpsPort $caCertPath $lanHostname 2>&1)
         $healthExitCode = $LASTEXITCODE
         if ($healthExitCode -ne 0) {
@@ -392,7 +450,7 @@ exit(0);
             if ([string]::IsNullOrWhiteSpace($healthDiagnostic)) {
                 $healthDiagnostic = "PHP HTTPS health check exited with code $healthExitCode and returned no diagnostic output."
             }
-            $lastHttpsHealthDiagnostic = "$(Get-Date -Format o) HTTPS health check attempt $($attempt + 1)/20 failed for https://${lanHostname}:$lanHttpsPort/up`r`n$healthDiagnostic"
+            $lastHttpsHealthDiagnostic = "$(Get-Date -Format o) HTTPS health check attempt $healthAttempt failed for https://${lanHostname}:$lanHttpsPort/up`r`n$healthDiagnostic"
             Write-Host $lastHttpsHealthDiagnostic
             [System.IO.File]::AppendAllText($httpsHealthLog, $lastHttpsHealthDiagnostic + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
             continue
@@ -410,14 +468,40 @@ exit(0);
 }
 
 if (-not $ready) {
-    & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
+    $observedFcgi = @(Get-GravelTcpListenerEntries -Port $FastCgiPort)
+    $observedTailscale = @(Get-GravelTcpListenerEntries -Port $TailscalePort)
+    $listenerStateText = @(
+        (Format-GravelListenerState -Port $FastCgiPort -ExpectedProcessId $fcgiProc.Id -Listeners $observedFcgi),
+        (Format-GravelListenerState -Port $TailscalePort -ExpectedProcessId $caddyProc.Id -Listeners $observedTailscale),
+        (Get-GravelProcessStateText 'PHP FastCGI' $launchedProcesses[0]),
+        (Get-GravelProcessStateText 'Caddy' $launchedProcesses[1])
+    ) -join ' '
+    $readinessMessages = @($lastListenerStatus | ForEach-Object { [string]$_.Message } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique) -join ' '
+    if ($processExitReason) { $readinessMessages = ("$processExitReason $readinessMessages").Trim() }
+    $startupFailureLog = Join-Path $logsDir 'startup-failure.log'
+    $failureReport = @(
+        "Time: $(Get-Date -Format o)",
+        "Startup listener timeout: $listenerTimeoutSeconds seconds",
+        "Listener state: $listenerStateText",
+        "Readiness details: $readinessMessages",
+        "HTTPS health log: $httpsHealthLog",
+        "Last HTTPS health diagnostic: $lastHttpsHealthDiagnostic",
+        "Caddy stderr tail:`r`n$(Get-GravelLogTail $caddyErr)",
+        "Caddy stdout tail:`r`n$(Get-GravelLogTail $caddyOut)",
+        "PHP stderr tail:`r`n$(Get-GravelLogTail $fcgiErr)",
+        "PHP stdout tail:`r`n$(Get-GravelLogTail $fcgiOut)",
+        "Caddy access log tail:`r`n$(Get-GravelLogTail (Join-Path $logsDir 'caddy-access.log'))"
+    ) -join [Environment]::NewLine
+    try {
+        [System.IO.File]::AppendAllText($startupFailureLog, $failureReport + [Environment]::NewLine + '-----' + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+    } catch { }
     if ($aclFailure) {
-        throw "GRAVEL Caddy CA private-key permission check failed: $aclFailure"
+        throw "GRAVEL Caddy CA private-key permission check failed: $aclFailure See $startupFailureLog"
     }
     if (-not $loopbackOk) {
-        throw "GRAVEL network server did not confirm loopback-only FastCGI (127.0.0.1:$FastCgiPort) and Tailscale (127.0.0.1:$TailscalePort) listeners. Review $caddyErr and $fcgiErr."
+        throw "GRAVEL network server did not confirm loopback-only FastCGI (127.0.0.1:$FastCgiPort) and Tailscale (127.0.0.1:$TailscalePort) listeners. Observed: $listenerStateText Reason: $readinessMessages Diagnostics: $startupFailureLog"
     }
-    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. Review $caddyErr and $fcgiErr. PHP diagnostics: $httpsHealthLog. Last failure: $lastHttpsHealthDiagnostic"
+    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. PHP diagnostics: $httpsHealthLog. Last failure: $lastHttpsHealthDiagnostic Listener state: $listenerStateText Diagnostics: $startupFailureLog"
 }
 
 if ($OpenBrowser) { Start-Process ($publicUri.GetLeftPart([UriPartial]::Authority)) }
@@ -427,7 +511,17 @@ Write-Host "Browser URL:      $($publicUri.GetLeftPart([UriPartial]::Authority))
 Write-Host "Tailscale proxy:  http://127.0.0.1:$TailscalePort (loopback only; run 'tailscale serve --bg http://127.0.0.1:$TailscalePort')"
 Write-Host "FastCGI loopback: 127.0.0.1:$FastCgiPort (internal only)"
 Write-Host "PostgreSQL:       $($network.database_host):$($network.database_port) (loopback only)"
+$startupSucceeded = $true
 } finally {
+    if (-not $startupSucceeded) {
+        foreach ($launched in $launchedProcesses) {
+            try {
+                [void](Stop-GravelLaunchedProcess -ProcessId $launched.ProcessId -ExpectedName $launched.ExpectedName -StartedAtUtc $launched.StartedAtUtc -PidFile $launched.PidFile)
+            } catch {
+                Write-Warning "Failed to stop $($launched.Label) PID $($launched.ProcessId): $($_.Exception.Message)"
+            }
+        }
+    }
     Clear-GravelDbPasswordEnvironment
     $securePassword = $null
 }
