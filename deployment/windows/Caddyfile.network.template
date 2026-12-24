@@ -83,6 +83,8 @@ https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__ {
 # cannot reach this listener. Accept only a single IP-shaped X-Forwarded-For
 # value; any other value falls back to loopback.
 http://127.0.0.1:__TAILSCALE_PORT__ {
+	bind 127.0.0.1
+
 	# Drop client-supplied forwarded headers except Tailscale's X-Forwarded-For.
 	request_header -Forwarded
 	request_header -X-Real-IP

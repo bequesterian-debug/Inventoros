@@ -35,6 +35,27 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringNotContainsString('http://__LAN', $caddy);
     }
 
+    public function test_tailscale_listener_binds_only_to_ipv4_loopback(): void
+    {
+        $caddy = str_replace('__TAILSCALE_PORT__', '8081', $this->source('deployment/windows/Caddyfile.network.template'));
+
+        $this->assertSame(
+            1,
+            preg_match('/^http:\/\/127\\.0\\.0\\.1:8081\\s*\\{(?<site>.*?)^\\}/ms', $caddy, $matches),
+            'The rendered Tailscale site must use the IPv4 loopback address on port 8081.'
+        );
+
+        preg_match_all('/^[\\t ]*bind[\\t ]+([^\\r\\n]+)$/m', $matches['site'], $binds);
+        $this->assertSame(
+            ['127.0.0.1'],
+            array_map('trim', $binds[1]),
+            'The Tailscale site must have exactly one bind address: IPv4 loopback, not a wildcard interface.'
+        );
+
+        $start = $this->source('deployment/windows/Start-GravelNetwork.ps1');
+        $this->assertStringContainsString("if (\$address -ne '127.0.0.1') { return \$false }", $start);
+    }
+
     public function test_caddy_strips_client_forwarded_headers_on_both_listeners(): void
     {
         $caddy = $this->source('deployment/windows/Caddyfile.network.template');
