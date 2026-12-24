@@ -140,6 +140,51 @@ final class GravelNetworkPackageTest extends TestCase
         }
     }
 
+    public function test_network_resume_install_clears_stale_files_and_preserves_rollback_and_protected_data(): void
+    {
+        $install = $this->source('deployment/windows/Install-GravelNetwork.ps1');
+        $common = $this->source('deployment/windows/GravelNetworkCommon.ps1');
+
+        foreach ([
+            'GravelNetworkCommon.ps1',
+            '$resuming = Test-Path -LiteralPath $InstallRoot',
+            'Install-GravelNetworkFiles -SourceRoot $SourceRoot -InstallRoot $InstallRoot -ValidatorPath $validator -Resume:$resuming',
+            '$publicStorageExisted',
+            'Test-GravelNetworkStorageJunction',
+            '-StorageJunctionPath $publicStorage -StorageJunctionTarget $publicStorageTarget',
+            'Refusing to replace an existing public storage path that is not the GRAVEL network junction',
+        ] as $needle) {
+            $this->assertStringContainsString($needle, $install);
+        }
+        $this->assertStringNotContainsString('robocopy', $install);
+
+        foreach ([
+            'function Test-GravelNetworkProtectedInstallPath',
+            'function Remove-GravelNetworkStaleFiles',
+            'function Copy-GravelNetworkInstallSnapshot',
+            'function Restore-GravelNetworkInstallSnapshot',
+            'function Assert-GravelNetworkInstallSnapshotComplete',
+            'function Test-GravelNetworkStorageJunction',
+            'function Install-GravelNetworkStorageJunction',
+            'function Install-GravelNetworkFiles',
+            'Rollback snapshot verification failed',
+            'Assert-GravelNetworkInstallSnapshotComplete -Snapshot $rollbackRoot -InstallRoot $InstallRoot',
+            'Install-GravelNetworkStorageJunction -JunctionPath $StorageJunctionPath -TargetPath $StorageJunctionTarget',
+            "-Mode '/E'",
+            "-Mode '/MIR'",
+            "'storage', 'Secrets', 'Backups'",
+            "'.env', '.env.*'",
+            "'*.sqlite', '*.sqlite3', '*.sqlite-wal'",
+            'ReparsePoint',
+            'runtime\manifest.json',
+            'Remove-GravelNetworkStaleFiles -InstallRoot $InstallRoot -ManifestPath',
+            'previous application files were restored',
+            'Snapshot kept at',
+        ] as $needle) {
+            $this->assertStringContainsString($needle, $common);
+        }
+    }
+
     public function test_package_documentation_lists_versions_layout_installation_and_limits(): void
     {
         $docs = $this->source('deployment/windows/NETWORK-PACKAGE.md');

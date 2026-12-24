@@ -594,3 +594,299 @@ function Assert-GravelVcRuntimeDirectory {
         Files = $files
     }
 }
+
+function Test-GravelNetworkProtectedInstallPath {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $normalized = $RelativePath.Replace('\', '/').Trim('/')
+    if ([string]::IsNullOrWhiteSpace($normalized)) { return $false }
+    $segments = @($normalized.Split('/'))
+    foreach ($segment in $segments) {
+        if ($segment -ieq 'storage' -or $segment -ieq 'Secrets' -or $segment -ieq 'Backups') { return $true }
+        if ($segment -imatch '^\.env(\.|$)') { return $true }
+    }
+    $leaf = $segments[$segments.Length - 1]
+    if ($leaf -imatch '\.sqlite3?(-wal|-shm|-journal)?$') { return $true }
+    if ($leaf -imatch '^postgres(-[A-Za-z0-9_-]+)?-password\.xml$') { return $true }
+    return $false
+}
+
+function Invoke-GravelNetworkRobocopy {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$Mode,
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+    $robocopy = (Get-Command robocopy.exe -ErrorAction Stop).Source
+    $excludeDirs = @('.git', 'node_modules', 'tests', 'e2e', 'storage', 'Secrets', 'Backups')
+    $excludeFiles = @('.env', '.env.*', '*.sqlite', '*.sqlite3', '*.sqlite-wal', '*.sqlite-shm', '*.sqlite-journal', 'postgres-password.xml', 'postgres-*-password.xml')
+    $args = @($Source, $Destination, $Mode, '/XJ', '/R:2', '/W:1', '/XD') + $excludeDirs + @('/XF') + $excludeFiles + @('/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    & $robocopy @args | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "$Label failed with robocopy exit code $LASTEXITCODE."
+    }
+}
+
+function Test-GravelNetworkSnapshotExcludedPath {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $normalized = $RelativePath.Replace('\', '/').Trim('/')
+    if ([string]::IsNullOrWhiteSpace($normalized)) { return $true }
+    if (Test-GravelNetworkProtectedInstallPath -RelativePath $normalized) { return $true }
+    foreach ($segment in @($normalized.Split('/'))) {
+        if ($segment -ieq '.git' -or $segment -ieq 'node_modules' -or $segment -ieq 'tests' -or $segment -ieq 'e2e') { return $true }
+    }
+    return $false
+}
+
+function Get-GravelNetworkApplicationFileHashes {
+    param([Parameter(Mandatory = $true)][string]$Root)
+    $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        throw "Application folder was not found: $root"
+    }
+    $prefix = $root + '\'
+    $hashes = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($root)
+    while ($stack.Count -gt 0) {
+        $current = $stack.Pop()
+        foreach ($item in @(Get-ChildItem -LiteralPath $current -Force -ErrorAction Stop)) {
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $relative = $item.FullName.Substring($prefix.Length).Replace('\', '/')
+            if (Test-GravelNetworkSnapshotExcludedPath -RelativePath $relative) { continue }
+            if ($item.PSIsContainer) { $stack.Push($item.FullName); continue }
+            $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            $hashes[$relative] = $hash
+        }
+    }
+    return [pscustomobject]@{ Root = $root; Files = $hashes }
+}
+
+function Assert-GravelNetworkInstallSnapshotComplete {
+    param(
+        [Parameter(Mandatory = $true)][string]$Snapshot,
+        [Parameter(Mandatory = $true)][string]$InstallRoot
+    )
+    $Snapshot = [System.IO.Path]::GetFullPath($Snapshot)
+    if (-not (Test-Path -LiteralPath $Snapshot -PathType Container)) {
+        throw 'Rollback snapshot verification failed: snapshot folder is missing.'
+    }
+    $snapshotHashes = (Get-GravelNetworkApplicationFileHashes -Root $Snapshot).Files
+    $installHashes = (Get-GravelNetworkApplicationFileHashes -Root $InstallRoot).Files
+    foreach ($entry in $installHashes.GetEnumerator()) {
+        if (-not $snapshotHashes.ContainsKey($entry.Key)) {
+            throw "Rollback snapshot verification failed: snapshot is incomplete and is missing '$($entry.Key)'."
+        }
+        if ($snapshotHashes[$entry.Key] -ne $entry.Value) {
+            throw "Rollback snapshot verification failed: hash mismatch for '$($entry.Key)'."
+        }
+    }
+    foreach ($entry in $snapshotHashes.GetEnumerator()) {
+        if (-not $installHashes.ContainsKey($entry.Key)) {
+            throw "Rollback snapshot verification failed: snapshot contains unexpected file '$($entry.Key)'."
+        }
+        if ($installHashes[$entry.Key] -ne $entry.Value) {
+            throw "Rollback snapshot verification failed: hash mismatch for '$($entry.Key)'."
+        }
+    }
+    return $true
+}
+
+function Test-GravelNetworkStorageJunction {
+    param(
+        [Parameter(Mandatory = $true)][string]$JunctionPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedTarget
+    )
+    $junctionPath = [System.IO.Path]::GetFullPath($JunctionPath)
+    $expectedTarget = [System.IO.Path]::GetFullPath($ExpectedTarget)
+    $item = Get-Item -LiteralPath $junctionPath -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) {
+        $parent = Split-Path -Parent $junctionPath
+        $leaf = Split-Path -Leaf $junctionPath
+        if ($parent -and (Test-Path -LiteralPath $parent -PathType Container)) {
+            $existing = @(Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq $leaf })
+            if ($existing.Count -gt 0) { $item = $existing[0] }
+        }
+    }
+    if ($null -eq $item) {
+        return [pscustomobject]@{ State = 'Missing'; Exists = $false; Valid = $false }
+    }
+    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -or -not $item.LinkType -or $item.LinkType -ine 'Junction') {
+        return [pscustomobject]@{ State = 'Unexpected'; Exists = $true; Valid = $false }
+    }
+    $targets = @($item.Target | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) })
+    if ($targets -notcontains $expectedTarget) {
+        return [pscustomobject]@{ State = 'Unexpected'; Exists = $true; Valid = $false }
+    }
+    return [pscustomobject]@{ State = 'Valid'; Exists = $true; Valid = $true }
+}
+
+function Install-GravelNetworkStorageJunction {
+    param(
+        [Parameter(Mandatory = $true)][string]$JunctionPath,
+        [Parameter(Mandatory = $true)][string]$TargetPath
+    )
+    $junctionPath = [System.IO.Path]::GetFullPath($JunctionPath)
+    $targetPath = [System.IO.Path]::GetFullPath($TargetPath)
+    $state = Test-GravelNetworkStorageJunction -JunctionPath $junctionPath -ExpectedTarget $targetPath
+    if ($state.State -eq 'Unexpected') {
+        throw "Refusing to replace an existing public storage path that is not the GRAVEL network junction: $junctionPath"
+    }
+    New-Item -ItemType Directory -Force -Path $targetPath | Out-Null
+    if ($state.Valid) { return $false }
+    try {
+        New-Item -ItemType Junction -Path $junctionPath -Target $targetPath -ErrorAction Stop | Out-Null
+    } catch {
+        $after = Test-GravelNetworkStorageJunction -JunctionPath $junctionPath -ExpectedTarget $targetPath
+        if ($after.Valid) {
+            try { [System.IO.Directory]::Delete($junctionPath, $false) } catch { }
+        }
+        throw
+    }
+    return $true
+}
+
+function Copy-GravelNetworkInstallSnapshot {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallRoot,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+    $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+    $Destination = [System.IO.Path]::GetFullPath($Destination)
+    if (Test-Path -LiteralPath $Destination) {
+        throw "Rollback snapshot folder already exists: $Destination"
+    }
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    Invoke-GravelNetworkRobocopy -Source $InstallRoot -Destination $Destination -Mode '/E' -Label 'Rollback snapshot copy'
+    return $Destination
+}
+
+function Restore-GravelNetworkInstallSnapshot {
+    param(
+        [Parameter(Mandatory = $true)][string]$Snapshot,
+        [Parameter(Mandatory = $true)][string]$InstallRoot
+    )
+    if ([string]::IsNullOrWhiteSpace($Snapshot) -or -not (Test-Path -LiteralPath $Snapshot -PathType Container)) {
+        throw "Rollback snapshot is missing: $Snapshot"
+    }
+    Invoke-GravelNetworkRobocopy -Source $Snapshot -Destination $InstallRoot -Mode '/MIR' -Label 'Rollback snapshot restore'
+    return $true
+}
+
+function Remove-GravelNetworkStaleFiles {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallRoot,
+        [Parameter(Mandatory = $true)][string]$ManifestPath
+    )
+    $installRoot = [System.IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
+    $prefix = $installRoot + '\'
+    if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+        throw "Installed runtime manifest is missing: $ManifestPath"
+    }
+    $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
+    if ($null -eq $manifest -or $null -eq $manifest.files) {
+        throw "Installed runtime manifest is invalid: $ManifestPath"
+    }
+    $allowedPaths = @{}
+    $allowedPaths['runtime/manifest.json'] = $true
+    foreach ($entry in @($manifest.files)) {
+        if ($null -eq $entry -or -not $entry.path) { continue }
+        $relative = ([string]$entry.path).Replace('\', '/').TrimStart('/')
+        if ([string]::IsNullOrWhiteSpace($relative)) { continue }
+        $allowedPaths[$relative.ToLowerInvariant()] = $true
+    }
+    $installableDirs = @('app', 'bootstrap', 'config', 'database', 'deployment', 'lang', 'plugins', 'public', 'resources', 'routes', 'runtime', 'vendor')
+    $removed = New-Object System.Collections.Generic.List[string]
+    foreach ($dir in $installableDirs) {
+        $top = Join-Path $installRoot $dir
+        if (-not (Test-Path -LiteralPath $top -PathType Container)) { continue }
+        $topItem = Get-Item -LiteralPath $top -Force
+        if (($topItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        if (Test-GravelNetworkProtectedInstallPath $dir) { continue }
+        $stack = New-Object System.Collections.Generic.Stack[string]
+        $stack.Push($top)
+        while ($stack.Count -gt 0) {
+            $current = $stack.Pop()
+            foreach ($item in @(Get-ChildItem -LiteralPath $current -Force -ErrorAction Stop)) {
+                $relative = $item.FullName.Substring($prefix.Length).Replace('\', '/')
+                if (Test-GravelNetworkProtectedInstallPath $relative) { continue }
+                if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                if ($item.PSIsContainer) {
+                    $stack.Push($item.FullName)
+                    continue
+                }
+                if ($allowedPaths.ContainsKey($relative.ToLowerInvariant())) { continue }
+                Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+                $removed.Add($relative)
+            }
+        }
+    }
+    return [string[]]$removed.ToArray()
+}
+
+function Install-GravelNetworkFiles {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourceRoot,
+        [Parameter(Mandatory = $true)][string]$InstallRoot,
+        [Parameter(Mandatory = $true)][string]$ValidatorPath,
+        [switch]$Resume,
+        [string]$StorageJunctionPath,
+        [string]$StorageJunctionTarget
+    )
+    $SourceRoot = [System.IO.Path]::GetFullPath($SourceRoot)
+    $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+    $ValidatorPath = [System.IO.Path]::GetFullPath($ValidatorPath)
+    if (-not (Test-Path -LiteralPath $ValidatorPath -PathType Leaf)) {
+        throw "Package validator not found: $ValidatorPath"
+    }
+    $manageStorageJunction = $false
+    if (-not [string]::IsNullOrWhiteSpace($StorageJunctionPath) -or -not [string]::IsNullOrWhiteSpace($StorageJunctionTarget)) {
+        if ([string]::IsNullOrWhiteSpace($StorageJunctionPath) -or [string]::IsNullOrWhiteSpace($StorageJunctionTarget)) {
+            throw 'Both StorageJunctionPath and StorageJunctionTarget must be supplied together.'
+        }
+        $StorageJunctionPath = [System.IO.Path]::GetFullPath($StorageJunctionPath)
+        $StorageJunctionTarget = [System.IO.Path]::GetFullPath($StorageJunctionTarget)
+        $storageJunctionState = Test-GravelNetworkStorageJunction -JunctionPath $StorageJunctionPath -ExpectedTarget $StorageJunctionTarget
+        if ($storageJunctionState.State -eq 'Unexpected') {
+            throw "Refusing to replace an existing public storage path that is not the GRAVEL network junction: $StorageJunctionPath"
+        }
+        $manageStorageJunction = $true
+    }
+    New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
+    if (-not $Resume) {
+        Invoke-GravelNetworkRobocopy -Source $SourceRoot -Destination $InstallRoot -Mode '/E' -Label 'GRAVEL network package copy'
+        & $ValidatorPath -PackageRoot $InstallRoot
+        if ($manageStorageJunction) {
+            [void](Install-GravelNetworkStorageJunction -JunctionPath $StorageJunctionPath -TargetPath $StorageJunctionTarget)
+        }
+        return
+    }
+    $rollbackRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('gravel-network-rollback-' + [guid]::NewGuid().ToString('N'))
+    $keepRollback = $false
+    try {
+        [void](Copy-GravelNetworkInstallSnapshot -InstallRoot $InstallRoot -Destination $rollbackRoot)
+        [void](Assert-GravelNetworkInstallSnapshotComplete -Snapshot $rollbackRoot -InstallRoot $InstallRoot)
+        try {
+            Invoke-GravelNetworkRobocopy -Source $SourceRoot -Destination $InstallRoot -Mode '/E' -Label 'GRAVEL network package copy'
+            [void](Remove-GravelNetworkStaleFiles -InstallRoot $InstallRoot -ManifestPath (Join-Path $InstallRoot 'runtime\manifest.json'))
+            & $ValidatorPath -PackageRoot $InstallRoot
+            if ($manageStorageJunction) {
+                [void](Install-GravelNetworkStorageJunction -JunctionPath $StorageJunctionPath -TargetPath $StorageJunctionTarget)
+            }
+        } catch {
+            $failure = $_.Exception.Message
+            try {
+                [void](Restore-GravelNetworkInstallSnapshot -Snapshot $rollbackRoot -InstallRoot $InstallRoot)
+            } catch {
+                $restoreFailure = $_.Exception.Message
+                $keepRollback = $true
+                throw "GRAVEL network package update failed and previous application files could not be restored: $failure Snapshot kept at '$rollbackRoot' for manual recovery. Restore error: $restoreFailure"
+            }
+            throw "GRAVEL network package update failed; previous application files were restored: $failure"
+        }
+    } finally {
+        if (-not $keepRollback -and (Test-Path -LiteralPath $rollbackRoot)) {
+            Remove-Item -LiteralPath $rollbackRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
