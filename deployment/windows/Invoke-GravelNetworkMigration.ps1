@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
@@ -31,9 +32,7 @@ $databaseName = [string]$network.database_name
 $appRole = [string]$network.database_user
 $maintRole = if ($network.maintenance_database_user) { [string]$network.maintenance_database_user } else { 'gravel_maint' }
 $maintSecretPath = if ($network.maintenance_password_file) { [string]$network.maintenance_password_file } else { Join-Path $DataRoot 'Secrets\postgres-maintenance-password.xml' }
-if ($databaseHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost). Got: $databaseHost"
-}
+$databaseHost = Assert-GravelSupportedPostgresHost -Value $databaseHost -Label 'PostgreSQL host'
 foreach ($pair in @(
     @{ Value = $databaseName; Label = 'database_name' },
     @{ Value = $appRole; Label = 'database_user' },
@@ -70,23 +69,9 @@ foreach ($line in $dbUsernameLines) {
     }
 }
 
-# DPAPI files are bound to the Windows account that created them. If the server
-# task exists, require this script to run under that same account.
-if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-        try {
-            $taskSid = ([System.Security.Principal.NTAccount]::new([string]$task.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value
-            $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $taskAccount = ([System.Security.Principal.SecurityIdentifier]::new($taskSid)).Translate([System.Security.Principal.NTAccount]).Value
-        } catch {
-            throw "Could not resolve the GRAVEL service account from scheduled task '$TaskName'. Run this script under the account that runs the GRAVEL-Network-Server task."
-        }
-        if ($currentSid -ne $taskSid) {
-            throw "Run Invoke-GravelNetworkMigration.ps1 under the GRAVEL service account '$taskAccount'. DPAPI encrypted credentials are tied to that Windows account. Current account: $env:USERDOMAIN\$env:USERNAME"
-        }
-    }
-}
+# DPAPI files are bound to the Windows account that created them. Resolve the
+# initialized service account through the shared task/Secrets ACL check.
+[void](Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -TaskName $TaskName -Caller 'Invoke-GravelNetworkMigration.ps1' -RequireCurrentAccount)
 
 if ($ValidateOnly) {
     Write-Host "GRAVEL network migration inputs are valid for database '$databaseName'."

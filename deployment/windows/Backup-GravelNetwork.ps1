@@ -18,9 +18,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+[void](Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Backup-GravelNetwork.ps1' -RequireCurrentAccount)
 $networkConfigPath = Join-Path $DataRoot 'network.json'
 $envFile = Join-Path $DataRoot '.env'
 foreach ($required in @($networkConfigPath, $envFile)) {
@@ -30,9 +32,7 @@ foreach ($required in @($networkConfigPath, $envFile)) {
 }
 
 $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
-if ([string]$network.database_host -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost). Got: $($network.database_host)"
-}
+$databaseHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
 $secretFile = if ($network.password_file) { [string]$network.password_file } else { Join-Path $DataRoot 'Secrets\postgres-password.xml' }
 if (-not (Test-Path -LiteralPath $secretFile)) {
     throw "GRAVEL network profile is incomplete: missing $secretFile"
@@ -123,7 +123,7 @@ try {
         $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
         $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
 
-        $versionRows = @(& $PsqlPath --host ([string]$network.database_host) --port ([string]$network.database_port) --username $backupUser --dbname ([string]$network.database_name) --no-password --tuples-only --no-align --field-separator '|' --command "SELECT current_setting('server_version'), current_database();" 2>&1 | ForEach-Object { [string]$_ })
+        $versionRows = @(& $PsqlPath --host $databaseHost --port ([string]$network.database_port) --username $backupUser --dbname ([string]$network.database_name) --no-password --tuples-only --no-align --field-separator '|' --command "SELECT current_setting('server_version'), current_database();" 2>&1 | ForEach-Object { [string]$_ })
         if ($LASTEXITCODE -ne 0) {
             throw 'Could not query the PostgreSQL server version with the backup role. Backup aborted; existing backups were not changed.'
         }
@@ -169,7 +169,7 @@ try {
 
         $dumpFile = Join-Path $backupDirectory 'gravel-postgres.dump'
         $partialDumpFile = Join-Path $backupDirectory 'gravel-postgres.dump.partial'
-        & $PgDumpPath --host ([string]$network.database_host) --port ([string]$network.database_port) --username $backupUser --dbname ([string]$network.database_name) --format=custom --no-owner --no-acl --file $partialDumpFile --no-password
+        & $PgDumpPath --host $databaseHost --port ([string]$network.database_port) --username $backupUser --dbname ([string]$network.database_name) --format=custom --no-owner --no-acl --file $partialDumpFile --no-password
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $partialDumpFile) -or (Get-Item -LiteralPath $partialDumpFile).Length -le 0) {
             throw 'pg_dump failed or wrote an empty dump; the network backup was not accepted.'
         }
@@ -202,10 +202,10 @@ try {
             Created             = $createdUtc
             Version             = $version
             PostgreSQLVersion   = $postgresqlVersion
-            DatabaseHost        = [string]$network.database_host
+            DatabaseHost        = $databaseHost
             DatabasePort        = [string]$network.database_port
             DatabaseName        = [string]$network.database_name
-            Database            = "$($network.database_host):$($network.database_port)/$($network.database_name)"
+            Database            = "${databaseHost}:$($network.database_port)/$($network.database_name)"
             DatabaseDump        = 'gravel-postgres.dump'
             DumpSizeBytes       = [string]$dumpSize
             DumpSha256          = $dumpHash

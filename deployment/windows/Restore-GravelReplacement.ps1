@@ -33,6 +33,7 @@ No plaintext password is written to files, logs, or command lines.
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 function Resolve-GravelReplacementUrl {
     param([string]$Value, [string]$Label, [switch]$Optional)
@@ -132,10 +133,7 @@ if ($null -eq $backupNetwork -or $backupNetwork -isnot [System.Management.Automa
     throw 'Backup network.json must be a JSON object.'
 }
 
-$dbHost = [string]$backupNetwork.database_host
-if ($dbHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-    throw "Backup network.json database_host must be loopback (127.0.0.1 / ::1 / localhost). Got: $dbHost"
-}
+$dbHost = Assert-GravelSupportedPostgresHost -Value ([string]$backupNetwork.database_host) -Label 'Backup network.json database_host'
 $dbPort = 0
 if (-not [int]::TryParse([string]$backupNetwork.database_port, [ref]$dbPort) -or $dbPort -lt 1 -or $dbPort -gt 65535) {
     throw "Backup network.json database_port is invalid: $($backupNetwork.database_port)"

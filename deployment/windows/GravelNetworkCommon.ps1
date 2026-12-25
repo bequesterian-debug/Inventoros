@@ -83,11 +83,11 @@ function Get-GravelInitializedServiceAccount {
     )
     $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
     if (-not (Test-Path -LiteralPath $DataRoot -PathType Container)) {
-        throw "GRAVEL DataRoot was not found: $DataRoot. Run Initialize-GravelNetwork.ps1 under the GRAVEL service account before registering the server task."
+        throw "GRAVEL DataRoot was not found: $DataRoot. Run Initialize-GravelNetwork.ps1 under the GRAVEL service account to initialize the network profile."
     }
     $networkConfigPath = Join-Path $DataRoot 'network.json'
     if (-not (Test-Path -LiteralPath $networkConfigPath -PathType Leaf)) {
-        throw "GRAVEL network profile is missing: $networkConfigPath. Run Initialize-GravelNetwork.ps1 under the GRAVEL service account before registering the server task."
+        throw "GRAVEL network profile is missing: $networkConfigPath. Run Initialize-GravelNetwork.ps1 under the GRAVEL service account to initialize the network profile."
     }
     $secretsPath = Join-Path $DataRoot 'Secrets'
     $aclPath = if (Test-Path -LiteralPath $secretsPath -PathType Container) { $secretsPath } else { $DataRoot }
@@ -95,10 +95,10 @@ function Get-GravelInitializedServiceAccount {
         $acl = Get-Acl -LiteralPath $aclPath
     } catch {
         $current = Get-GravelCurrentWindowsIdentity
-        throw "Cannot read the GRAVEL data ACL at '$aclPath' as '$($current.Name)'. Run Register-GravelNetworkService.ps1 under the initialized GRAVEL service account. Nothing was registered."
+        throw "Cannot read the GRAVEL data ACL at '$aclPath' as '$($current.Name)'. Run the GRAVEL workflow under the initialized GRAVEL service account."
     }
     if (-not $acl.AreAccessRulesProtected) {
-        throw "GRAVEL data ACL inheritance is enabled at '$aclPath'. Run Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account to restore the restricted ACL before registering the server task."
+        throw "GRAVEL data ACL inheritance is enabled at '$aclPath'. Run Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account to restore the restricted ACL."
     }
     $systemSid = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value
     $serviceSids = New-Object System.Collections.Generic.List[string]
@@ -108,22 +108,89 @@ function Get-GravelInitializedServiceAccount {
         try {
             $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference
         } catch {
-            throw "Could not resolve an ACL entry on '$aclPath'. Repair the GRAVEL data ACL with Initialize-GravelNetwork.ps1 -Resume before registering the server task."
+            throw "Could not resolve an ACL entry on '$aclPath'. Repair the GRAVEL data ACL with Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account."
         }
         if ($ruleSid -eq $systemSid) { continue }
         if (-not $serviceSids.Contains($ruleSid)) { $serviceSids.Add($ruleSid) }
     }
     if ($serviceSids.Count -ne 1) {
-        throw "Cannot establish the initialized GRAVEL service account from '$aclPath'. Expected exactly one non-SYSTEM account, but found $($serviceSids.Count). Repair the DataRoot ACL with Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account before registering the server task."
+        throw "Cannot establish the initialized GRAVEL service account from '$aclPath'. Expected exactly one non-SYSTEM account, but found $($serviceSids.Count). Repair the DataRoot ACL with Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account."
     }
     $serviceIdentity = Resolve-GravelAccountIdentity -Account $serviceSids[0] -Label 'initialized GRAVEL service account'
     if (-not [string]::IsNullOrWhiteSpace($TaskAccount)) {
         $taskIdentity = Resolve-GravelAccountIdentity -Account $TaskAccount -Label 'existing server task account'
         if ($taskIdentity.Sid -ne $serviceIdentity.Sid) {
-            throw "Existing server task account '$($taskIdentity.Name)' does not match the initialized GRAVEL service account '$($serviceIdentity.Name)' that owns DataRoot and the DPAPI secrets. Refusing to replace the task. Run Register-GravelNetworkService.ps1 under '$($serviceIdentity.Name)' or repair the profile with Initialize-GravelNetwork.ps1 -Resume."
+            throw "Existing server task account '$($taskIdentity.Name)' does not match the initialized GRAVEL service account '$($serviceIdentity.Name)' that owns DataRoot and the DPAPI secrets. Refusing to continue. Run the workflow under '$($serviceIdentity.Name)', update the task account, or repair the profile with Initialize-GravelNetwork.ps1 -Resume."
         }
     }
     return $serviceIdentity
+}
+
+function Get-GravelAclServiceIdentity {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    try { $acl = Get-Acl -LiteralPath $Path } catch { return $null }
+    if (-not $acl.AreAccessRulesProtected) { return $null }
+    $systemSid = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value
+    $sids = New-Object System.Collections.Generic.List[string]
+    foreach ($rule in @($acl.Access)) {
+        if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+        if ($rule.IsInherited) { return $null }
+        try { $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference } catch { return $null }
+        if ($ruleSid -eq $systemSid) { continue }
+        if (-not $sids.Contains($ruleSid)) { $sids.Add($ruleSid) }
+    }
+    if ($sids.Count -ne 1) { return $null }
+    try { return (Resolve-GravelAccountIdentity -Account $sids[0] -Label 'initialized GRAVEL service account') } catch { return $null }
+}
+
+function Resolve-GravelNetworkInitializationAccount {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$TaskName = 'GRAVEL-Network-Server',
+        [string]$RequestedAccount,
+        [string]$Caller = 'Initialize-GravelNetwork.ps1'
+    )
+    $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+    $taskAccount = Get-GravelScheduledTaskAccount -TaskName $TaskName
+    $secretsPath = Join-Path $DataRoot 'Secrets'
+    $aclAnchor = if (Test-Path -LiteralPath $secretsPath -PathType Container) {
+        $secretsPath
+    } elseif (Test-Path -LiteralPath $DataRoot -PathType Container) {
+        $DataRoot
+    } else {
+        $null
+    }
+    $existingAclIdentity = if ($aclAnchor) { Get-GravelAclServiceIdentity -Path $aclAnchor } else { $null }
+    $requestedIdentity = $null
+    if (-not [string]::IsNullOrWhiteSpace($RequestedAccount)) {
+        $requestedIdentity = Resolve-GravelAccountIdentity -Account $RequestedAccount -Label 'requested GRAVEL service account'
+    }
+    $targetIdentity = $null
+    if (-not [string]::IsNullOrWhiteSpace($taskAccount)) {
+        $taskIdentity = Resolve-GravelAccountIdentity -Account $taskAccount -Label 'existing server task account'
+        if ($existingAclIdentity -and $existingAclIdentity.Sid -ne $taskIdentity.Sid) {
+            throw "Existing server task account '$($taskIdentity.Name)' does not match the initialized GRAVEL service account '$($existingAclIdentity.Name)' that owns DataRoot and the DPAPI secrets. Refusing to continue. Nothing was changed."
+        }
+        if ($requestedIdentity -and $requestedIdentity.Sid -ne $taskIdentity.Sid) {
+            throw "Requested GRAVEL service account '$($requestedIdentity.Name)' does not match the existing server task account '$($taskIdentity.Name)'. Refusing to change DataRoot or DPAPI ownership. Nothing was changed."
+        }
+        $targetIdentity = $taskIdentity
+    } elseif ($existingAclIdentity) {
+        if ($requestedIdentity -and $requestedIdentity.Sid -ne $existingAclIdentity.Sid) {
+            throw "Requested GRAVEL service account '$($requestedIdentity.Name)' does not match the initialized GRAVEL service account '$($existingAclIdentity.Name)' that owns DataRoot and the DPAPI secrets. Refusing to change DataRoot or DPAPI ownership. Nothing was changed."
+        }
+        $targetIdentity = $existingAclIdentity
+    } elseif ($requestedIdentity) {
+        $targetIdentity = $requestedIdentity
+    } else {
+        $targetIdentity = Get-GravelCurrentWindowsIdentity
+    }
+    $current = Get-GravelCurrentWindowsIdentity
+    if ($current.Sid -ne $targetIdentity.Sid) {
+        throw "Run $Caller under the GRAVEL service account '$($targetIdentity.Name)'. DPAPI encrypted credentials are tied to the Windows account that creates them, and DataRoot is granted only to that account and SYSTEM. Current account: '$($current.Name)'. Nothing was changed."
+    }
+    return $targetIdentity
 }
 
 function Assert-GravelCurrentAccountIsService {
@@ -1132,4 +1199,292 @@ function Stop-GravelLaunchedProcess {
         } catch { }
     }
     return $stopped
+}
+
+function Get-GravelListenerAddresses {
+    param([Parameter(Mandatory = $true)][int]$Port)
+    return @(Get-GravelTcpListenerEntries -Port $Port | ForEach-Object { [string]$_.Address } | Where-Object { $_ } | Select-Object -Unique)
+}
+
+function Set-GravelProtectedFileAcl {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Account
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "GRAVEL credential file not found: $Path"
+    }
+    if ([string]::IsNullOrWhiteSpace($Account)) {
+        throw "Set-GravelProtectedFileAcl requires an explicit GRAVEL service account."
+    }
+    $identity = Resolve-GravelAccountIdentity -Account $Account -Label 'GRAVEL service account'
+    $systemSid = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value
+    $acl = Get-Acl -LiteralPath $Path
+    $unwantedSids = @()
+    $hasServiceDeny = $false
+    $hasSystemDeny = $false
+    foreach ($rule in @($acl.Access)) {
+        try {
+            $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference
+        } catch {
+            throw "GRAVEL credential file has an unresolved permission entry '$($rule.IdentityReference.Value)' at $Path"
+        }
+        if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) {
+            if ($ruleSid -eq $identity.Sid) { $hasServiceDeny = $true }
+            elseif ($ruleSid -eq $systemSid) { $hasSystemDeny = $true }
+            elseif ($unwantedSids -notcontains $ruleSid) { $unwantedSids += $ruleSid }
+            continue
+        }
+        if ($ruleSid -ne $identity.Sid -and $ruleSid -ne $systemSid -and $unwantedSids -notcontains $ruleSid) {
+            $unwantedSids += $ruleSid
+        }
+    }
+    try {
+        & icacls.exe $Path '/inheritance:r' '/Q' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls could not remove ACL inheritance." }
+        foreach ($sid in $unwantedSids) {
+            & icacls.exe $Path '/remove' "*$sid" '/Q' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls could not remove permission entry '*$sid'." }
+        }
+        if ($hasServiceDeny) {
+            & icacls.exe $Path '/remove:d' "*$($identity.Sid)" '/Q' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls could not remove a deny entry for the service account." }
+        }
+        if ($hasSystemDeny) {
+            & icacls.exe $Path '/remove:d' "*$systemSid" '/Q' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls could not remove a deny entry for SYSTEM." }
+        }
+        & icacls.exe $Path '/grant:r' "$($identity.Name):F" 'SYSTEM:F' '/Q' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls could not grant the service account and SYSTEM full control." }
+    } catch {
+        throw "Could not restrict the GRAVEL credential file to the service account '$($identity.Name)' and SYSTEM: $Path. $($_.Exception.Message)"
+    }
+    $acl = Get-Acl -LiteralPath $Path
+    if (-not $acl.AreAccessRulesProtected) {
+        throw "GRAVEL credential file still inherits permissions: $Path"
+    }
+    foreach ($rule in $acl.Access) {
+        if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) {
+            throw "GRAVEL credential file has an unexpected deny entry at $Path."
+        }
+        try {
+            $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference
+        } catch {
+            throw "GRAVEL credential file has an unresolved permission entry '$($rule.IdentityReference.Value)' at $Path"
+        }
+        if ($ruleSid -ne $identity.Sid -and $ruleSid -ne $systemSid) {
+            throw "GRAVEL credential file has an unexpected permission for '$($rule.IdentityReference.Value)' at $Path. Only the service account '$($identity.Name)' and SYSTEM may have access."
+        }
+    }
+}
+
+function Assert-GravelSecretsAcl {
+    param(
+        [Parameter(Mandatory = $true)][string]$SecretsPath,
+        [string]$ServiceAccount,
+        [switch]$SkipCredentialFiles
+    )
+    if (-not (Test-Path -LiteralPath $SecretsPath)) {
+        throw "Secrets directory not found: $SecretsPath"
+    }
+    $serviceSid = $null
+    if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
+        $task = $null
+        if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
+            $task = Get-ScheduledTask -TaskName 'GRAVEL-Network-Server' -ErrorAction SilentlyContinue
+        }
+        if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
+            $ServiceAccount = [string]$task.Principal.UserId
+        } else {
+            $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
+        }
+    }
+    try {
+        if ($ServiceAccount -match '^S-1-') { $sid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount) }
+        else { $sid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier]) }
+        $serviceSid = $sid.Value
+    } catch {
+        throw "Could not resolve the GRAVEL service account '$ServiceAccount' for the Secrets ACL check."
+    }
+    $systemSid = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value
+    $acl = Get-Acl -LiteralPath $SecretsPath
+    if (-not $acl.AreAccessRulesProtected) {
+        throw "Secrets ACL error: $SecretsPath still inherits permissions."
+    }
+    foreach ($rule in $acl.Access) {
+        if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { continue }
+        try {
+            $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference
+        } catch {
+            throw "Secrets ACL error: unresolved permission entry '$($rule.IdentityReference.Value)' at $SecretsPath."
+        }
+        if ($ruleSid -ne $serviceSid -and $ruleSid -ne $systemSid) {
+            throw "Secrets ACL error: unexpected permission for '$($rule.IdentityReference.Value)' at $SecretsPath. Only the GRAVEL service account and SYSTEM may have access."
+        }
+    }
+    if ($SkipCredentialFiles) { return $serviceSid }
+    $secrets = @(Get-ChildItem -LiteralPath $SecretsPath -File -Force -ErrorAction SilentlyContinue)
+    if ($secrets.Count -eq 0) {
+        throw "Secrets directory has no credential files: $SecretsPath"
+    }
+    foreach ($secret in $secrets) {
+        $fileAcl = Get-Acl -LiteralPath $secret.FullName
+        if (-not $fileAcl.AreAccessRulesProtected) {
+            throw "Secrets ACL error: $($secret.FullName) still inherits permissions."
+        }
+        foreach ($rule in $fileAcl.Access) {
+            if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { continue }
+            try {
+                $ruleSid = ConvertTo-GravelSidValue $rule.IdentityReference
+            } catch {
+                throw "Secrets ACL error: unresolved permission entry '$($rule.IdentityReference.Value)' at $($secret.FullName)."
+            }
+            if ($ruleSid -ne $serviceSid -and $ruleSid -ne $systemSid) {
+                throw "Secrets ACL error: unexpected permission for '$($rule.IdentityReference.Value)' at $($secret.FullName)."
+            }
+        }
+    }
+    return $serviceSid
+}
+
+function Test-GravelSupportedPostgresHost {
+    param([string]$Value)
+    $trimmed = ([string]$Value).Trim()
+    return ($trimmed -eq '127.0.0.1' -or $trimmed -ieq 'localhost')
+}
+
+function Assert-GravelSupportedPostgresHost {
+    param(
+        [string]$Value,
+        [string]$Label = 'PostgreSQL host'
+    )
+    $trimmed = ([string]$Value).Trim()
+    if ($trimmed -eq '127.0.0.1') { return '127.0.0.1' }
+    if ($trimmed -ieq 'localhost') { return 'localhost' }
+    $hint = if (([string]$Value).Trim() -eq '::1') {
+        ' IPv6 loopback ::1 is not supported by the managed PostgreSQL configuration.'
+    } else {
+        ''
+    }
+    throw "$Label must remain loopback-only and supported (127.0.0.1 or localhost).$hint Got: $Value"
+}
+
+function Resolve-GravelNetworkServiceAccount {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$TaskName = 'GRAVEL-Network-Server',
+        [string]$Caller = 'GRAVEL network script',
+        [switch]$RequireCurrentAccount
+    )
+    $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+    $taskAccount = Get-GravelScheduledTaskAccount -TaskName $TaskName
+    try {
+        $identity = Get-GravelInitializedServiceAccount -DataRoot $DataRoot -TaskAccount $taskAccount
+    } catch {
+        $current = Get-GravelCurrentWindowsIdentity
+        throw "Cannot establish the GRAVEL service account for '$DataRoot' ($Caller) as '$($current.Name)': $($_.Exception.Message)"
+    }
+    if ($RequireCurrentAccount) {
+        $current = Get-GravelCurrentWindowsIdentity
+        if ($current.Sid -ne $identity.Sid) {
+            throw "Run $Caller under the initialized GRAVEL service account '$($identity.Name)'. Current account: '$($current.Name)'. DPAPI credentials and DataRoot belong to the service account, and workflow permissions must not be reassigned to '$($current.Name)'."
+        }
+    }
+    return $identity
+}
+
+function Assert-GravelServiceIdentityAllowed {
+    param(
+        [Parameter(Mandatory = $true)][string]$Identity,
+        [string]$ServiceName = 'PostgreSQL service'
+    )
+    if ($Identity -match '(?i)^(LocalSystem|Local System|NT AUTHORITY\\SYSTEM|S-1-5-18|\.)$') {
+        throw "Service security drift: $ServiceName runs as LocalSystem. Configure it with a lower-privilege service account (for example NT AUTHORITY\NetworkService or a dedicated account) before deployment."
+    }
+    return $Identity
+}
+
+function Get-GravelWindowsServiceIdentity {
+    param(
+        [Parameter(Mandatory = $true)][string]$ServiceName,
+        [switch]$AllowMissing
+    )
+    $service = $null
+    try {
+        $service = Get-Service -Name $ServiceName -ErrorAction Stop
+    } catch {
+        if ($_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+            throw "Could not query Windows service '$ServiceName': $($_.Exception.Message). Refusing to continue without confirming whether the service exists."
+        }
+    }
+    if (-not $service) {
+        if ($AllowMissing) { return $null }
+        throw "PostgreSQL service '$ServiceName' was not found. Install the approved PostgreSQL 16 x64 Windows service first."
+    }
+    try {
+        $wmi = Get-CimInstance Win32_Service -Filter ("Name='" + $ServiceName.Replace("'", "''") + "'") -ErrorAction Stop
+    } catch {
+        throw "Could not query the Windows service identity for PostgreSQL service '$ServiceName' with WMI: $($_.Exception.Message). Refusing to continue without confirming the service account."
+    }
+    if (-not $wmi -or [string]::IsNullOrWhiteSpace([string]$wmi.StartName)) {
+        throw "PostgreSQL service '$ServiceName' exists, but its Windows service identity could not be determined. Refusing to continue without confirming the service account."
+    }
+    return [string]$wmi.StartName
+}
+
+function Assert-GravelPostgresServiceNotLocalSystem {
+    param(
+        [Parameter(Mandatory = $true)][string]$ServiceName,
+        [switch]$AllowMissing
+    )
+    $identity = Get-GravelWindowsServiceIdentity -ServiceName $ServiceName -AllowMissing:$AllowMissing
+    if ($null -eq $identity) { return $null }
+    [void](Assert-GravelServiceIdentityAllowed -Identity $identity -ServiceName "PostgreSQL service '$ServiceName'")
+    return $identity
+}
+
+function Get-GravelMissingCaCertificateFailure {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return "Caddy root CA certificate is missing: $Path. Caddy did not create its internal CA certificate. Check the Caddy log and CaddyData permissions, then restart GRAVEL."
+}
+
+function Write-GravelStartupFailureLog {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Report
+    )
+    $parent = Split-Path -Parent $Path
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    }
+    [System.IO.File]::AppendAllText($Path, $Report + [Environment]::NewLine + '-----' + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+    return $Path
+}
+
+function Get-GravelStartupFailureError {
+    param(
+        [string]$AclFailure,
+        [string]$CaCertificateFailure,
+        [bool]$LoopbackOk,
+        [string]$ListenerStateText,
+        [string]$ReadinessMessages,
+        [string]$HttpsHealthLog,
+        [string]$LastHttpsHealthDiagnostic,
+        [string]$LanHostname,
+        [int]$LanHttpsPort,
+        [string]$StartupFailureLog,
+        [string]$ProcessStateText
+    )
+    $caDetail = if ($CaCertificateFailure) { " CA certificate failure: $CaCertificateFailure" } else { '' }
+    $processDetail = if ($ProcessStateText) { " Caddy process state: $ProcessStateText" } else { '' }
+    if ($AclFailure) {
+        return "GRAVEL Caddy CA private-key permission check failed: $AclFailure$processDetail See $StartupFailureLog"
+    }
+    if ($CaCertificateFailure) {
+        return "GRAVEL network server did not start: $CaCertificateFailure$processDetail Diagnostics: $StartupFailureLog"
+    }
+    if (-not $LoopbackOk) {
+        return "GRAVEL network server did not confirm loopback-only FastCGI and Tailscale listeners. Observed: $ListenerStateText Reason: $ReadinessMessages$processDetail$caDetail Diagnostics: $StartupFailureLog"
+    }
+    return "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${LanHostname}:${LanHttpsPort}/up with hostname and certificate validation. PHP diagnostics: $HttpsHealthLog. Last failure: $LastHttpsHealthDiagnostic$processDetail$caDetail Listener state: $ListenerStateText Diagnostics: $StartupFailureLog"
 }

@@ -18,8 +18,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 $AppRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+$DatabaseHost = Assert-GravelSupportedPostgresHost -Value $DatabaseHost -Label 'DatabaseHost'
 $AppRootPrefix = $AppRoot.TrimEnd('\') + '\'
 if ($DataRoot.TrimEnd('\') -ieq $AppRoot.TrimEnd('\') -or $DataRoot.StartsWith($AppRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'GRAVEL network data must be stored outside the replaceable application directory.'
@@ -140,9 +142,7 @@ if ($existingNetwork) {
     $resolvedLanUrl = [string]$existingNetwork.lan_url
     $resolvedTailscaleUrl = [string]$existingNetwork.tailscale_url
     $resolvedPublicUrl = if ([string]::IsNullOrWhiteSpace([string]$existingNetwork.public_url)) { $resolvedLanUrl } else { [string]$existingNetwork.public_url }
-    if ($DatabaseHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-        throw "Existing network.json database_host must remain loopback-only. Got: $DatabaseHost"
-    }
+    $DatabaseHost = Assert-GravelSupportedPostgresHost -Value $DatabaseHost -Label 'Existing network.json database_host'
     $resolvedLanUrl = Resolve-GravelHttpsUrl $resolvedLanUrl 'network.json lan_url'
     if (-not [string]::IsNullOrWhiteSpace($resolvedTailscaleUrl)) {
         $resolvedTailscaleUrl = Resolve-GravelHttpsUrl $resolvedTailscaleUrl 'network.json tailscale_url' -Optional
@@ -161,6 +161,11 @@ if ($existingNetwork) {
 if ((Test-Path -LiteralPath $envFile) -and -not (Test-Path -LiteralPath $networkConfigPath)) {
     throw "Existing .env found without network.json at $DataRoot. This is not a resumable GRAVEL network profile. Nothing was overwritten."
 }
+
+# Resolve and verify the service identity before creating directories or a DPAPI
+# credential. Explicit, task, and protected Secrets/DataRoot ACL identities must agree.
+$serviceIdentity = Resolve-GravelNetworkInitializationAccount -DataRoot $DataRoot -TaskName $TaskName -RequestedAccount $ServiceAccount -Caller 'Initialize-GravelNetwork.ps1'
+$identity = $serviceIdentity.Name
 
 $directories = @(
     $DataRoot,
@@ -192,34 +197,6 @@ function ConvertTo-DotEnvValue([string]$Value) {
 }
 
 if ([string]::IsNullOrWhiteSpace($SetupToken)) { $SetupToken = New-SetupToken }
-
-# Resolve the service identity before creating the DPAPI credential. If the task
-# exists and runs as another account, stop before an unreadable secret is written.
-if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
-    $task = $null
-    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    }
-    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-        $ServiceAccount = [string]$task.Principal.UserId
-    } else {
-        $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
-    }
-}
-try {
-    if ($ServiceAccount -match '^S-1-') {
-        $serviceSid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount)
-    } else {
-        $serviceSid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier])
-    }
-    $identity = $serviceSid.Translate([System.Security.Principal.NTAccount]).Value
-} catch {
-    throw "Could not resolve the GRAVEL service account '$ServiceAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task."
-}
-$currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-if ($currentSid -ne $serviceSid.Value) {
-    throw "Run Initialize-GravelNetwork.ps1 under the GRAVEL service account '$identity'. DPAPI encrypted credentials are tied to the Windows account that creates them, and DataRoot is granted only to that account and SYSTEM. Current account: $env:USERDOMAIN\$env:USERNAME"
-}
 
 if (Test-Path -LiteralPath $passwordPath) {
     $existingSecret = Import-Clixml -LiteralPath $passwordPath

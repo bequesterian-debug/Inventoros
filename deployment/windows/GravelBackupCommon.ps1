@@ -424,7 +424,7 @@ function Test-GravelBackupSet {
             }
             if ([string]::IsNullOrWhiteSpace($manifest['Version'])) { $errors.Add("Manifest Version is empty.") }
             if ($manifest['PostgreSQLVersion'] -notmatch '^[0-9]+(\.[0-9]+)+$') { $errors.Add("Manifest PostgreSQLVersion is not a version number: '$($manifest['PostgreSQLVersion'])'.") }
-            if ($manifest['DatabaseHost'] -notmatch '^(127\.0\.0\.1|::1|localhost)$') { $errors.Add("Manifest DatabaseHost must be loopback.") }
+            if ($manifest['DatabaseHost'] -notmatch '^(127\.0\.0\.1|localhost)$') { $errors.Add("Manifest DatabaseHost must be loopback (127.0.0.1 or localhost).") }
             $port = 0
             if (-not [int]::TryParse($manifest['DatabasePort'], [ref]$port) -or $port -lt 1 -or $port -gt 65535) { $errors.Add("Manifest DatabasePort is invalid.") }
             if ($manifest['DatabaseName'] -notmatch '^[A-Za-z0-9_]+$') { $errors.Add("Manifest DatabaseName is invalid.") }

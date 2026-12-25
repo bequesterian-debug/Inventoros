@@ -14,6 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 function Assert-GravelPgIdentifier([string]$Value, [string]$Label) {
     if ($Value -notmatch '^[a-z_][a-z0-9_]*$') {
@@ -31,23 +32,6 @@ function Get-GravelPostgresDataDirectory([string]$Name) {
     if ($wmi.PathName -match '(?i)(?:^|\s)-D\s+"([^"]+)"') { return $Matches[1] }
     if ($wmi.PathName -match '(?i)(?:^|\s)-D\s+(\S+)') { return $Matches[1] }
     return $null
-}
-
-function Get-GravelListenerAddresses([int]$Port) {
-    $addresses = @()
-    $connectionCmd = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
-    if ($connectionCmd) {
-        $addresses = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
-    } else {
-        $pattern = '^\s*TCP\s+(?<addr>\S+):' + $Port + '\s+\S+\s+LISTENING\s+'
-        foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
-            if ($line -match $pattern) {
-                $addr = $Matches['addr']
-                $addresses += $addr.Substring(0, $addr.LastIndexOf(':')).Trim('[', ']')
-            }
-        }
-    }
-    return @($addresses | Where-Object { $_ } | Select-Object -Unique)
 }
 
 function Get-GravelServiceFailureActions([string]$Name) {
@@ -71,65 +55,6 @@ function Get-GravelServiceFailureActions([string]$Name) {
         }
     }
     return [pscustomobject]@{ ResetPeriod = $reset; Actions = $actions }
-}
-
-function Assert-GravelSecretsAcl([string]$SecretsPath, [string]$ServiceAccount) {
-    if (-not (Test-Path -LiteralPath $SecretsPath)) {
-        throw "Secrets directory not found: $SecretsPath"
-    }
-    $serviceSid = $null
-    if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
-        $task = $null
-        if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-            $task = Get-ScheduledTask -TaskName 'GRAVEL-Network-Server' -ErrorAction SilentlyContinue
-        }
-        if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-            $ServiceAccount = [string]$task.Principal.UserId
-        } else {
-            $ServiceAccount = "$env:USERDOMAIN\$env:USERNAME"
-        }
-    }
-    try {
-        if ($ServiceAccount -match '^S-1-') { $sid = [System.Security.Principal.SecurityIdentifier]::new($ServiceAccount) }
-        else { $sid = [System.Security.Principal.NTAccount]::new($ServiceAccount).Translate([System.Security.Principal.SecurityIdentifier]) }
-        $serviceSid = $sid.Value
-    } catch {
-        throw "Could not resolve the GRAVEL service account '$ServiceAccount' for the Secrets ACL check."
-    }
-    $systemSid = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value
-    $acl = Get-Acl -LiteralPath $SecretsPath
-    if (-not $acl.AreAccessRulesProtected) {
-        throw "Secrets ACL error: $SecretsPath still inherits permissions."
-    }
-    foreach ($rule in $acl.Access) {
-        if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { continue }
-        try {
-            $ruleSid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-        } catch {
-            throw "Secrets ACL error: unresolved permission entry '$($rule.IdentityReference.Value)' at $SecretsPath."
-        }
-        if ($ruleSid -ne $serviceSid -and $ruleSid -ne $systemSid) {
-            throw "Secrets ACL error: unexpected permission for '$($rule.IdentityReference.Value)' at $SecretsPath. Only the GRAVEL service account and SYSTEM may have access."
-        }
-    }
-    $secrets = @(Get-ChildItem -LiteralPath $SecretsPath -File -Force -ErrorAction SilentlyContinue)
-    if ($secrets.Count -eq 0) {
-        throw "Secrets directory has no credential files: $SecretsPath"
-    }
-    foreach ($secret in $secrets) {
-        $fileAcl = Get-Acl -LiteralPath $secret.FullName
-        if (-not $fileAcl.AreAccessRulesProtected) {
-            throw "Secrets ACL error: $($secret.FullName) still inherits permissions."
-        }
-        foreach ($rule in $fileAcl.Access) {
-            if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { continue }
-            $ruleSid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-            if ($ruleSid -ne $serviceSid -and $ruleSid -ne $systemSid) {
-                throw "Secrets ACL error: unexpected permission for '$($rule.IdentityReference.Value)' at $($secret.FullName)."
-            }
-        }
-    }
-    return $serviceSid
 }
 
 function Get-GravelPgSetting([string]$Path, [string]$Key) {
@@ -239,9 +164,7 @@ if (-not $serviceWmi) {
     throw "PostgreSQL service '$ServiceName' could not be queried as a native Windows service."
 }
 $serviceIdentity = [string]$serviceWmi.StartName
-if ($serviceIdentity -match '(?i)^(LocalSystem|NT AUTHORITY\\SYSTEM|S-1-5-18|\.)$') {
-    throw "Service security drift: PostgreSQL service '$ServiceName' runs as LocalSystem. Configure it with a lower-privilege service account (for example NT AUTHORITY\NetworkService or a dedicated account) before deployment."
-}
+[void](Assert-GravelServiceIdentityAllowed -Identity $serviceIdentity -ServiceName "PostgreSQL service '$ServiceName'")
 # sc.exe qfailure text is localized. The registry FailureActions value is language independent.
 $recoveryOutput = (& sc.exe qfailure $ServiceName 2>&1) -join "`n"
 $failureActions = Get-GravelServiceFailureActions $ServiceName

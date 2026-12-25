@@ -32,12 +32,14 @@ Safe PostgreSQL restore and atomic cutover procedure:
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 if (-not $LockHeldByUpdate) {
     Assert-GravelNoUpdateInProgress -DataRoot $DataRoot -Operation 'Restore'
 }
+[void](Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Restore-GravelNetwork.ps1' -RequireCurrentAccount)
 if ($BackupDirectory -match '(^|[\\/])\.\.([\\/]|$)') {
     throw 'BackupDirectory must not contain path traversal (..). Restore cancelled.'
 }
@@ -69,10 +71,7 @@ if (-not (Test-Path -LiteralPath $liveNetworkPath)) {
 }
 $network = Get-Content -LiteralPath $liveNetworkPath -Raw | ConvertFrom-Json
 
-$dbHost = [string]$network.database_host
-if ($dbHost -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost). Got: $dbHost"
-}
+$dbHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
 $dbPort = [string]$network.database_port
 $dbName = [string]$network.database_name
 $dbUser = if ($network.maintenance_database_user) { [string]$network.maintenance_database_user } else { 'gravel_maint' }

@@ -255,6 +255,11 @@ function New-EditionFixture {
             public_url = 'https://gravel.home.arpa'
         }
         [System.IO.File]::WriteAllText((Join-Path $data 'network.json'), ($network | ConvertTo-Json -Depth 4) + "`n", ([System.Text.UTF8Encoding]::new($false)))
+        $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        foreach ($directory in @($data, (Join-Path $data 'Secrets'))) {
+            & icacls.exe $directory '/inheritance:r' '/grant:r' "*${currentSid}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' '/Q' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Test fixture ACL setup failed for $directory" }
+        }
     }
     Write-FakeEditionScripts -ScriptRoot $scriptRoot -Edition $Edition
     $fakePhp = Write-FakePhp -ToolsDir (Join-Path $root 'tools')

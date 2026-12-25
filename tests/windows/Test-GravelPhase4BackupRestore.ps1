@@ -262,6 +262,12 @@ function New-StandardFixture {
         public_url                  = 'https://gravel.home.arpa'
     }
     [System.IO.File]::WriteAllText((Join-Path $data 'network.json'), ($network | ConvertTo-Json -Depth 4) + "`n", ([System.Text.UTF8Encoding]::new($false)))
+    $current = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    $sid = $current.User.Value
+    foreach ($directory in @($data, (Join-Path $data 'Secrets'))) {
+        & icacls.exe $directory '/inheritance:r' '/grant:r' "*${sid}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' '/Q' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Test fixture ACL setup failed for $directory" }
+    }
     return [pscustomobject]@{ Root = $Root; AppRoot = $app; DataRoot = $data; AppSecret = $appSecret; BackupSecret = $backupSecret; MaintSecret = $maintSecret }
 }
 

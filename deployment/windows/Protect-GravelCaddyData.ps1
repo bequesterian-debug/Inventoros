@@ -7,35 +7,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $caddyData = Join-Path $DataRoot 'CaddyData'
 
-function Resolve-GravelServiceIdentity([string]$Account) {
-    if ([string]::IsNullOrWhiteSpace($Account)) {
-        $task = $null
-        if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-            $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        }
-        if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-            $Account = [string]$task.Principal.UserId
-        } else {
-            $Account = "$env:USERDOMAIN\$env:USERNAME"
-        }
-    }
-    try {
-        if ($Account -match '^S-1-') {
-            $sid = [System.Security.Principal.SecurityIdentifier]::new($Account)
-        } else {
-            $sid = [System.Security.Principal.NTAccount]::new($Account).Translate([System.Security.Principal.SecurityIdentifier])
-        }
-        $resolvedName = $sid.Translate([System.Security.Principal.NTAccount]).Value
-    } catch {
-        throw "Could not resolve the GRAVEL service account '$Account'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task."
-    }
-    return [pscustomobject]@{ Name = $resolvedName; Sid = $sid.Value }
+# CaddyData must never fall back silently to the current administrator. Require
+# an explicit account and verify it against the shared initialized profile and
+# protected Secrets/DataRoot ACL resolver (which also checks any existing task).
+if ([string]::IsNullOrWhiteSpace($ServiceAccount)) {
+    throw 'Protect-GravelCaddyData.ps1 requires an explicit -ServiceAccount that matches the initialized GRAVEL service account. CaddyData permissions are never assigned to the current administrator by default.'
 }
-
-$serviceIdentity = Resolve-GravelServiceIdentity $ServiceAccount
+$requestedIdentity = Resolve-GravelAccountIdentity -Account $ServiceAccount -Label 'GRAVEL service account'
+$serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -TaskName $TaskName -Caller 'Protect-GravelCaddyData.ps1'
+if ($requestedIdentity.Sid -ne $serviceIdentity.Sid) {
+    throw "Requested service account '$($requestedIdentity.Name)' does not match the initialized GRAVEL service account '$($serviceIdentity.Name)' that owns DataRoot and the protected Secrets ACL. Refusing to change CaddyData permissions."
+}
 $identity = $serviceIdentity.Name
 $systemSid = [System.Security.Principal.SecurityIdentifier]::new(
     [System.Security.Principal.WellKnownSidType]::LocalSystemSid,

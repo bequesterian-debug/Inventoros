@@ -19,9 +19,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
+
+# Resolve and verify the initialized GRAVEL service account (including
+# agreement with any existing server task and the protected DataRoot/Secrets
+# ACL) before writing backup policy or registering a task under that identity.
+$serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Register-GravelBackupTask.ps1' -RequireCurrentAccount
+$currentAccount = $serviceIdentity.Name
 $policyPath = Join-Path $DataRoot 'backup-policy.json'
 $policy = Get-GravelBackupPolicy -DataRoot $DataRoot -PolicyPath $policyPath
 
@@ -67,28 +74,6 @@ $backupScript = Join-Path $AppRoot 'deployment\windows\Backup-GravelNetwork.ps1'
 if (-not (Test-Path -LiteralPath $backupScript -PathType Leaf)) {
     throw "Backup script not found: $backupScript"
 }
-$taskNameCheck = 'GRAVEL-Network-Server'
-$serviceAccount = $null
-if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-    $serverTask = Get-ScheduledTask -TaskName $taskNameCheck -ErrorAction SilentlyContinue
-    if ($serverTask -and $serverTask.Principal -and -not [string]::IsNullOrWhiteSpace([string]$serverTask.Principal.UserId)) {
-        $serviceAccount = [string]$serverTask.Principal.UserId
-    }
-}
-if ([string]::IsNullOrWhiteSpace($serviceAccount)) {
-    $serviceAccount = "$env:USERDOMAIN\$env:USERNAME"
-}
-try {
-    $serviceSid = ([System.Security.Principal.NTAccount]::new($serviceAccount)).Translate([System.Security.Principal.SecurityIdentifier]).Value
-    $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $serviceName = ([System.Security.Principal.SecurityIdentifier]::new($serviceSid)).Translate([System.Security.Principal.NTAccount]).Value
-} catch {
-    throw "Could not resolve the GRAVEL service account '$serviceAccount'."
-}
-if ($currentSid -ne $serviceSid) {
-    throw "Run Register-GravelBackupTask.ps1 under the GRAVEL service account '$serviceName'. DPAPI encrypted backup and restore credentials are tied to that Windows account."
-}
-
 $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -AppRoot `"$AppRoot`" -DataRoot `"$DataRoot`""
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argList -WorkingDirectory $AppRoot
 $trigger = New-ScheduledTaskTrigger -Daily -At $policy.ScheduleTime
@@ -111,7 +96,6 @@ function ConvertTo-GravelPlainText([System.Security.SecureString]$Secure) {
     }
 }
 
-$currentAccount = "$env:USERDOMAIN\$env:USERNAME"
 if ($InteractiveOnly) {
     Register-ScheduledTask `
         -TaskName $TaskName `

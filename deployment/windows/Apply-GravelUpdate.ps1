@@ -41,6 +41,7 @@ Rules:
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GravelBackupCommon.ps1')
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 if (-not $InstallRoot) {
     $InstallRoot = if ($Edition -eq 'network') {
@@ -310,7 +311,7 @@ function Set-GravelPhpEnvironment {
     $env:APP_ENV = 'production'
     $env:APP_DEBUG = 'false'
     $env:DB_CONNECTION = 'pgsql'
-    $env:DB_HOST = [string]$network.database_host
+    $env:DB_HOST = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
     $env:DB_PORT = [string]$network.database_port
     $env:DB_DATABASE = [string]$network.database_name
     $env:DB_USERNAME = [string]$network.database_user
@@ -733,51 +734,29 @@ function Get-GravelManualStartCommand {
     return "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$scriptRoot\Start-Gravel.ps1`" -AppRoot `"$InstallRoot`" -DataRoot `"$DataRoot`" -NoBrowser"
 }
 
-function Resolve-GravelAccountSid {
-    param([string]$Account)
-    if ($Account -match '^S-1-') {
-        return ([System.Security.Principal.SecurityIdentifier]::new($Account)).Value
-    }
-    $sid = ([System.Security.Principal.NTAccount]::new($Account)).Translate([System.Security.Principal.SecurityIdentifier])
-    return $sid.Value
-}
-
 function Assert-GravelNetworkOperatorContext {
     param(
         [string]$TaskName = 'GRAVEL-Network-Server',
         [string]$ServiceAccount
     )
-    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-    $currentSid = $identity.User.Value
-    $expectedAccount = $ServiceAccount
-    $taskFound = $false
-    if ([string]::IsNullOrWhiteSpace($expectedAccount)) {
+    $current = Get-GravelCurrentWindowsIdentity
+    $taskAccount = Get-GravelScheduledTaskAccount -TaskName $TaskName
+    $taskFound = -not [string]::IsNullOrWhiteSpace($taskAccount)
+    $serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -TaskName $TaskName -Caller 'Apply-GravelUpdate.ps1' -RequireCurrentAccount
+    if (-not [string]::IsNullOrWhiteSpace($ServiceAccount)) {
         try {
-            if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-                $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-                if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-                    $expectedAccount = [string]$task.Principal.UserId
-                    $taskFound = $true
-                }
-            }
+            $requestedIdentity = Resolve-GravelAccountIdentity -Account $ServiceAccount -Label 'requested GRAVEL service account'
         } catch {
-            $expectedAccount = ''
+            throw "Could not resolve the requested GRAVEL service account '$ServiceAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task. Nothing was stopped or changed."
+        }
+        if ($requestedIdentity.Sid -ne $serviceIdentity.Sid) {
+            throw "Network Edition update service account '$($requestedIdentity.Name)' does not match the initialized GRAVEL service account '$($serviceIdentity.Name)'. Current account: '$($current.Name)'. Nothing was stopped or changed."
         }
     }
-    if (-not [string]::IsNullOrWhiteSpace($expectedAccount)) {
-        try {
-            $expectedSid = Resolve-GravelAccountSid $expectedAccount
-        } catch {
-            throw "Could not resolve the GRAVEL service account '$expectedAccount'. Pass -ServiceAccount with the Windows account that runs the GRAVEL-Network-Server task. Nothing was stopped or changed."
-        }
-        if ($expectedSid -ne $currentSid) {
-            throw "Network Edition update must run under the GRAVEL service account '$expectedAccount'. Current account: $($identity.Name). Nothing was stopped or changed."
-        }
-        if ($taskFound -or -not [string]::IsNullOrWhiteSpace($ServiceAccount)) {
-            $principal = New-Object System.Security.Principal.WindowsPrincipal($identity)
-            if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
-                throw "Network Edition update must run from elevated PowerShell (Run as administrator) as the GRAVEL service account '$expectedAccount'. Current account: $($identity.Name). Nothing was stopped or changed."
-            }
+    if ($taskFound -or -not [string]::IsNullOrWhiteSpace($ServiceAccount)) {
+        $principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
+        if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw "Network Edition update must run from elevated PowerShell (Run as administrator) as the GRAVEL service account '$($serviceIdentity.Name)'. Current account: $($current.Name). Nothing was stopped or changed."
         }
     }
 
@@ -797,7 +776,7 @@ function Assert-GravelNetworkOperatorContext {
         $secure = Import-Clixml -LiteralPath $secretFile
         if ($null -eq $secure) { throw 'Credential is empty.' }
     } catch {
-        throw "Current account '$($identity.Name)' cannot decrypt the PostgreSQL credential '$secretFile'. Run this update under the GRAVEL service account that owns the DPAPI secret. Nothing was stopped or changed."
+        throw "Current account '$($current.Name)' cannot decrypt the PostgreSQL credential '$secretFile'. Run this update under the GRAVEL service account that owns the DPAPI secret. Nothing was stopped or changed."
     }
 }
 

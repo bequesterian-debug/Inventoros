@@ -187,7 +187,8 @@ final class GravelPostgresSecurityTest extends TestCase
             'maintenance_password_file',
             'Read-Host "PostgreSQL superuser ($SuperUser) password" -AsSecureString',
             'Read-Host "PostgreSQL password for $Label ($Path)" -AsSecureString',
-            'Run Initialize-GravelPostgresRoles.ps1 under the GRAVEL service account',
+            'Resolve-GravelNetworkServiceAccount',
+            'RepairCredentialAcls',
             'must be different',
             ".Replace(\$secret, '********')",
             'Export-Clixml -LiteralPath $Path',
@@ -217,6 +218,7 @@ final class GravelPostgresSecurityTest extends TestCase
     public function test_security_test_script_checks_listener_hba_roles_service_firewall_and_drift(): void
     {
         $script = $this->source('deployment/windows/Test-GravelPostgresSecurity.ps1');
+        $common = $this->source('deployment/windows/GravelNetworkCommon.ps1');
 
         foreach ([
             "[string]\$ServiceName = 'postgresql-x64-16'",
@@ -240,8 +242,7 @@ final class GravelPostgresSecurityTest extends TestCase
             "FailureActions",
             'ResetPeriod -ne 86400',
             'Assert-GravelSecretsAcl',
-            'AreAccessRulesProtected',
-            'runs as LocalSystem',
+            'Assert-GravelServiceIdentityAllowed',
             'StartType',
             'application role',
             'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
@@ -257,6 +258,9 @@ final class GravelPostgresSecurityTest extends TestCase
             $this->assertStringContainsString($needle, $script);
         }
 
+        $this->assertStringContainsString('AreAccessRulesProtected', $common);
+        $this->assertStringContainsString('runs as LocalSystem', $common);
+        $this->assertStringContainsString('function Assert-GravelSecretsAcl', $common);
         $this->assertStringNotContainsString("trust\n", strtolower($script));
     }
 
@@ -319,7 +323,8 @@ final class GravelPostgresSecurityTest extends TestCase
         }
         $this->assertStringNotContainsString('--username ([string]$network.database_user)', $backup);
         $this->assertStringContainsString("Copy-Item -LiteralPath \$secretFile -Destination (Join-Path \$backupDirectory 'postgres-password.xml')", $backup);
-        $this->assertStringContainsString('PostgreSQL host must remain loopback-only', $backup);
+        $this->assertStringContainsString('Assert-GravelSupportedPostgresHost', $backup);
+        $this->assertStringContainsString('Resolve-GravelNetworkServiceAccount', $backup);
 
         foreach ([
             'maintenance_password_file',
@@ -327,7 +332,8 @@ final class GravelPostgresSecurityTest extends TestCase
             "Join-Path \$DataRoot 'Secrets\\postgres-maintenance-password.xml'",
             'Encrypted maintenance PostgreSQL credential not found',
             '$dbUser = if ($network.maintenance_database_user)',
-            'PostgreSQL host must remain loopback-only',
+            'Assert-GravelSupportedPostgresHost',
+            'Resolve-GravelNetworkServiceAccount',
             'A new database does not inherit the live database\'s grants or default privileges',
             'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "$appRole", "$backupRole"',
             'ALTER DEFAULT PRIVILEGES FOR ROLE "$dbUser" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "$appRole"',
@@ -335,6 +341,9 @@ final class GravelPostgresSecurityTest extends TestCase
             $this->assertStringContainsString($needle, $restore);
         }
         $this->assertStringNotContainsString('$network.password_file', $restore);
+        $common = $this->source('deployment/windows/GravelNetworkCommon.ps1');
+        $this->assertStringContainsString('must remain loopback-only and supported (127.0.0.1 or localhost)', $common);
+        $this->assertStringContainsString('IPv6 loopback ::1 is not supported', $common);
     }
 
     public function test_profiles_add_backup_and_maintenance_fields_without_breaking_old_profiles(): void
@@ -344,7 +353,7 @@ final class GravelPostgresSecurityTest extends TestCase
 
         foreach ([
             "backup_database_user = 'gravel_backup'",
-            "Run Initialize-GravelNetwork.ps1 under the GRAVEL service account",
+            "Resolve-GravelNetworkInitializationAccount",
             "backup_password_file = (Join-Path \$secretRoot 'postgres-backup-password.xml')",
             "maintenance_database_user = 'gravel_maint'",
             "maintenance_password_file = (Join-Path \$secretRoot 'postgres-maintenance-password.xml')",
@@ -406,6 +415,8 @@ final class GravelPostgresSecurityTest extends TestCase
             'FailureActions',
             'config:cache',
             "does not inherit the live database's grants",
+            'Legacy credential-file ACL repair',
+            '-RepairCredentialAcls',
         ] as $needle) {
             $this->assertStringContainsString($needle, $configDocs);
         }

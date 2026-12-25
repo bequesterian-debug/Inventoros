@@ -97,18 +97,27 @@ function Resolve-GravelHttpsUrl([string]$Value, [string]$Label) {
 }
 
 $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
+if ($network.database_name -notmatch '^[A-Za-z0-9_.-]+$' -or $network.database_user -notmatch '^[A-Za-z0-9_.-]+$') {
+    throw 'The central PostgreSQL connection settings contain unsupported characters.'
+}
+$databaseHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
+
+# Validate the host and resolve the actual service account before any profile
+# upgrade, DPAPI read, or CaddyData permission change.
+$serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Start-GravelNetwork.ps1' -RequireCurrentAccount
+$serviceAccount = $serviceIdentity.Name
 if ([string]::IsNullOrWhiteSpace([string]$network.lan_url)) {
     Write-Host 'network.json is missing lan_url. Adding HTTPS URL settings and preserving all existing profile values.'
     $upgradeArgs = @{ DataRoot = $DataRoot }
     if (-not [string]::IsNullOrWhiteSpace($LanUrl)) { $upgradeArgs['LanUrl'] = $LanUrl }
     & (Join-Path $PSScriptRoot 'Update-GravelNetworkProfile.ps1') @upgradeArgs
     $network = Get-Content -LiteralPath $networkConfigPath -Raw | ConvertFrom-Json
-}
-if ($network.database_host -notmatch '^(127\.0\.0\.1|::1|localhost)$') {
-    throw "PostgreSQL host must remain loopback-only (127.0.0.1 / ::1 / localhost) on the central shop computer. Got: $($network.database_host)"
-}
-if ($network.database_name -notmatch '^[A-Za-z0-9_.-]+$' -or $network.database_user -notmatch '^[A-Za-z0-9_.-]+$') {
-    throw 'The central PostgreSQL connection settings contain unsupported characters.'
+    if ($network.database_name -notmatch '^[A-Za-z0-9_.-]+$' -or $network.database_user -notmatch '^[A-Za-z0-9_.-]+$') {
+        throw 'The central PostgreSQL connection settings contain unsupported characters.'
+    }
+    $databaseHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
+    $serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Start-GravelNetwork.ps1' -RequireCurrentAccount
+    $serviceAccount = $serviceIdentity.Name
 }
 if ([string]::IsNullOrWhiteSpace([string]$network.lan_url)) {
     throw 'network.json is missing lan_url. Re-run Initialize-GravelNetwork.ps1 with an https:// LAN URL.'
@@ -140,7 +149,7 @@ $env:GRAVEL_EDITION = 'network'
 $env:APP_ENV = 'production'
 $env:APP_DEBUG = 'false'
 $env:DB_CONNECTION = 'pgsql'
-$env:DB_HOST = [string]$network.database_host
+$env:DB_HOST = $databaseHost
 $env:DB_PORT = [string]$network.database_port
 $env:DB_DATABASE = [string]$network.database_name
 $env:DB_USERNAME = [string]$network.database_user
@@ -164,13 +173,8 @@ foreach ($dir in $requiredDirs) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
 
-$serviceAccount = "$env:USERDOMAIN\$env:USERNAME"
 $protectScript = Join-Path $PSScriptRoot 'Protect-GravelCaddyData.ps1'
 & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount
-
-function Get-GravelListenerAddresses([int]$Port) {
-    return @(Get-GravelTcpListenerEntries -Port $Port | ForEach-Object { [string]$_.Address } | Where-Object { $_ } | Select-Object -Unique)
-}
 
 function Test-GravelLoopbackOnlyListener([int]$Port) {
     $addresses = @(Get-GravelListenerAddresses $Port)
@@ -210,6 +214,7 @@ function Wait-GravelPostgresReady([string]$Name, [string]$HostAddress, [int]$Por
     if (-not $service) {
         throw "PostgreSQL service '$Name' was not found. Install the approved PostgreSQL 16 x64 Windows service, configure it with Set-GravelPostgresSecurity.ps1, and register it with Register-GravelNetworkService.ps1."
     }
+    [void](Assert-GravelPostgresServiceNotLocalSystem -ServiceName $Name)
     if ($service.Status -eq 'Stopped') {
         Write-Host "PostgreSQL service '$Name' is stopped. Starting it..."
         try {
@@ -250,7 +255,7 @@ if (-not [int]::TryParse([string]$network.database_port, [ref]$databasePort) -or
     throw 'network.json database_port must be a valid TCP port.'
 }
 # Check PostgreSQL service state and loopback-only listening before starting web processes.
-Wait-GravelPostgresReady $PostgresServiceName ([string]$network.database_host) $databasePort
+Wait-GravelPostgresReady $PostgresServiceName $databaseHost $databasePort
 
 # Verify central PostgreSQL connectivity before starting web processes
 $tempCheckScript = Join-Path ([System.IO.Path]::GetTempPath()) ("gravel-pg-check-" + [guid]::NewGuid().ToString('N') + '.php')
@@ -278,7 +283,7 @@ foreach (['migrations', 'system_settings', 'organizations', 'users', 'roles'] as
     Remove-Item -LiteralPath $tempCheckScript -Force -ErrorAction SilentlyContinue
 }
 if ($dbCheckExitCode -ne 0) {
-    throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback ($($network.database_host):$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
+    throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback (${databaseHost}:$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
 }
 
 # Clean up any stale processes started by this script
@@ -401,6 +406,7 @@ exit(0);
     $ready = $false
     $loopbackOk = $false
     $aclFailure = $null
+    $caCertFailure = $null
     $httpsHealthLog = Join-Path $logsDir 'https-health.log'
     $lastHttpsHealthDiagnostic = $null
     $listenerTimeoutSeconds = 90
@@ -414,14 +420,24 @@ exit(0);
         $activeDeadline = if ($null -ne $healthDeadline) { $healthDeadline } else { $listenerDeadline }
         if ($now -ge $activeDeadline) { break }
         Start-Sleep -Milliseconds 500
+        if (-not (Test-Path -LiteralPath $caCertPath)) {
+            if (-not $caCertFailure) {
+                $caCertFailure = Get-GravelMissingCaCertificateFailure $caCertPath
+                Write-Host $caCertFailure
+            }
+        } else {
+            $caCertFailure = $null
+        }
         $fcgiAlive = $null -ne (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)
         $caddyAlive = $null -ne (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)
         if (-not $fcgiAlive -or -not $caddyAlive) {
-            if (-not $fcgiAlive) { $processExitReason = "PHP FastCGI process (PID $($fcgiProc.Id)) exited before its listener became ready." }
-            if (-not $caddyAlive) { $processExitReason = "Caddy process (PID $($caddyProc.Id)) exited before its listener became ready." }
+            $exitReasons = @()
+            if (-not $fcgiAlive) { $exitReasons += "PHP FastCGI process (PID $($fcgiProc.Id)) exited before its listener became ready." }
+            if (-not $caddyAlive) { $exitReasons += "Caddy process (PID $($caddyProc.Id)) exited before its listener became ready." }
+            $processExitReason = $exitReasons -join ' '
             break
         }
-        if (-not (Test-Path -LiteralPath $caCertPath)) { continue }
+        if ($caCertFailure) { continue }
         try {
             & $protectScript -DataRoot $DataRoot -ServiceAccount $serviceAccount -VerifyOnly
         } catch {
@@ -470,18 +486,34 @@ exit(0);
 if (-not $ready) {
     $observedFcgi = @(Get-GravelTcpListenerEntries -Port $FastCgiPort)
     $observedTailscale = @(Get-GravelTcpListenerEntries -Port $TailscalePort)
+    $fcgiProcessState = Get-GravelProcessStateText 'PHP FastCGI' $launchedProcesses[0]
+    $caddyProcessState = Get-GravelProcessStateText 'Caddy' $launchedProcesses[1]
     $listenerStateText = @(
         (Format-GravelListenerState -Port $FastCgiPort -ExpectedProcessId $fcgiProc.Id -Listeners $observedFcgi),
         (Format-GravelListenerState -Port $TailscalePort -ExpectedProcessId $caddyProc.Id -Listeners $observedTailscale),
-        (Get-GravelProcessStateText 'PHP FastCGI' $launchedProcesses[0]),
-        (Get-GravelProcessStateText 'Caddy' $launchedProcesses[1])
+        $fcgiProcessState,
+        $caddyProcessState
     ) -join ' '
+    if (-not (Test-Path -LiteralPath $caCertPath) -and -not $caCertFailure) {
+        $caCertFailure = Get-GravelMissingCaCertificateFailure $caCertPath
+    }
     $readinessMessages = @($lastListenerStatus | ForEach-Object { [string]$_.Message } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique) -join ' '
     if ($processExitReason) { $readinessMessages = ("$processExitReason $readinessMessages").Trim() }
+    if ($caCertFailure) { $readinessMessages = ("$caCertFailure $readinessMessages").Trim() }
+    $caCertStateText = if ($caCertFailure) {
+        $caCertFailure
+    } elseif (Test-Path -LiteralPath $caCertPath) {
+        "Caddy root CA certificate present: $caCertPath"
+    } else {
+        Get-GravelMissingCaCertificateFailure $caCertPath
+    }
     $startupFailureLog = Join-Path $logsDir 'startup-failure.log'
     $failureReport = @(
         "Time: $(Get-Date -Format o)",
         "Startup listener timeout: $listenerTimeoutSeconds seconds",
+        "Caddy root CA certificate: $caCertStateText",
+        "Caddy process exit state: $caddyProcessState",
+        "Process exit reason: $(if ($processExitReason) { $processExitReason } else { '(none)' })",
         "Listener state: $listenerStateText",
         "Readiness details: $readinessMessages",
         "HTTPS health log: $httpsHealthLog",
@@ -493,15 +525,9 @@ if (-not $ready) {
         "Caddy access log tail:`r`n$(Get-GravelLogTail (Join-Path $logsDir 'caddy-access.log'))"
     ) -join [Environment]::NewLine
     try {
-        [System.IO.File]::AppendAllText($startupFailureLog, $failureReport + [Environment]::NewLine + '-----' + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+        [void](Write-GravelStartupFailureLog -Path $startupFailureLog -Report $failureReport)
     } catch { }
-    if ($aclFailure) {
-        throw "GRAVEL Caddy CA private-key permission check failed: $aclFailure See $startupFailureLog"
-    }
-    if (-not $loopbackOk) {
-        throw "GRAVEL network server did not confirm loopback-only FastCGI (127.0.0.1:$FastCgiPort) and Tailscale (127.0.0.1:$TailscalePort) listeners. Observed: $listenerStateText Reason: $readinessMessages Diagnostics: $startupFailureLog"
-    }
-    throw "GRAVEL network server (Caddy + php-cgi) did not pass the HTTPS health check for https://${lanHostname}:$lanHttpsPort/up with hostname and certificate validation. PHP diagnostics: $httpsHealthLog. Last failure: $lastHttpsHealthDiagnostic Listener state: $listenerStateText Diagnostics: $startupFailureLog"
+    throw (Get-GravelStartupFailureError -AclFailure $aclFailure -CaCertificateFailure $caCertFailure -LoopbackOk ([bool]$loopbackOk) -ListenerStateText $listenerStateText -ReadinessMessages $readinessMessages -HttpsHealthLog $httpsHealthLog -LastHttpsHealthDiagnostic $lastHttpsHealthDiagnostic -LanHostname $lanHostname -LanHttpsPort $lanHttpsPort -StartupFailureLog $startupFailureLog -ProcessStateText $caddyProcessState)
 }
 
 if ($OpenBrowser) { Start-Process ($publicUri.GetLeftPart([UriPartial]::Authority)) }
@@ -510,7 +536,7 @@ Write-Host "LAN HTTPS URL:    https://${lanHostname}:$lanHttpsPort (internal CA)
 Write-Host "Browser URL:      $($publicUri.GetLeftPart([UriPartial]::Authority))"
 Write-Host "Tailscale proxy:  http://127.0.0.1:$TailscalePort (loopback only; run 'tailscale serve --bg http://127.0.0.1:$TailscalePort')"
 Write-Host "FastCGI loopback: 127.0.0.1:$FastCgiPort (internal only)"
-Write-Host "PostgreSQL:       $($network.database_host):$($network.database_port) (loopback only)"
+Write-Host "PostgreSQL:       ${databaseHost}:$($network.database_port) (loopback only)"
 $startupSucceeded = $true
 } finally {
     if (-not $startupSucceeded) {

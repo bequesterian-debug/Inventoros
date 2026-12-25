@@ -95,7 +95,7 @@ Required keys:
 | `Created` | ISO-8601 UTC timestamp |
 | `Version` | GRAVEL application version |
 | `PostgreSQLVersion` | PostgreSQL server version, for example `16.16` |
-| `DatabaseHost` | Must be loopback (`127.0.0.1`, `::1`, or `localhost`) |
+| `DatabaseHost` | Must be supported loopback (`127.0.0.1` or `localhost`; `::1` is rejected) |
 | `DatabasePort` | TCP port |
 | `DatabaseName` | Database name |
 | `Database` | Must match `DatabaseHost:DatabasePort/DatabaseName` |

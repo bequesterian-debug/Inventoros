@@ -258,7 +258,8 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringContainsString('and SYSTEM may have access', $protect);
         $this->assertStringContainsString("Extension -ieq '.key'", $protect);
         $this->assertStringContainsString('[string]$ServiceAccount', $protect);
-        $this->assertStringContainsString('Get-ScheduledTask', $protect);
+        $this->assertStringContainsString('Resolve-GravelNetworkServiceAccount', $protect);
+        $this->assertStringContainsString('requires an explicit -ServiceAccount', $protect);
         $this->assertStringContainsString('$allowedSids = @($serviceIdentity.Sid, $systemSid)', $protect);
         $this->assertStringNotContainsString('$currentSid', $protect);
         $this->assertStringContainsString("Protect-GravelCaddyData.ps1", $initialize);

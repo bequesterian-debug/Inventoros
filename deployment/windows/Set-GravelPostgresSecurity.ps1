@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 
 function Assert-GravelPgIdentifier([string]$Value, [string]$Label) {
     if ($Value -notmatch '^[a-z_][a-z0-9_]*$') {
@@ -73,6 +74,8 @@ foreach ($required in @($pgConf, $pgHba)) {
         throw "PostgreSQL data directory is incomplete: missing $required"
     }
 }
+
+[void](Assert-GravelPostgresServiceNotLocalSystem -ServiceName $ServiceName -AllowMissing:$ConfigOnly)
 
 $templateDir = Join-Path $PSScriptRoot 'PostgreSQL'
 $confTemplatePath = Join-Path $templateDir 'postgresql.gravel.conf.template'

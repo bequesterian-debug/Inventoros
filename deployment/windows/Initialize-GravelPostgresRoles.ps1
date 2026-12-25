@@ -4,10 +4,12 @@ param(
     [string]$ServiceName = 'postgresql-x64-16',
     [string]$PsqlPath,
     [string]$SuperUser = 'postgres',
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$RepairCredentialAcls
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1')
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $networkPath = Join-Path $DataRoot 'network.json'
 if (-not (Test-Path -LiteralPath $networkPath)) {
@@ -36,20 +38,23 @@ function ConvertTo-GravelSqlLiteral([string]$Value) {
 
 function Get-GravelDpapiPassword([string]$Path, [string]$Label) {
     if (Test-Path -LiteralPath $Path) {
-        return Import-Clixml -LiteralPath $Path
-    }
-    $parent = Split-Path -Parent $Path
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
-        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        $existing = Import-Clixml -LiteralPath $Path
+        if ($existing -isnot [System.Security.SecureString] -or $existing.Length -lt 1) {
+            throw "Encrypted PostgreSQL credential for $Label is not a valid non-empty DPAPI SecureString: $Path"
+        }
+        return [pscustomobject]@{ Secure = $existing; Persist = $false }
     }
     $secure = Read-Host "PostgreSQL password for $Label ($Path)" -AsSecureString
     if ($secure.Length -lt 1) { throw "The PostgreSQL password for $Label cannot be empty." }
-    $secure | Export-Clixml -LiteralPath $Path
-    Write-Host "Encrypted credential created: $Path"
-    return $secure
+    return [pscustomobject]@{ Secure = $secure; Persist = $true }
+}
+
+function Protect-GravelCredentialFileAcl([string]$Path, $ServiceIdentity) {
+    [void](Set-GravelProtectedFileAcl -Path $Path -Account $ServiceIdentity.Name)
 }
 
 $network = Get-Content -LiteralPath $networkPath -Raw | ConvertFrom-Json
+$databaseHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
 $databaseName = [string]$network.database_name
 $appRole = [string]$network.database_user
 $backupRole = if ($network.backup_database_user) { [string]$network.backup_database_user } else { 'gravel_backup' }
@@ -60,44 +65,67 @@ Assert-GravelPgIdentifier $appRole 'database_user'
 Assert-GravelPgIdentifier $backupRole 'backup_database_user'
 Assert-GravelPgIdentifier $maintRole 'maintenance_database_user'
 
+# Authoritative service-account check. This validates the current account,
+# the protected DataRoot/Secrets ACL, and any existing server task identity
+# before profile changes, credential prompts, or PostgreSQL access.
+$serviceIdentity = Resolve-GravelNetworkServiceAccount -DataRoot $DataRoot -Caller 'Initialize-GravelPostgresRoles.ps1' -RequireCurrentAccount
+
+$secretsRoot = Join-Path $DataRoot 'Secrets'
+$appSecretPath = if ($network.password_file) { [string]$network.password_file } else { Join-Path $secretsRoot 'postgres-password.xml' }
+$backupSecretPath = if ($network.backup_password_file) { [string]$network.backup_password_file } else { Join-Path $secretsRoot 'postgres-backup-password.xml' }
+$maintSecretPath = if ($network.maintenance_password_file) { [string]$network.maintenance_password_file } else { Join-Path $secretsRoot 'postgres-maintenance-password.xml' }
+
+if ($RepairCredentialAcls) {
+    if ($ValidateOnly) {
+        throw 'RepairCredentialAcls cannot be combined with ValidateOnly.'
+    }
+    if (-not (Test-Path -LiteralPath $secretsRoot -PathType Container)) {
+        throw "GRAVEL Secrets directory was not found: $secretsRoot. Run Initialize-GravelNetwork.ps1 -Resume under the GRAVEL service account first. No credential file ACL was changed."
+    }
+    # The Secrets directory itself must already satisfy the restricted ACL
+    # requirement. This repair never weakens the directory permissions.
+    [void](Assert-GravelSecretsAcl -SecretsPath $secretsRoot -ServiceAccount $serviceIdentity.Name -SkipCredentialFiles)
+    $secretsRootPrefix = [System.IO.Path]::GetFullPath($secretsRoot).TrimEnd('\') + '\'
+    $repairPaths = @()
+    foreach ($candidate in @($appSecretPath, $backupSecretPath, $maintSecretPath)) {
+        if ([string]::IsNullOrWhiteSpace($candidate) -or -not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $fullPath = [System.IO.Path]::GetFullPath($candidate)
+        if (-not $fullPath.StartsWith($secretsRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Refusing to change the ACL of credential file '$fullPath' because it is outside the protected Secrets directory '$secretsRoot'."
+        }
+        if ($repairPaths -notcontains $fullPath) { $repairPaths += $fullPath }
+    }
+    if ($repairPaths.Count -eq 0) {
+        throw "No PostgreSQL credential files were found under '$secretsRoot'. No credential file ACL was changed."
+    }
+    foreach ($Path in $repairPaths) {
+        Protect-GravelCredentialFileAcl -Path $Path -ServiceIdentity $serviceIdentity
+    }
+    [void](Assert-GravelSecretsAcl -SecretsPath $secretsRoot -ServiceAccount $serviceIdentity.Name)
+    Write-Host "Repaired protected ACLs for $($repairPaths.Count) PostgreSQL credential file(s) without database access or DPAPI decryption."
+    return
+}
+
 if (-not $network.backup_database_user -or -not $network.backup_password_file -or -not $network.maintenance_database_user -or -not $network.maintenance_password_file) {
     & (Join-Path $PSScriptRoot 'Update-GravelNetworkProfile.ps1') -DataRoot $DataRoot
     $network = Get-Content -LiteralPath $networkPath -Raw | ConvertFrom-Json
+    $databaseHost = Assert-GravelSupportedPostgresHost -Value ([string]$network.database_host) -Label 'PostgreSQL host'
     $backupRole = if ($network.backup_database_user) { [string]$network.backup_database_user } else { 'gravel_backup' }
     $maintRole = if ($network.maintenance_database_user) { [string]$network.maintenance_database_user } else { 'gravel_maint' }
     Assert-GravelPgIdentifier $backupRole 'backup_database_user'
     Assert-GravelPgIdentifier $maintRole 'maintenance_database_user'
+    $appSecretPath = if ($network.password_file) { [string]$network.password_file } else { Join-Path $secretsRoot 'postgres-password.xml' }
+    $backupSecretPath = if ($network.backup_password_file) { [string]$network.backup_password_file } else { Join-Path $secretsRoot 'postgres-backup-password.xml' }
+    $maintSecretPath = if ($network.maintenance_password_file) { [string]$network.maintenance_password_file } else { Join-Path $secretsRoot 'postgres-maintenance-password.xml' }
 }
 
-$appSecretPath = [string]$network.password_file
 if (-not $appSecretPath -or -not (Test-Path -LiteralPath $appSecretPath)) {
     throw "Encrypted application PostgreSQL credential not found: $appSecretPath"
 }
-$backupSecretPath = if ($network.backup_password_file) { [string]$network.backup_password_file } else { Join-Path $DataRoot 'Secrets\postgres-backup-password.xml' }
-$maintSecretPath = if ($network.maintenance_password_file) { [string]$network.maintenance_password_file } else { Join-Path $DataRoot 'Secrets\postgres-maintenance-password.xml' }
 
 $templatePath = Join-Path (Join-Path $PSScriptRoot 'PostgreSQL') 'roles-and-privileges.sql.template'
 if (-not (Test-Path -LiteralPath $templatePath)) {
     throw "PostgreSQL roles SQL template is missing: $templatePath"
-}
-
-# DPAPI encrypted files can be read only by the Windows account that created them.
-# If the GRAVEL startup task exists, this script must run under that same account.
-$taskName = 'GRAVEL-Network-Server'
-if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
-    $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-    if ($task -and $task.Principal -and -not [string]::IsNullOrWhiteSpace([string]$task.Principal.UserId)) {
-        try {
-            $taskSid = ([System.Security.Principal.NTAccount]::new([string]$task.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value
-            $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $taskAccount = ([System.Security.Principal.SecurityIdentifier]::new($taskSid)).Translate([System.Security.Principal.NTAccount]).Value
-        } catch {
-            throw "Could not resolve the GRAVEL service account from scheduled task '$taskName'. Run this script under the account that runs the GRAVEL-Network-Server task."
-        }
-        if ($currentSid -ne $taskSid) {
-            throw "Run Initialize-GravelPostgresRoles.ps1 under the GRAVEL service account '$taskAccount'. DPAPI encrypted credentials are tied to that Windows account. Current account: $env:USERDOMAIN\$env:USERNAME"
-        }
-    }
 }
 
 if (-not $PsqlPath) {
@@ -127,18 +155,43 @@ if ($ValidateOnly) {
 }
 
 $appSecure = Import-Clixml -LiteralPath $appSecretPath
-$backupSecure = Get-GravelDpapiPassword $backupSecretPath "backup role $backupRole"
-$maintSecure = Get-GravelDpapiPassword $maintSecretPath "maintenance role $maintRole"
+if ($appSecure -isnot [System.Security.SecureString] -or $appSecure.Length -lt 1) {
+    throw "Encrypted application PostgreSQL credential is not a valid non-empty DPAPI SecureString: $appSecretPath"
+}
+$backupCredential = Get-GravelDpapiPassword $backupSecretPath "backup role $backupRole"
+$maintCredential = Get-GravelDpapiPassword $maintSecretPath "maintenance role $maintRole"
 $superSecure = Read-Host "PostgreSQL superuser ($SuperUser) password" -AsSecureString
 if ($superSecure.Length -lt 1) { throw 'The PostgreSQL superuser password cannot be empty.' }
 
 $appPassword = Convert-GravelSecureToText $appSecure
-$backupPassword = Convert-GravelSecureToText $backupSecure
-$maintPassword = Convert-GravelSecureToText $maintSecure
+$backupPassword = Convert-GravelSecureToText $backupCredential.Secure
+$maintPassword = Convert-GravelSecureToText $maintCredential.Secure
 $superPassword = Convert-GravelSecureToText $superSecure
 if ($appPassword -eq $backupPassword -or $appPassword -eq $maintPassword -or $backupPassword -eq $maintPassword) {
     throw 'The application, backup, and maintenance PostgreSQL passwords must be different.'
 }
+
+# One credential-file ACL application point: persist any new DPAPI file and
+# immediately restrict every credential file to the verified service account
+# and SYSTEM before any PostgreSQL connection is attempted.
+$credentialEntries = @(
+    [pscustomobject]@{ Path = $appSecretPath; Secure = $appSecure; Persist = $false },
+    [pscustomobject]@{ Path = $backupSecretPath; Secure = $backupCredential.Secure; Persist = $backupCredential.Persist },
+    [pscustomobject]@{ Path = $maintSecretPath; Secure = $maintCredential.Secure; Persist = $maintCredential.Persist }
+)
+foreach ($credential in $credentialEntries) {
+    $Path = $credential.Path
+    if ($credential.Persist) {
+        $parent = Split-Path -Parent $Path
+        if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        }
+        $credential.Secure | Export-Clixml -LiteralPath $Path
+        Write-Host "Encrypted credential created: $Path"
+    }
+    Protect-GravelCredentialFileAcl -Path $Path -ServiceIdentity $serviceIdentity
+}
+
 $sql = [System.IO.File]::ReadAllText($templatePath)
 $sql = $sql.Replace('__DB_NAME__', $databaseName)
 $sql = $sql.Replace('__APP_ROLE__', $appRole)
