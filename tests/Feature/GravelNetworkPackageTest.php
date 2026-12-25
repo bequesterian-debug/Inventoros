@@ -62,6 +62,8 @@ final class GravelNetworkPackageTest extends TestCase
             'GravelPackageHash',
             'Parallel.For(0, paths.Length',
             'sha.ComputeHash(stream)',
+            '$packageVersion = Read-GravelVersionFile -Path $versionFile',
+            'Staged package GRAVEL_VERSION',
             'Checksums cover every file the update applier can install',
             'Test-GravelNetworkPackage.ps1',
             'robocopy',
@@ -94,6 +96,7 @@ final class GravelNetworkPackageTest extends TestCase
         $this->assertStringNotContainsString('Invoke-RestMethod', $build);
         $this->assertStringNotContainsString('CaddyPath', $build);
         $this->assertStringNotContainsString('PhpRuntimePath', $build);
+        $this->assertStringNotContainsString('0.0.0-unknown', $build);
     }
 
     public function test_package_validator_checks_missing_files_extensions_versions_checksums_and_paths(): void
@@ -107,6 +110,7 @@ final class GravelNetworkPackageTest extends TestCase
             'runtime\php\ext\php_pdo_pgsql.dll',
             'runtime\caddy\caddy.exe',
             'runtime\manifest.json',
+            'Assert-GravelPackageVersion -VersionFilePath $versionFile -Manifest $manifest',
             'Bundled PHP is missing required extension',
             'Bundled PHP version',
             'Bundled PHP must be Non-Thread-Safe (NTS) x64',
@@ -122,6 +126,39 @@ final class GravelNetworkPackageTest extends TestCase
         ] as $needle) {
             $this->assertStringContainsString($needle, $validator);
         }
+    }
+
+    public function test_package_version_rejects_missing_empty_malformed_and_mismatched_versions(): void
+    {
+        $common = $this->source('deployment/windows/GravelNetworkCommon.ps1');
+        $validator = $this->source('deployment/windows/Test-GravelNetworkPackage.ps1');
+        $build = $this->source('deployment/windows/Build-GravelNetworkPackage.ps1');
+        $version = trim($this->source('GRAVEL_VERSION'));
+
+        $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/', $version);
+        $this->assertSame('0.1.0-alpha.4', $version);
+
+        foreach ([
+            'function Assert-GravelVersionString',
+            'function Read-GravelVersionFile',
+            'function Assert-GravelPackageVersion',
+            'GRAVEL_VERSION file is missing',
+            'is empty.',
+            'is not a valid version',
+            'Package manifest is missing package_version',
+            'Package manifest package_version is empty',
+            'does not match GRAVEL_VERSION',
+            '$Version -cnotmatch',
+            '$manifestVersion -cne $version',
+        ] as $needle) {
+            $this->assertStringContainsString($needle, $common);
+        }
+
+        $this->assertStringContainsString("\$versionFile = Join-Path \$PackageRoot 'GRAVEL_VERSION'", $validator);
+        $this->assertStringContainsString('$packageVersion = Assert-GravelPackageVersion -VersionFilePath $versionFile -Manifest $manifest', $validator);
+        $this->assertStringContainsString('$packageVersion = Read-GravelVersionFile -Path $versionFile', $build);
+        $this->assertStringContainsString('Staged package GRAVEL_VERSION', $build);
+        $this->assertStringNotContainsString('0.0.0-unknown', $build);
     }
 
     public function test_network_install_requires_valid_package_layout(): void

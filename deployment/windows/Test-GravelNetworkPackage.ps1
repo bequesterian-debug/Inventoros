@@ -37,6 +37,8 @@ try {
 if ($null -eq $manifest -or $manifest.schema -ne 1 -or $manifest.product -ne 'GRAVEL' -or $manifest.edition -ne 'network' -or $manifest.platform -ne 'windows-x64') {
     throw 'Package manifest has an unexpected product, edition, schema, or platform.'
 }
+$versionFile = Join-Path $PackageRoot 'GRAVEL_VERSION'
+$packageVersion = Assert-GravelPackageVersion -VersionFilePath $versionFile -Manifest $manifest
 if (-not $manifest.php -or -not $manifest.caddy -or -not $manifest.postgresql -or -not $manifest.files) {
     throw 'Package manifest is missing required sections.'
 }
@@ -382,7 +384,7 @@ try {
 }
 
 Write-Host "GRAVEL network package validation OK: $PackageRoot"
-Write-Host "  GRAVEL $($manifest.package_version); PHP $($manifest.php.version) NTS x64; Caddy $($manifest.caddy.version)"
+Write-Host "  GRAVEL $packageVersion; PHP $($manifest.php.version) NTS x64; Caddy $($manifest.caddy.version)"
 Write-Host "  Files checked by SHA-256: $checksumCount"
 Write-Host "  Required PHP extensions verified: $($requiredExtensionList.Count)"
 Write-Host '  Caddyfile template validated; PostgreSQL separate (not bundled).'

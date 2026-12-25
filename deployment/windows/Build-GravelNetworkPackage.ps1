@@ -104,11 +104,7 @@ $vcSourceDirectory = Resolve-GravelVcRuntimeSourceDirectory -SourceRoot $SourceR
 $vcRuntime = Assert-GravelVcRuntimeDirectory -Directory $vcSourceDirectory
 
 $versionFile = Join-Path $SourceRoot 'GRAVEL_VERSION'
-$packageVersion = if (Test-Path -LiteralPath $versionFile) {
-    (Get-Content -LiteralPath $versionFile -Raw).Trim()
-} else {
-    '0.0.0-unknown'
-}
+$packageVersion = Read-GravelVersionFile -Path $versionFile
 
 $parent = Split-Path -Parent $OutputRoot
 if ($parent -and -not (Test-Path -LiteralPath $parent)) {
@@ -139,6 +135,10 @@ try {
     & $robocopy.Source @robocopyArgs | Out-Null
     if ($LASTEXITCODE -ge 8) {
         throw "Package application copy failed with robocopy exit code $LASTEXITCODE."
+    }
+    $stagedVersion = Read-GravelVersionFile -Path (Join-Path $stage 'GRAVEL_VERSION')
+    if ($stagedVersion -cne $packageVersion) {
+        throw "Staged package GRAVEL_VERSION '$stagedVersion' does not match source GRAVEL_VERSION '$packageVersion'."
     }
 
     # Extract the verified archives into temporary folders, then copy only the

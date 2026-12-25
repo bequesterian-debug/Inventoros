@@ -190,7 +190,7 @@ final class GravelUpdateTest extends TestCase
         $this->assertTrue($result['prepared']['verified']);
         $this->assertSame(hash_file('sha256', $result['prepared']['package_path']), $release['sha256']);
         $this->assertFileExists($result['prepared']['package_path']);
-        $this->assertSame('0.1.0-alpha.1', $this->currentVersion());
+        $this->assertSame(trim((string) file_get_contents(base_path('GRAVEL_VERSION'))), $this->currentVersion());
     }
 
     public function test_download_retries_after_a_server_error_and_rejects_corrupt_bytes(): void

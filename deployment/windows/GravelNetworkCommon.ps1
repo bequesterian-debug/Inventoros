@@ -10,6 +10,59 @@ $script:GravelVcRuntimePinnedSha256 = @{
     'vcruntime140_1.dll'  = 'a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63'
 }
 
+function Assert-GravelVersionString {
+    param(
+        [AllowNull()][AllowEmptyString()][string]$Version,
+        [string]$Label = 'GRAVEL version'
+    )
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        throw "$Label is empty."
+    }
+    if ($Version -cnotmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+        throw "$Label is not a valid version: '$Version'."
+    }
+    return $Version
+}
+
+function Read-GravelVersionFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "GRAVEL_VERSION file is missing: $Path"
+    }
+    try {
+        $text = [System.IO.File]::ReadAllText($Path)
+    } catch {
+        throw "Could not read GRAVEL_VERSION file: $Path"
+    }
+    return (Assert-GravelVersionString -Version $text.Trim() -Label 'GRAVEL_VERSION file')
+}
+
+function Assert-GravelPackageVersion {
+    param(
+        [Parameter(Mandatory = $true)][string]$VersionFilePath,
+        [AllowNull()]$Manifest
+    )
+    $version = Read-GravelVersionFile -Path $VersionFilePath
+    if ($null -eq $Manifest) {
+        throw 'Package manifest is missing.'
+    }
+    $property = $Manifest.PSObject.Properties['package_version']
+    if ($null -eq $property) {
+        throw 'Package manifest is missing package_version.'
+    }
+    $value = $property.Value
+    if ($null -eq $value -or [string]::IsNullOrWhiteSpace([string]$value)) {
+        throw 'Package manifest package_version is empty.'
+    }
+    $manifestVersion = Assert-GravelVersionString -Version ([string]$value) -Label 'Package manifest package_version'
+    if ($manifestVersion -cne $version) {
+        throw "Package manifest package_version '$manifestVersion' does not match GRAVEL_VERSION '$version'."
+    }
+    return $version
+}
+
 function Set-GravelDbPasswordEnvironment {
     param([Parameter(Mandatory = $true)][System.Security.SecureString]$SecurePassword)
     Clear-GravelDbPasswordEnvironment

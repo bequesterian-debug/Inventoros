@@ -3,7 +3,7 @@
 This manual is for the technician who installs GRAVEL Network Edition at a client shop.
 It uses simple English and numbered steps. It does not assume that you are a software developer or a network expert.
 
-**Package covered:** `GRAVEL-Network-win-x64` (GRAVEL `0.1.0-alpha.1`, PHP `8.4.28`, Caddy `v2.11.9`, Windows x64).
+**Package covered:** `GRAVEL-Network-win-x64` (GRAVEL `0.1.0-alpha.4`, PHP `8.4.28`, Caddy `v2.11.9`, Windows x64).
 **Database:** PostgreSQL 16 x64, installed separately on the same central computer.
 **Document version:** December 2026.
 
@@ -323,7 +323,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deployment\windows\Tes
 
 ```text
 GRAVEL network package validation OK: C:\GRAVEL-Install\GRAVEL-Network-win-x64
-  GRAVEL 0.1.0-alpha.1; PHP 8.4.28 NTS x64; Caddy v2.11.9
+  GRAVEL 0.1.0-alpha.4; PHP 8.4.28 NTS x64; Caddy v2.11.9
   Files checked by SHA-256: <number>
   Required PHP extensions verified: 30
   Caddyfile template validated; PostgreSQL separate (not bundled).
