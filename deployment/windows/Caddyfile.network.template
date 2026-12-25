@@ -18,7 +18,11 @@
 #   __FASTCGI_PORT__   -> default 9000
 {
 	admin off
-	auto_https off
+	# Keep certificate management enabled so tls internal issues the site
+	# certificate. Do not create the automatic port-80 redirect listener.
+	# Do not modify the server trust store; clients trust the exported root.crt.
+	auto_https disable_redirects
+	skip_install_trust
 
 	# Keep the Caddy internal CA and certificates inside protected DataRoot.
 	storage file_system {

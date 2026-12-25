@@ -186,6 +186,15 @@ foreach ($placeholder in @('__APP_ROOT__', '__DATA_ROOT__', '__LAN_HOSTNAME__', 
 if ($caddyTemplateText -match '(?i)[A-Za-z]:[\\/]Users[\\/]') {
     throw 'Caddyfile template contains a hard-coded user profile path.'
 }
+if ($caddyTemplateText -notmatch '(?m)^\s*auto_https\s+disable_redirects\s*$') {
+    throw 'Caddyfile template must enable automatic certificate management with redirects disabled (auto_https disable_redirects).'
+}
+if ($caddyTemplateText -match '(?m)^\s*auto_https\s+off\s*$') {
+    throw 'Caddyfile template must not disable automatic certificate management (auto_https off).'
+}
+if ($caddyTemplateText -notmatch '(?m)^\s*skip_install_trust\s*$') {
+    throw 'Caddyfile template must not install the internal CA root into the Windows trust store (skip_install_trust).'
+}
 
 # Validate manifest checksums and reject unsafe paths.
 if (-not ([System.Management.Automation.PSTypeName]'GravelValidatorHash').Type) {

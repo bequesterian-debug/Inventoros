@@ -25,6 +25,9 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $caddy = $this->source('deployment/windows/Caddyfile.network.template');
 
         $this->assertStringContainsString('https://__LAN_HOSTNAME__:__LAN_HTTPS_PORT__', $caddy);
+        $this->assertMatchesRegularExpression('/^\s*auto_https\s+disable_redirects\s*$/m', $caddy);
+        $this->assertDoesNotMatchRegularExpression('/^\s*auto_https\s+off\s*$/m', $caddy);
+        $this->assertMatchesRegularExpression('/^\s*skip_install_trust\s*$/m', $caddy);
         $this->assertStringContainsString('tls internal', $caddy);
         $this->assertStringContainsString('http://127.0.0.1:__TAILSCALE_PORT__', $caddy);
         $this->assertStringContainsString('php_fastcgi 127.0.0.1:__FASTCGI_PORT__', $caddy);
@@ -33,6 +36,20 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringNotContainsString('__LISTEN_ADDR__', $caddy);
         $this->assertStringNotContainsString('http://:', $caddy);
         $this->assertStringNotContainsString('http://__LAN', $caddy);
+    }
+
+    public function test_caddy_enables_internal_certificate_issuance_without_http_redirects(): void
+    {
+        $caddy = $this->source('deployment/windows/Caddyfile.network.template');
+
+        $this->assertMatchesRegularExpression('/^\s*auto_https\s+disable_redirects\s*$/m', $caddy);
+        $this->assertDoesNotMatchRegularExpression('/^\s*auto_https\s+off\s*$/m', $caddy);
+        $this->assertMatchesRegularExpression('/^\s*skip_install_trust\s*$/m', $caddy);
+        $this->assertStringContainsString('tls internal', $caddy);
+        $this->assertStringNotContainsString('http://__LAN_HOSTNAME__', $caddy);
+        $this->assertDoesNotMatchRegularExpression('/^\s*:80\s*\{/m', $caddy);
+        $this->assertStringContainsString('http://127.0.0.1:__TAILSCALE_PORT__', $caddy);
+        $this->assertStringContainsString('bind 127.0.0.1', $caddy);
     }
 
     public function test_tailscale_listener_binds_only_to_ipv4_loopback(): void
@@ -284,6 +301,8 @@ final class GravelNetworkHttpsConfigTest extends TestCase
 
         $this->assertStringContainsString('https://gravel.home.arpa', $docs);
         $this->assertStringContainsString('tls internal', $docs);
+        $this->assertStringContainsString('auto_https disable_redirects', $docs);
+        $this->assertStringContainsString('skip_install_trust', $docs);
         $this->assertStringContainsString('127.0.0.1:8081', $docs);
         $this->assertStringContainsString('Export-GravelNetworkCaCertificate.ps1', $docs);
         $this->assertStringContainsString('root.crt', $docs);
