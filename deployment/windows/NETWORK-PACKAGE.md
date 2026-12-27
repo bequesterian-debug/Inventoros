@@ -56,6 +56,7 @@ GRAVEL-Network-win-x64/
     Install-GravelNetwork.ps1
     Initialize-GravelNetwork.ps1
     Start-GravelNetwork.ps1
+    Watch-GravelPhpCgi.ps1
     Stop-GravelNetwork.ps1
     Register-GravelNetworkService.ps1
     Protect-GravelCaddyData.ps1

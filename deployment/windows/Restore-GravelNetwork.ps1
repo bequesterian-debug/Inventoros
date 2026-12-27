@@ -182,9 +182,9 @@ try {
     Write-GravelBackupLog -DataRoot $DataRoot -Message "Restore started from $BackupDirectory (database=$dbName)."
 
     try {
-        $wasRunning = (Test-Path -LiteralPath (Join-Path $DataRoot 'caddy.pid')) -or (Test-Path -LiteralPath (Join-Path $DataRoot 'php-cgi.pid'))
+        $wasRunning = Test-GravelNetworkWebStackRunning -DataRoot $DataRoot -AppRoot $AppRoot
         if ($wasRunning) {
-            & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
+            & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot -AppRoot $AppRoot
             $networkStopped = $true
         }
 

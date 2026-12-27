@@ -400,7 +400,7 @@ function Test-GravelStagedPackage {
         [string]$ExpectedEdition,
         [string]$ExpectedVersion
     )
-    foreach ($required in @('artisan', 'GRAVEL_VERSION', 'vendor\autoload.php', 'public\build\manifest.json', 'runtime\manifest.json', 'runtime\php\php.exe')) {
+    foreach ($required in @('artisan', 'GRAVEL_VERSION', 'vendor\autoload.php', 'public\build\manifest.json', 'runtime\manifest.json', 'runtime\php\php.exe', 'deployment\windows\GravelNetworkCommon.ps1', 'deployment\windows\Watch-GravelPhpCgi.ps1', 'deployment\windows\Start-GravelNetwork.ps1', 'deployment\windows\Stop-GravelNetwork.ps1')) {
         if (-not (Test-Path -LiteralPath (Join-Path $StageRoot $required) -PathType Leaf)) {
             throw "Update package is incomplete: missing $required"
         }
@@ -565,7 +565,7 @@ function Stop-GravelEditionServer {
     if ($Edition -eq 'network') {
         $stopScript = Join-Path $ScriptRoot 'Stop-GravelNetwork.ps1'
         if (Test-Path -LiteralPath $stopScript) {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $DataRoot | Out-Null
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $DataRoot -AppRoot $InstallRoot | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Could not stop the GRAVEL network server.' }
         }
         return

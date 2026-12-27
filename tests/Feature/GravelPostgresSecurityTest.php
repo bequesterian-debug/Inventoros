@@ -284,14 +284,14 @@ final class GravelPostgresSecurityTest extends TestCase
 
         $waitPos = strpos($start, 'Wait-GravelPostgresReady $PostgresServiceName');
         $dbCheckPos = strpos($start, "# Verify central PostgreSQL connectivity before starting web processes");
-        $phpCgiPos = strpos($start, '$fcgiProc = Start-Process -FilePath $phpCgiPath');
+        $phpCgiPos = strpos($start, '$supervisorProc = Start-Process -FilePath $windowsPowerShell');
         $caddyPos = strpos($start, '$caddyProc = Start-Process -FilePath $CaddyPath');
         $this->assertNotFalse($waitPos);
         $this->assertNotFalse($dbCheckPos);
         $this->assertNotFalse($phpCgiPos);
         $this->assertNotFalse($caddyPos);
         $this->assertLessThan($dbCheckPos, $waitPos, 'PostgreSQL readiness must run before the PHP database check.');
-        $this->assertLessThan($phpCgiPos, $dbCheckPos, 'The database check must run before php-cgi starts.');
+        $this->assertLessThan($phpCgiPos, $dbCheckPos, 'The database check must run before the php-cgi supervisor starts.');
         $this->assertLessThan($caddyPos, $dbCheckPos, 'The database check must run before Caddy starts.');
         $this->assertStringContainsString("SESSION_SECURE_COOKIE = 'true'", $start);
         $this->assertStringContainsString("TRUSTED_PROXIES = '127.0.0.1'", $start);

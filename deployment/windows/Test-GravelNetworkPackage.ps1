@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [string]$PackageRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    [string]$PackageRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($PackageRoot)) {
+    $PackageRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+}
 $commonScript = Join-Path $PSScriptRoot 'GravelNetworkCommon.ps1'
 if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
     throw "Shared network deployment helper not found: $commonScript"
@@ -108,6 +111,7 @@ $requiredFiles = @(
     'deployment\windows\Install-GravelNetwork.ps1',
     'deployment\windows\Initialize-GravelNetwork.ps1',
     'deployment\windows\Start-GravelNetwork.ps1',
+    'deployment\windows\Watch-GravelPhpCgi.ps1',
     'deployment\windows\Stop-GravelNetwork.ps1',
     'deployment\windows\GravelNetworkCommon.ps1',
     'deployment\windows\Register-GravelNetworkService.ps1',

@@ -118,7 +118,7 @@ Owner device ── Tailscale HTTPS ──> Tailscale Serve ── loopback HTTP
 ```
 
 - Caddy is the web server. It accepts HTTPS from the shop LAN and from the loopback-only Tailscale listener.
-- `php-cgi.exe` runs GRAVEL. It listens only on `127.0.0.1:9000`.
+- `php-cgi.exe` runs GRAVEL. It listens only on `127.0.0.1:9000`. A hidden crash guardian and supervisor (`Watch-GravelPhpCgi.ps1`), started in `-Guardian` mode by the `GRAVEL-Network-Server` task, keep one supervisor running, check the `php-cgi.exe` executable path and start time (and owner SID when available) plus the loopback FastCGI listener, and restart `php-cgi.exe` automatically if it exits or becomes unhealthy. The stop scripts never terminate an unverified process. If process termination cannot be confirmed, the stop scripts keep the PID, identity and stop-marker files and report an error. They write events to `C:\ProgramData\GRAVEL\Network\Logs\php-cgi-supervisor.log`.
 - PostgreSQL listens only on `127.0.0.1:5432`. It is never opened to the shop LAN or the internet.
 
 ---
@@ -704,7 +704,7 @@ Get-NetTCPConnection -State Listen -LocalPort 443, 8081, 9000, 5432 -ErrorAction
 You can also open `https://gravel.home.arpa/up` after you trust the certificate in section 9.4. A healthy system shows a successful page, not a browser error.
 
 **If it fails:**
-- Read `C:\ProgramData\GRAVEL\Network\Logs\caddy.err.log` and `php-cgi.err.log`.
+- Read `C:\ProgramData\GRAVEL\Network\Logs\caddy.err.log`, `php-cgi.err.log`, and `php-cgi-supervisor.log`.
 - "PostgreSQL service ... is not running": start it with `Start-Service postgresql-x64-16`, then run the task again.
 - "database is not migrated": run Step 8.4.
 - "Caddy CA private-key permission check failed": run the command as `GravelSvc` and check `Protect-GravelCaddyData.ps1 -DataRoot 'C:\ProgramData\GRAVEL\Network' -ServiceAccount 'GravelSvc' -VerifyOnly`.
@@ -1427,6 +1427,7 @@ Get-ScheduledTaskInfo -TaskName 'GRAVEL-Network-Server' | Select-Object LastRunT
 ```powershell
 Get-Content 'C:\ProgramData\GRAVEL\Network\Logs\caddy.err.log' -Tail 50
 Get-Content 'C:\ProgramData\GRAVEL\Network\Logs\php-cgi.err.log' -Tail 50
+Get-Content 'C:\ProgramData\GRAVEL\Network\Logs\php-cgi-supervisor.log' -Tail 50
 ```
 
 4. Start the task again:

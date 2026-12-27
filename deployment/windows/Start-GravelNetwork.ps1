@@ -22,6 +22,12 @@ if (-not (Test-Path -LiteralPath $commonScript -PathType Leaf)) {
 Clear-GravelDbPasswordEnvironment
 $launchedProcesses = New-Object System.Collections.Generic.List[object]
 $startupSucceeded = $false
+$supervisorLaunched = $false
+$startupFailure = $null
+$cleanupFailures = New-Object System.Collections.Generic.List[string]
+$fastCgiPidFile = ''
+$fastCgiIdentityFile = ''
+$stopMarkerFile = ''
 try {
 $AppRoot = [System.IO.Path]::GetFullPath($AppRoot)
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
@@ -35,7 +41,10 @@ $phpCliPath = Join-Path $AppRoot 'runtime\php\php.exe'
 $envFile = Join-Path $DataRoot '.env'
 $networkConfigPath = Join-Path $DataRoot 'network.json'
 $fastCgiPidFile = Join-Path $DataRoot 'php-cgi.pid'
+$fastCgiIdentityFile = Join-Path $DataRoot 'php-cgi.identity.json'
+$stopMarkerFile = Join-Path $DataRoot 'php-cgi-supervisor.stop'
 $caddyPidFile = Join-Path $DataRoot 'caddy.pid'
+$caddyIdentityFile = Join-Path $DataRoot 'caddy.identity.json'
 
 if (-not $CaddyPath) {
     $bundledCaddy = Join-Path $AppRoot 'runtime\caddy\caddy.exe'
@@ -286,9 +295,6 @@ if ($dbCheckExitCode -ne 0) {
     throw "GRAVEL could not connect to its migrated central PostgreSQL database on loopback (${databaseHost}:$($network.database_port)/$($network.database_name) as user $($network.database_user)). No web server process was started. Check network.json, the encrypted password file, and pg_hba.conf; run Invoke-GravelNetworkMigration.ps1 under the service account if the database is empty; then run Test-GravelPostgresSecurity.ps1."
 }
 
-# Clean up any stale processes started by this script
-& (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
-
 # Render runtime Caddyfile inside DataRoot (never modifies AppRoot)
 $templatePath = Join-Path $PSScriptRoot 'Caddyfile.network.template'
 if (-not (Test-Path -LiteralPath $templatePath)) {
@@ -310,31 +316,66 @@ if ($LASTEXITCODE -ne 0) {
     throw "Generated Caddyfile failed validation: $caddyfilePath"
 }
 
-# Start bundled php-cgi.exe strictly on loopback (127.0.0.1:$FastCgiPort)
-$env:PHP_FCGI_MAX_REQUESTS = '500'
+# Start the PHP FastCGI supervisor crash guardian. The guardian keeps the
+# supervisor process alive across unexpected supervisor exits. The supervisor
+# owns php-cgi.exe, sets its environment and DPAPI credential, validates process
+# identity and the loopback listener, and restarts php-cgi with bounded backoff
+# when it exits or becomes unhealthy. Start-GravelNetwork.ps1 does not launch a
+# second php-cgi.
+$supervisorScript = Join-Path $PSScriptRoot 'Watch-GravelPhpCgi.ps1'
+if (-not (Test-Path -LiteralPath $supervisorScript -PathType Leaf)) {
+    throw "Missing PHP FastCGI supervisor script: $supervisorScript"
+}
+
+# All preflight and configuration validation has passed. Stop any stale stack
+# only now, immediately before launching the new supervisor, so an earlier
+# validation failure cannot stop an already-running healthy supervisor.
+& (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot -AppRoot $AppRoot -FastCgiPort $FastCgiPort -CaddyPath $CaddyPath
+$supervisorPidFile = Join-Path $DataRoot 'php-cgi-supervisor.pid'
+$supervisorStopMarker = Join-Path $DataRoot 'php-cgi-supervisor.stop'
+$supervisorLog = Join-Path $logsDir 'php-cgi-supervisor.log'
+$supervisorOut = Join-Path $logsDir 'php-cgi-supervisor.out.log'
+$supervisorErr = Join-Path $logsDir 'php-cgi-supervisor.err.log'
 $fcgiOut = Join-Path $logsDir 'php-cgi.out.log'
 $fcgiErr = Join-Path $logsDir 'php-cgi.err.log'
-try {
-    Set-GravelDbPasswordEnvironment -SecurePassword $securePassword
-    $fcgiProc = Start-Process -FilePath $phpCgiPath `
-        -ArgumentList @('-b', "127.0.0.1:$FastCgiPort") `
-        -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput $fcgiOut -RedirectStandardError $fcgiErr
-} finally {
-    Clear-GravelDbPasswordEnvironment
-    $securePassword = $null
-}
-$fcgiStartedAtUtc = [datetime]::MinValue
-try { $fcgiStartedAtUtc = $fcgiProc.StartTime.ToUniversalTime() } catch { }
+Remove-Item -LiteralPath $supervisorStopMarker -Force -ErrorAction SilentlyContinue
+$windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$supervisorProc = Start-Process -FilePath $windowsPowerShell `
+    -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$supervisorScript`"", '-AppRoot', "`"$AppRoot`"", '-DataRoot', "`"$DataRoot`"", '-FastCgiPort', $FastCgiPort, '-Guardian') `
+    -WorkingDirectory $AppRoot -PassThru -WindowStyle Hidden `
+    -RedirectStandardOutput $supervisorOut -RedirectStandardError $supervisorErr
+$supervisorLaunched = $true
+try { [void]$supervisorProc.Handle } catch { }
+$supervisorStartedAtUtc = [datetime]::MinValue
+try { $supervisorStartedAtUtc = $supervisorProc.StartTime.ToUniversalTime() } catch { }
 $launchedProcesses.Add([pscustomobject]@{
-    Label = 'PHP FastCGI'
-    ProcessId = $fcgiProc.Id
-    ExpectedName = 'php-cgi'
-    StartedAtUtc = $fcgiStartedAtUtc
-    PidFile = $fastCgiPidFile
-    Process = $fcgiProc
+    Label = 'PHP FastCGI supervisor'
+    ProcessId = $supervisorProc.Id
+    ExpectedName = 'powershell'
+    StartedAtUtc = $supervisorStartedAtUtc
+    PidFile = $supervisorPidFile
+    IdentityFile = ''
+    Process = $supervisorProc
 })
-Set-Content -LiteralPath $fastCgiPidFile -Value $fcgiProc.Id -NoNewline
+$fcgiProc = $null
+$fcgiWaitDeadline = [DateTime]::UtcNow.AddSeconds(30)
+while ([DateTime]::UtcNow -lt $fcgiWaitDeadline) {
+    if ($null -eq (Get-Process -Id $supervisorProc.Id -ErrorAction SilentlyContinue)) { break }
+    if (Test-Path -LiteralPath $fastCgiPidFile -PathType Leaf) {
+        try {
+            [int]$candidatePid = 0
+            if ([int]::TryParse((Get-Content -LiteralPath $fastCgiPidFile -Raw).Trim(), [ref]$candidatePid) -and $candidatePid -gt 0) {
+                $candidate = Get-Process -Id $candidatePid -ErrorAction SilentlyContinue
+                if ($candidate -and $candidate.ProcessName -ieq 'php-cgi') { $fcgiProc = $candidate; break }
+            }
+        } catch { }
+    }
+    Start-Sleep -Milliseconds 250
+}
+$securePassword = $null
+if ($null -eq $fcgiProc) {
+    throw "PHP FastCGI supervisor (PID $($supervisorProc.Id)) did not start php-cgi.exe. See $supervisorLog and $supervisorErr."
+}
 
 # Start Caddy fronting php-cgi.exe (LAN HTTPS + Tailscale loopback HTTP)
 $caddyOut = Join-Path $logsDir 'caddy.out.log'
@@ -351,9 +392,11 @@ $launchedProcesses.Add([pscustomobject]@{
     ExpectedName = 'caddy'
     StartedAtUtc = $caddyStartedAtUtc
     PidFile = $caddyPidFile
+    IdentityFile = $caddyIdentityFile
     Process = $caddyProc
 })
 Set-Content -LiteralPath $caddyPidFile -Value $caddyProc.Id -NoNewline
+Write-GravelProcessIdentityFile -Path $caddyIdentityFile -ProcessId $caddyProc.Id -ExpectedPath $CaddyPath -OwnerSid $serviceIdentity.Sid
 
 # Validate the LAN certificate chain and hostname against Caddy's local root CA.
 $caCertPath = Join-Path $DataRoot 'CaddyData\pki\authorities\local\root.crt'
@@ -428,13 +471,30 @@ exit(0);
         } else {
             $caCertFailure = $null
         }
-        $fcgiAlive = $null -ne (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)
+        if ($null -eq (Get-Process -Id $supervisorProc.Id -ErrorAction SilentlyContinue)) {
+            $processExitReason = "PHP FastCGI supervisor (PID $($supervisorProc.Id)) exited before its listener became ready."
+            break
+        }
+        # The supervisor can replace php-cgi.exe during startup. Track the
+        # current supervised PID from the PID file before checking ownership.
+        if (Test-Path -LiteralPath $fastCgiPidFile -PathType Leaf) {
+            try {
+                [int]$currentFcgiPid = 0
+                if ([int]::TryParse((Get-Content -LiteralPath $fastCgiPidFile -Raw).Trim(), [ref]$currentFcgiPid) -and $currentFcgiPid -gt 0) {
+                    $currentFcgiProcess = Get-Process -Id $currentFcgiPid -ErrorAction SilentlyContinue
+                    if ($currentFcgiProcess -and $currentFcgiProcess.ProcessName -ieq 'php-cgi') { $fcgiProc = $currentFcgiProcess }
+                }
+            } catch { }
+        }
+        $fcgiAlive = $null -ne $fcgiProc -and $null -ne (Get-Process -Id $fcgiProc.Id -ErrorAction SilentlyContinue)
         $caddyAlive = $null -ne (Get-Process -Id $caddyProc.Id -ErrorAction SilentlyContinue)
-        if (-not $fcgiAlive -or -not $caddyAlive) {
-            $exitReasons = @()
-            if (-not $fcgiAlive) { $exitReasons += "PHP FastCGI process (PID $($fcgiProc.Id)) exited before its listener became ready." }
-            if (-not $caddyAlive) { $exitReasons += "Caddy process (PID $($caddyProc.Id)) exited before its listener became ready." }
-            $processExitReason = $exitReasons -join ' '
+        if (-not $caddyAlive) {
+            $processExitReason = "Caddy process (PID $($caddyProc.Id)) exited before its listener became ready."
+            break
+        }
+        if (-not $fcgiAlive) {
+            if ($null -ne (Get-Process -Id $supervisorProc.Id -ErrorAction SilentlyContinue)) { continue }
+            $processExitReason = "PHP FastCGI process (PID $($fcgiProc.Id)) exited before its listener became ready."
             break
         }
         if ($caCertFailure) { continue }
@@ -486,7 +546,7 @@ exit(0);
 if (-not $ready) {
     $observedFcgi = @(Get-GravelTcpListenerEntries -Port $FastCgiPort)
     $observedTailscale = @(Get-GravelTcpListenerEntries -Port $TailscalePort)
-    $fcgiProcessState = Get-GravelProcessStateText 'PHP FastCGI' $launchedProcesses[0]
+    $fcgiProcessState = Get-GravelProcessStateText 'PHP FastCGI supervisor' $launchedProcesses[0]
     $caddyProcessState = Get-GravelProcessStateText 'Caddy' $launchedProcesses[1]
     $listenerStateText = @(
         (Format-GravelListenerState -Port $FastCgiPort -ExpectedProcessId $fcgiProc.Id -Listeners $observedFcgi),
@@ -522,6 +582,8 @@ if (-not $ready) {
         "Caddy stdout tail:`r`n$(Get-GravelLogTail $caddyOut)",
         "PHP stderr tail:`r`n$(Get-GravelLogTail $fcgiErr)",
         "PHP stdout tail:`r`n$(Get-GravelLogTail $fcgiOut)",
+        "PHP supervisor log tail:`r`n$(Get-GravelLogTail $supervisorLog)",
+        "PHP supervisor stderr tail:`r`n$(Get-GravelLogTail $supervisorErr)",
         "Caddy access log tail:`r`n$(Get-GravelLogTail (Join-Path $logsDir 'caddy-access.log'))"
     ) -join [Environment]::NewLine
     try {
@@ -538,16 +600,80 @@ Write-Host "Tailscale proxy:  http://127.0.0.1:$TailscalePort (loopback only; ru
 Write-Host "FastCGI loopback: 127.0.0.1:$FastCgiPort (internal only)"
 Write-Host "PostgreSQL:       ${databaseHost}:$($network.database_port) (loopback only)"
 $startupSucceeded = $true
+} catch {
+    $startupFailure = $_
 } finally {
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
     if (-not $startupSucceeded) {
+        if ($supervisorLaunched) {
+            if ($stopMarkerFile) {
+                try {
+                    [System.IO.File]::WriteAllText($stopMarkerFile, 'stop', $utf8)
+                } catch {
+                    $cleanupFailures.Add("Could not write PHP FastCGI supervisor stop marker '$stopMarkerFile': $($_.Exception.Message)")
+                }
+            }
+            try {
+                [void](Stop-GravelPhpCgiSupervisor -DataRoot $DataRoot -KeepStopMarker)
+            } catch {
+                $cleanupFailures.Add("Failed to stop PHP FastCGI supervisor stack: $($_.Exception.Message)")
+            }
+            if ($fastCgiPidFile -and $fastCgiIdentityFile) {
+                try {
+                    [void](Stop-GravelProcessFromIdentityFiles -PidFile $fastCgiPidFile -IdentityFile $fastCgiIdentityFile -ExpectedName 'php-cgi' -ExpectedPath $phpCgiPath -Label 'PHP FastCGI' -TimeoutSeconds 10)
+                } catch {
+                    $cleanupFailures.Add("Failed to stop PHP FastCGI php-cgi: $($_.Exception.Message)")
+                }
+            } else {
+                $cleanupFailures.Add('Could not stop PHP FastCGI php-cgi because its tracking paths were not resolved.')
+            }
+        }
         foreach ($launched in $launchedProcesses) {
             try {
-                [void](Stop-GravelLaunchedProcess -ProcessId $launched.ProcessId -ExpectedName $launched.ExpectedName -StartedAtUtc $launched.StartedAtUtc -PidFile $launched.PidFile)
+                [void](Stop-GravelLaunchedProcess -ProcessId $launched.ProcessId -ExpectedName $launched.ExpectedName -StartedAtUtc $launched.StartedAtUtc -PidFile $launched.PidFile -IdentityFile $launched.IdentityFile)
+                if ($null -ne (Get-Process -Id $launched.ProcessId -ErrorAction SilentlyContinue)) {
+                    $cleanupFailures.Add("Could not confirm termination of $($launched.Label) PID $($launched.ProcessId).")
+                }
             } catch {
-                Write-Warning "Failed to stop $($launched.Label) PID $($launched.ProcessId): $($_.Exception.Message)"
+                $cleanupFailures.Add("Failed to stop $($launched.Label) PID $($launched.ProcessId): $($_.Exception.Message)")
             }
+        }
+        # Tracking files can be absent after a failed write or a supervisor crash.
+        # Scan for remaining GRAVEL web processes before reporting cleanup success.
+        $trackedCleanupIds = @(Get-GravelTrackedWebStackProcessIds -DataRoot $DataRoot)
+        $ownedCleanup = Get-GravelOwnedWebStackProcesses -DataRoot $DataRoot -AppRoot $AppRoot -CaddyPath $CaddyPath
+        if (-not $ownedCleanup.Available) {
+            $cleanupFailures.Add("Could not enumerate processes to confirm web-stack termination: $($ownedCleanup.Error)")
+        } else {
+            foreach ($uncertain in @($ownedCleanup.Uncertain)) {
+                if ($trackedCleanupIds -contains $uncertain.ProcessId) { continue }
+                $cleanupFailures.Add("Could not verify whether $($uncertain.Kind) PID $($uncertain.ProcessId) belongs to GRAVEL ($($uncertain.Reason)).")
+            }
+            foreach ($ownedProcess in @($ownedCleanup.Processes)) {
+                if ($trackedCleanupIds -contains $ownedProcess.ProcessId) { continue }
+                $confirmed = Stop-GravelOwnedWebStackProcess -ProcessId $ownedProcess.ProcessId -Kind $ownedProcess.Kind -DataRoot $DataRoot -AppRoot $AppRoot -CaddyPath $CaddyPath
+                if (-not $confirmed) {
+                    $cleanupFailures.Add("Could not confirm termination of untracked $($ownedProcess.Kind) PID $($ownedProcess.ProcessId).")
+                }
+            }
+        }
+        if ($cleanupFailures.Count -gt 0) {
+            if ($stopMarkerFile) {
+                try {
+                    [System.IO.File]::WriteAllText($stopMarkerFile, 'stop', $utf8)
+                } catch {
+                    $cleanupFailures.Add("Could not preserve PHP FastCGI supervisor stop marker '$stopMarkerFile': $($_.Exception.Message)")
+                }
+            }
+        } elseif ($supervisorLaunched -and $stopMarkerFile) {
+            Remove-Item -LiteralPath $stopMarkerFile -Force -ErrorAction SilentlyContinue
         }
     }
     Clear-GravelDbPasswordEnvironment
     $securePassword = $null
+}
+if ($null -ne $startupFailure -or $cleanupFailures.Count -gt 0) {
+    if ($cleanupFailures.Count -eq 0 -and $null -ne $startupFailure) { throw $startupFailure }
+    $originalMessage = if ($startupFailure -is [System.Management.Automation.ErrorRecord]) { $startupFailure.Exception.Message } elseif ($startupFailure -is [System.Exception]) { $startupFailure.Message } elseif ($null -ne $startupFailure) { [string]$startupFailure } else { 'Unknown startup failure.' }
+    throw "GRAVEL network startup failed: $originalMessage Cleanup also failed: $($cleanupFailures -join ' ')"
 }

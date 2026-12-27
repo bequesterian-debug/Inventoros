@@ -72,8 +72,8 @@ function Write-FakeEditionScripts {
     New-Item -ItemType Directory -Force -Path $ScriptRoot | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $ScriptRoot 'GravelBackupCommon.ps1'), "# fixture placeholder`n")
     $stopBody = @'
-param([string]$DataRoot = '')
-if ($env:GRAVEL_TEST_LOG) { Add-Content -LiteralPath $env:GRAVEL_TEST_LOG -Value "STOP|DataRoot=$DataRoot" }
+param([string]$DataRoot = '', [string]$AppRoot = '')
+if ($env:GRAVEL_TEST_LOG) { Add-Content -LiteralPath $env:GRAVEL_TEST_LOG -Value "STOP|DataRoot=$DataRoot|AppRoot=$AppRoot" }
 exit 0
 '@
     $startBody = @'
@@ -365,11 +365,26 @@ try {
     $offlineMissingManifest = New-ReleaseFixture -Root $script:tmp -Edition 'offline' -Version '1.3.3' -Secret $offlineSecret -Mode 'missing-runtime-manifest'
     $offlineUnlistedFile = New-ReleaseFixture -Root $script:tmp -Edition 'offline' -Version '1.3.4' -Secret $offlineSecret -Mode 'unlisted-file'
     $offlineDuplicateEntry = New-ReleaseFixture -Root $script:tmp -Edition 'offline' -Version '1.3.5' -Secret $offlineSecret -Mode 'duplicate-entry'
+    $requiredDeploymentFiles = @('GravelNetworkCommon.ps1', 'Watch-GravelPhpCgi.ps1', 'Start-GravelNetwork.ps1', 'Stop-GravelNetwork.ps1')
+    $offlineMissingDeploymentFiles = @{}
+    $offlineModifiedDeploymentFiles = @{}
+    for ($i = 0; $i -lt $requiredDeploymentFiles.Count; $i++) {
+        $deploymentName = $requiredDeploymentFiles[$i]
+        $offlineMissingDeploymentFiles[$deploymentName] = New-ReleaseFixture -Root $script:tmp -Edition 'offline' -Version ('1.3.{0}' -f (6 + $i)) -Secret $offlineSecret -Mode ("missing-deployment-file:$deploymentName")
+        $offlineModifiedDeploymentFiles[$deploymentName] = New-ReleaseFixture -Root $script:tmp -Edition 'offline' -Version ('1.4.{0}' -f $i) -Secret $offlineSecret -Mode ("modified-deployment-file:$deploymentName")
+    }
 
     $networkKeys = New-ReleaseFixture -Root $script:tmp -Edition 'network' -Version '1.1.0' -Secret '-' -Mode 'ok'
     $networkSecret = $networkKeys.secret
     $networkPublic = $networkKeys.public
     $networkRelease = $networkKeys
+    $networkMissingDeploymentFiles = @{}
+    $networkModifiedDeploymentFiles = @{}
+    for ($i = 0; $i -lt $requiredDeploymentFiles.Count; $i++) {
+        $deploymentName = $requiredDeploymentFiles[$i]
+        $networkMissingDeploymentFiles[$deploymentName] = New-ReleaseFixture -Root $script:tmp -Edition 'network' -Version ('1.3.{0}' -f (6 + $i)) -Secret $networkSecret -Mode ("missing-deployment-file:$deploymentName")
+        $networkModifiedDeploymentFiles[$deploymentName] = New-ReleaseFixture -Root $script:tmp -Edition 'network' -Version ('1.4.{0}' -f $i) -Secret $networkSecret -Mode ("modified-deployment-file:$deploymentName")
+    }
 
     Run-Test 'offline preflight does not modify files' {
         Clear-FakeEnv
@@ -433,9 +448,14 @@ try {
         Assert-Throws { Invoke-Apply $fx 'offline' $offlineMissingManifest -Force -PublicKey $offlinePublic } 'runtime\\manifest.json|runtime/manifest.json|incomplete' 'missing runtime manifest rejected'
         Assert-Throws { Invoke-Apply $fx 'offline' $offlineUnlistedFile -Force -PublicKey $offlinePublic } 'not listed in runtime/manifest.json' 'unlisted installable package file rejected'
         Assert-Throws { Invoke-Apply $fx 'offline' $offlineDuplicateEntry -Force -PublicKey $offlinePublic } 'duplicate|collision' 'duplicate ZIP entry rejected'
+        foreach ($deploymentName in $requiredDeploymentFiles) {
+            Assert-Throws { Invoke-Apply $fx 'offline' $offlineMissingDeploymentFiles[$deploymentName] -Force -PublicKey $offlinePublic } 'incomplete|missing' "missing required deployment file $deploymentName rejected"
+            Assert-Throws { Invoke-Apply $fx 'offline' $offlineModifiedDeploymentFiles[$deploymentName] -Force -PublicKey $offlinePublic } 'runtime/manifest.json' "modified required deployment file $deploymentName rejected"
+        }
 
         Assert-True ((Read-SharedValue (Join-Path $fx.AppRoot 'GRAVEL_VERSION') '') -eq '1.0.0') 'no rejected package changed the version'
-        Assert-True ((Get-LogText) -notmatch 'BACKUP\|') 'no backup ran for rejected packages'
+        Assert-True ((Read-SharedValue (Join-Path $fx.AppRoot 'composer.json') '') -eq '{"name":"old"}') 'no rejected package changed application files'
+        Assert-True ((Get-LogText) -notmatch 'BACKUP\||STOP\||RESTORE\|') 'no backup, stop, or restore ran for rejected packages'
 
         $badSig = [pscustomobject]@{ manifest_path = $offlineRelease.manifest_path; signature_path = (Join-Path $script:tmp 'bad.sig'); package_path = $offlineRelease.package_path }
         [System.IO.File]::WriteAllText($badSig.signature_path, 'invalid-signature')
@@ -605,6 +625,22 @@ try {
         Assert-True ($log -match 'BACKUP\|.*LockAlreadyHeld=True.*NoWebStackControl=True') 'network backup received existing-lock authorization and did not restart the web stack'
         Assert-True ($log -match 'STOP\|' -and $log -match 'START\|') 'network server stopped and started'
         Assert-True ($log -notmatch 'RESTORE\|') 'no network restore was needed'
+    }
+
+    Run-Test 'network missing or modified required deployment file fails before stopping services or backup' {
+        foreach ($deploymentName in $requiredDeploymentFiles) {
+            Clear-FakeEnv
+            $fx = New-EditionFixture ('network-missing-deployment-' + $deploymentName) 'network'
+            Assert-Throws { Invoke-Apply $fx 'network' $networkMissingDeploymentFiles[$deploymentName] -Force -PublicKey $networkPublic } 'incomplete|missing' "network missing required deployment file $deploymentName rejected"
+            Assert-True ((Read-SharedValue (Join-Path $fx.AppRoot 'composer.json') '') -eq '{"name":"old"}') "network missing deployment file $deploymentName leaves application files unchanged"
+            Assert-True ((Get-LogText) -notmatch 'STOP\||BACKUP\||START\||RESTORE\|') "network missing deployment file $deploymentName fails before stopping services or taking backup"
+
+            Clear-FakeEnv
+            $fx2 = New-EditionFixture ('network-modified-deployment-' + $deploymentName) 'network'
+            Assert-Throws { Invoke-Apply $fx2 'network' $networkModifiedDeploymentFiles[$deploymentName] -Force -PublicKey $networkPublic } 'runtime/manifest.json' "network modified required deployment file $deploymentName rejected"
+            Assert-True ((Read-SharedValue (Join-Path $fx2.AppRoot 'composer.json') '') -eq '{"name":"old"}') "network modified deployment file $deploymentName leaves application files unchanged"
+            Assert-True ((Get-LogText) -notmatch 'STOP\||BACKUP\||START\||RESTORE\|') "network modified deployment file $deploymentName fails before stopping services or taking backup"
+        }
     }
 
     Run-Test 'network failed migration and failed health check trigger restore rollback' {

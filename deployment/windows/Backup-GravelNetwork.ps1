@@ -112,9 +112,9 @@ try {
         [void](Assert-GravelDiskSpace -Path $localBackupRoot -RequiredBytes $requiredBytes -ReserveBytes $reserveBytes -Label 'Local backup destination')
 
         if (-not $NoWebStackControl -and -not $restoreInProgress) {
-            $wasRunning = (Test-Path -LiteralPath (Join-Path $DataRoot 'caddy.pid')) -or (Test-Path -LiteralPath (Join-Path $DataRoot 'php-cgi.pid'))
+            $wasRunning = Test-GravelNetworkWebStackRunning -DataRoot $DataRoot -AppRoot $AppRoot
             if ($wasRunning) {
-                & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot
+                & (Join-Path $PSScriptRoot 'Stop-GravelNetwork.ps1') -DataRoot $DataRoot -AppRoot $AppRoot
                 $networkStopped = $true
             }
         }

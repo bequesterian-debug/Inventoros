@@ -73,13 +73,13 @@ Offline Edition:
 The script performs these steps:
 
 - Refuses to run while an update, backup, or restore is active. It holds an update lock that backup and restore scripts respect. Backup, restore, and update lock checks are repeated after locks are taken, so the operations cannot overlap. Offline backup and restore also use the shared serialization locks.
-- Verifies the manifest signature, edition, newer version, replay floor, package SHA-256, ZIP safety, duplicate ZIP entries, `runtime/manifest.json` file hashes and sizes, required files, forbidden paths (`.env`, `storage`, databases, tests, dev folders), and that every installable package file is listed in `runtime/manifest.json`.
+- Verifies the manifest signature, edition, newer version, replay floor, package SHA-256, ZIP safety, duplicate ZIP entries, `runtime/manifest.json` file hashes and sizes, required files, forbidden paths (`.env`, `storage`, databases, tests, dev folders), and that every installable package file is listed in `runtime/manifest.json`. Required files include `deployment/windows/GravelNetworkCommon.ps1`, `Watch-GravelPhpCgi.ps1`, `Start-GravelNetwork.ps1` and `Stop-GravelNetwork.ps1`. A missing, unlisted, or modified required deployment file fails both PHP verification and the PowerShell staged-package check before the updater stops services or changes files.
 - Network Edition checks the operator context before stopping services or taking a backup: the account must match the GRAVEL service account (or `-ServiceAccount`), elevated PowerShell is required when the service task exists or `-ServiceAccount` is supplied, and the current account must be able to decrypt the PostgreSQL DPAPI credential.
-- Stops the edition server, runs the existing edition backup script, and verifies the backup before changing application files. A failed backup leaves the installation unchanged. The Network backup call receives `-LockAlreadyHeld` because the update already holds the update lock.
+- Stops the edition server, runs the existing edition backup script, and verifies the backup before changing application files. A failed backup leaves the installation unchanged. The Network backup call receives `-LockAlreadyHeld` because the update already holds the update lock. The Network stop script verifies the recorded PID, executable path, process start time, and owner SID when available, refuses termination when identity cannot be established, and keeps PID, identity and stop-marker files when termination is not confirmed, so the update stops before changing files. Guardian and supervisor discovery matches only the exact `Watch-GravelPhpCgi.ps1` script path and `DataRoot` command line.
 - Saves an application snapshot under `DataRoot\Backups\AppVersions\`.
 - Copies only allowlisted top-level paths (`app`, `bootstrap`, `config`, `database`, `deployment`, `lang`, `plugins`, `public`, `resources`, `routes`, `runtime`, `vendor`, and selected root files). It preserves `.env`, `APP_KEY`, DPAPI secret XML files, `network.json`, SQLite data, `Storage`, receipts, existing backups, `public\storage`, `bootstrap\cache`, and plugin runtime data.
 - Runs `php artisan migrate --force` and clears caches, then writes the new `GRAVEL_VERSION` marker.
-- Runs the edition start script health check (`/up`).
+- Runs the edition start script health check (`/up`). For Network Edition, `Start-GravelNetwork.ps1` must restart the crash guardian and supervisor stack, confirm the supervisor and php-cgi PIDs, confirm the loopback-only FastCGI and Tailscale listeners, and pass the HTTPS `/up` health check. The guardian restarts an unexpected supervisor exit, and the supervisor adopts or starts `php-cgi.exe` only after executable path, start time, and owner SID (when available) verification. A health-check failure triggers rollback.
 - On success, records the version in replay history and logs the result.
 
 ## Recovery and Data Loss Disclosure
@@ -97,7 +97,7 @@ The script performs these steps:
 
 ## Tests
 
-- `tests/windows/Test-GravelPhase5SafeUpdates.ps1` tests Offline and Network Edition separately with temporary fixtures, fake PHP, fake edition scripts, real backup-script lock checks, interrupted rollback, lock release, package coverage, operator context, and restart-failure reporting.
+- `tests/windows/Test-GravelPhase5SafeUpdates.ps1` tests Offline and Network Edition separately with temporary fixtures, fake PHP, fake edition scripts, real backup-script lock checks, interrupted rollback, lock release, package coverage, missing or modified required deployment files, operator context, and restart-failure reporting.
 - `tests/Feature/GravelUpdateTest.php` and `tests/Feature/SignedGravelUpdateVerifierTest.php` test the verifier, feed, download/resume, USB import, replay history, state, stale locks, Offline network isolation, unlisted files, duplicate ZIP entries, and access control.
 
 ## Remaining Live Checks

@@ -2,6 +2,7 @@
 # This file is dot-sourced by Register-GravelNetworkService.ps1,
 # Build-GravelNetworkPackage.ps1, and Test-GravelNetworkPackage.ps1.
 
+$script:GravelNetworkCommonDirectory = $PSScriptRoot
 $script:GravelVcRuntimeDlls = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
 $script:GravelVcRuntimeApprovedVersion = '14.52.37029.0'
 $script:GravelVcRuntimePinnedSha256 = @{
@@ -1210,9 +1211,11 @@ function Stop-GravelLaunchedProcess {
         [Parameter(Mandatory = $true)][int]$ProcessId,
         [string]$ExpectedName,
         [datetime]$StartedAtUtc = [datetime]::MinValue,
-        [string]$PidFile
+        [string]$PidFile,
+        [string]$IdentityFile = ''
     )
     $stopped = $false
+    $confirmedGone = ($ProcessId -le 0)
     if ($ProcessId -gt 0) {
         $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
         if ($process) {
@@ -1241,9 +1244,23 @@ function Stop-GravelLaunchedProcess {
                 Write-Warning "Could not stop PID $ProcessId : $($_.Exception.Message)"
                 return $false
             }
+            $deadline = [DateTime]::UtcNow.AddSeconds(5)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                if ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) {
+                    $confirmedGone = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 100
+            }
+            if (-not $confirmedGone) {
+                Write-Warning "Could not confirm termination of PID $ProcessId. Its PID and identity files were kept."
+                return $false
+            }
+        } else {
+            $confirmedGone = $true
         }
     }
-    if (-not [string]::IsNullOrWhiteSpace($PidFile) -and (Test-Path -LiteralPath $PidFile -PathType Leaf)) {
+    if ($confirmedGone -and -not [string]::IsNullOrWhiteSpace($PidFile) -and (Test-Path -LiteralPath $PidFile -PathType Leaf)) {
         try {
             $text = (Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim()
             if ($text -eq [string]$ProcessId) {
@@ -1251,7 +1268,877 @@ function Stop-GravelLaunchedProcess {
             }
         } catch { }
     }
+    if ($confirmedGone -and -not [string]::IsNullOrWhiteSpace($IdentityFile)) {
+        Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $ProcessId
+    }
     return $stopped
+}
+
+function Get-GravelProcessCommandLine {
+    param([Parameter(Mandatory = $true)][int]$ProcessId)
+    try {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction Stop
+        if ($cim -and $null -ne $cim.CommandLine) { return [string]$cim.CommandLine }
+    } catch { }
+    return $null
+}
+
+function Get-GravelProcessExecutablePath {
+    param([Parameter(Mandatory = $true)][int]$ProcessId)
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($proc) {
+        try {
+            if (-not [string]::IsNullOrWhiteSpace([string]$proc.Path)) {
+                return [System.IO.Path]::GetFullPath([string]$proc.Path)
+            }
+        } catch { }
+    }
+    try {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction Stop
+        if ($cim -and -not [string]::IsNullOrWhiteSpace([string]$cim.ExecutablePath)) {
+            return [System.IO.Path]::GetFullPath([string]$cim.ExecutablePath)
+        }
+    } catch { }
+    return $null
+}
+
+function Get-GravelProcessOwnerSid {
+    param([Parameter(Mandatory = $true)][int]$ProcessId)
+    try {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction Stop
+        if (-not $cim) { return $null }
+        $owner = Invoke-CimMethod -InputObject $cim -MethodName GetOwner -ErrorAction Stop
+        if (-not $owner -or [string]::IsNullOrWhiteSpace([string]$owner.User)) { return $null }
+        $account = if (-not [string]::IsNullOrWhiteSpace([string]$owner.Domain)) { "$($owner.Domain)\$($owner.User)" } else { [string]$owner.User }
+        return (Resolve-GravelAccountIdentity -Account $account -Label 'process owner').Sid
+    } catch { return $null }
+}
+
+function Get-GravelProcessStartTimeUtc {
+    param([Parameter(Mandatory = $true)][int]$ProcessId)
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($proc) {
+        try {
+            $startedAtUtc = $proc.StartTime.ToUniversalTime()
+            if ($startedAtUtc -ne [datetime]::MinValue) { return $startedAtUtc }
+        } catch { }
+    }
+    try {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction Stop
+        if ($cim -and $cim.CreationDate) {
+            return [System.Management.ManagementDateTimeConverter]::ToDateTime([string]$cim.CreationDate).ToUniversalTime()
+        }
+    } catch { }
+    return [datetime]::MinValue
+}
+
+function Get-GravelProcessIdentity {
+    param(
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][string]$ExpectedName,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [datetime]$ExpectedStartedAtUtc = [datetime]::MinValue,
+        [string]$ExpectedOwnerSid = '',
+        [string]$ExpectedCommandLinePattern = ''
+    )
+    $result = [pscustomobject]@{
+        Valid = $false
+        Exists = $false
+        ConfirmedGone = $false
+        Process = $null
+        ProcessName = ''
+        ExecutablePath = ''
+        StartedAtUtc = [datetime]::MinValue
+        OwnerSid = ''
+        CommandLine = ''
+        Reason = ''
+    }
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if (-not $proc) {
+        $result.Reason = 'process not found'
+        $result.ConfirmedGone = $true
+        return $result
+    }
+    try { [void]$proc.Handle } catch { }
+    $result.Exists = $true
+    $result.Process = $proc
+    $result.ProcessName = $proc.ProcessName
+    if ($proc.ProcessName -ine $ExpectedName) {
+        $result.Reason = "process name is not $ExpectedName"
+        $result.ConfirmedGone = $true
+        return $result
+    }
+    $actualPath = Get-GravelProcessExecutablePath -ProcessId $ProcessId
+    $result.ExecutablePath = if ($actualPath) { $actualPath } else { '' }
+    if (-not $actualPath) { $result.Reason = 'executable path unavailable'; return $result }
+    $expectedFull = [System.IO.Path]::GetFullPath($ExpectedPath)
+    if ($actualPath -ine $expectedFull) {
+        $result.Reason = 'executable path mismatch'
+        $result.ConfirmedGone = $true
+        return $result
+    }
+    $startedAtUtc = Get-GravelProcessStartTimeUtc -ProcessId $ProcessId
+    if ($startedAtUtc -eq [datetime]::MinValue) { $result.Reason = 'start time unavailable'; return $result }
+    $result.StartedAtUtc = $startedAtUtc
+    if ($ExpectedStartedAtUtc -ne [datetime]::MinValue) {
+        if ([Math]::Abs(($startedAtUtc - $ExpectedStartedAtUtc).TotalSeconds) -gt 2) {
+            $result.Reason = 'start time mismatch'
+            $result.ConfirmedGone = $true
+            return $result
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedOwnerSid)) {
+        $ownerSid = Get-GravelProcessOwnerSid -ProcessId $ProcessId
+        $result.OwnerSid = if ($ownerSid) { $ownerSid } else { '' }
+        if ([string]::IsNullOrWhiteSpace($ownerSid)) {
+            $result.Reason = 'owner identity unavailable'
+            return $result
+        }
+        if ($ownerSid -ne $ExpectedOwnerSid) {
+            $result.Reason = 'owner mismatch'
+            $result.ConfirmedGone = $true
+            return $result
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedCommandLinePattern)) {
+        $commandLine = Get-GravelProcessCommandLine -ProcessId $ProcessId
+        if ($null -ne $commandLine) { $result.CommandLine = $commandLine }
+        if ([string]::IsNullOrWhiteSpace($commandLine)) {
+            $result.Reason = 'command line unavailable'
+            return $result
+        }
+        if ($commandLine -notmatch $ExpectedCommandLinePattern) {
+            $result.Reason = 'command line mismatch'
+            $result.ConfirmedGone = $true
+            return $result
+        }
+    }
+    $result.Valid = $true
+    $result.Reason = 'ok'
+    return $result
+}
+
+function Get-GravelPhpCgiProcessIdentity {
+    param(
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [datetime]$ExpectedStartedAtUtc = [datetime]::MinValue,
+        [string]$ExpectedOwnerSid = '',
+        [string]$ExpectedCommandLinePattern = ''
+    )
+    return (Get-GravelProcessIdentity -ProcessId $ProcessId -ExpectedName 'php-cgi' -ExpectedPath $ExpectedPath -ExpectedStartedAtUtc $ExpectedStartedAtUtc -ExpectedOwnerSid $ExpectedOwnerSid -ExpectedCommandLinePattern $ExpectedCommandLinePattern)
+}
+
+function Write-GravelPidFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][int]$ProcessId
+    )
+    if ($ProcessId -le 0) { throw 'Cannot write an invalid PID.' }
+    $temp = $Path + '.tmp-' + [guid]::NewGuid().ToString('N')
+    try {
+        [System.IO.File]::WriteAllText($temp, [string]$ProcessId, ([System.Text.UTF8Encoding]::new($false)))
+        Move-Item -LiteralPath $temp -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Write-GravelProcessIdentityFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [string]$OwnerSid = '',
+        [datetime]$StartedAtUtc = [datetime]::MinValue
+    )
+    if ($ProcessId -le 0) { throw 'Cannot write a process identity record for an invalid PID.' }
+    $startedAtUtc = $StartedAtUtc
+    if ($startedAtUtc -eq [datetime]::MinValue) {
+        $startedAtUtc = Get-GravelProcessStartTimeUtc -ProcessId $ProcessId
+    }
+    if ($startedAtUtc -eq [datetime]::MinValue) { throw "Could not record the start time for process PID $ProcessId." }
+    $fullPath = [System.IO.Path]::GetFullPath($ExpectedPath)
+    $record = [ordered]@{
+        schema          = 1
+        pid             = $ProcessId
+        executable_path = $fullPath
+        start_time_utc  = $startedAtUtc.ToString('o')
+        owner_sid       = $OwnerSid
+    }
+    $json = ($record | ConvertTo-Json -Depth 4) + [Environment]::NewLine
+    $temp = $Path + '.tmp-' + [guid]::NewGuid().ToString('N')
+    try {
+        [System.IO.File]::WriteAllText($temp, $json, ([System.Text.UTF8Encoding]::new($false)))
+        Move-Item -LiteralPath $temp -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Get-GravelProcessIdentityFileData {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    try {
+        $raw = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+        if ($null -eq $raw -or $raw.schema -ne 1 -or -not $raw.pid -or -not $raw.executable_path -or -not $raw.start_time_utc) { return $null }
+        [int]$recordPid = 0
+        if (-not [int]::TryParse([string]$raw.pid, [ref]$recordPid) -or $recordPid -le 0) { return $null }
+        [datetime]$started = [datetime]::MinValue
+        if (-not [datetime]::TryParse([string]$raw.start_time_utc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$started)) { return $null }
+        $startedUtc = if ($started.Kind -eq [DateTimeKind]::Utc) { $started } else { $started.ToUniversalTime() }
+        if ($startedUtc -eq [datetime]::MinValue) { return $null }
+        $ownerSid = if ($raw.PSObject.Properties['owner_sid'] -and $raw.owner_sid) { [string]$raw.owner_sid } else { '' }
+        return [pscustomobject]@{
+            ProcessId      = $recordPid
+            ExecutablePath = [System.IO.Path]::GetFullPath([string]$raw.executable_path)
+            StartedAtUtc   = $startedUtc
+            OwnerSid       = $ownerSid
+        }
+    } catch { return $null }
+}
+
+function Remove-GravelProcessIdentityFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][int]$ExpectedPid
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    $record = Get-GravelProcessIdentityFileData -Path $Path
+    if ($null -eq $record) { return }
+    if ($record.ProcessId -eq $ExpectedPid) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+}
+
+function Remove-GravelPhpCgiTrackingFilesIfStopped {
+    param(
+        [Parameter(Mandatory = $true)][string]$PidFile,
+        [Parameter(Mandatory = $true)][string]$IdentityFile,
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [datetime]$StartedAtUtc = [datetime]::MinValue,
+        [string]$ExpectedOwnerSid = ''
+    )
+    if ($ProcessId -le 0) { return $false }
+    $identity = Get-GravelPhpCgiProcessIdentity -ProcessId $ProcessId -ExpectedPath $ExpectedPath -ExpectedStartedAtUtc $StartedAtUtc -ExpectedOwnerSid $ExpectedOwnerSid
+    if (-not $identity.ConfirmedGone) { return $false }
+    if (Test-Path -LiteralPath $PidFile -PathType Leaf) {
+        try {
+            [int]$filePid = 0
+            if ([int]::TryParse((Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim(), [ref]$filePid) -and $filePid -eq $ProcessId) {
+                Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+            }
+        } catch { }
+    }
+    Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $ProcessId
+    return $true
+}
+
+function Stop-GravelProcessFromIdentityFiles {
+    param(
+        [Parameter(Mandatory = $true)][string]$PidFile,
+        [Parameter(Mandatory = $true)][string]$IdentityFile,
+        [Parameter(Mandatory = $true)][string]$ExpectedName,
+        [string]$ExpectedPath = '',
+        [Parameter(Mandatory = $true)][string]$Label,
+        [ValidateRange(1, 120)][int]$TimeoutSeconds = 10
+    )
+    $hasPidFile = Test-Path -LiteralPath $PidFile -PathType Leaf
+    $hasIdentityFile = Test-Path -LiteralPath $IdentityFile -PathType Leaf
+    if (-not $hasPidFile -and -not $hasIdentityFile) { return $true }
+    if (-not $hasPidFile) {
+        # Recovery from a failed PID-file write: the identity record has the PID,
+        # executable path, start time and owner needed for strict verification.
+        $identityOnly = Get-GravelProcessIdentityFileData -Path $IdentityFile
+        if ($null -eq $identityOnly) {
+            throw "Refusing to stop ${Label}: PID file '$PidFile' is missing and identity file '$IdentityFile' is unreadable. The identity file was kept."
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedPath)) {
+            try { $expectedFull = [System.IO.Path]::GetFullPath($ExpectedPath) } catch { throw "Refusing to stop ${Label}: the expected executable path is invalid. The identity file was kept." }
+            if ($identityOnly.ExecutablePath -ine $expectedFull) {
+                throw "Refusing to stop ${Label}: the identity record executable path does not match the expected path. The identity file was kept."
+            }
+        }
+        $identityPid = $identityOnly.ProcessId
+        $identityOnlyState = Get-GravelProcessIdentity -ProcessId $identityPid -ExpectedName $ExpectedName -ExpectedPath $identityOnly.ExecutablePath -ExpectedStartedAtUtc $identityOnly.StartedAtUtc -ExpectedOwnerSid $identityOnly.OwnerSid
+        if ($identityOnlyState.ConfirmedGone) {
+            Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $identityPid
+            Write-Host "$Label PID $identityPid is no longer running. Removed stale identity file."
+            return $true
+        }
+        if (-not $identityOnlyState.Valid) {
+            throw "Refusing to stop ${Label} PID $identityPid because process identity validation failed ($($identityOnlyState.Reason)). The identity file was kept."
+        }
+        try {
+            Stop-Process -Id $identityPid -Force -ErrorAction Stop
+        } catch {
+            throw "Could not stop ${Label} PID $identityPid : $($_.Exception.Message). The identity file was kept."
+        }
+        $identityDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        $identityConfirmed = $false
+        while ([DateTime]::UtcNow -lt $identityDeadline) {
+            $remainingIdentity = Get-GravelProcessIdentity -ProcessId $identityPid -ExpectedName $ExpectedName -ExpectedPath $identityOnly.ExecutablePath -ExpectedStartedAtUtc $identityOnly.StartedAtUtc -ExpectedOwnerSid $identityOnly.OwnerSid
+            if ($remainingIdentity.ConfirmedGone) { $identityConfirmed = $true; break }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not $identityConfirmed) {
+            throw "Could not confirm termination of ${Label} PID $identityPid. The identity file was kept."
+        }
+        Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $identityPid
+        Write-Host "Stopped $Label (PID $identityPid)."
+        return $true
+    }
+    [int]$filePid = 0
+    $pidText = ''
+    try {
+        $pidText = (Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim()
+        if (-not [int]::TryParse($pidText, [ref]$filePid) -or $filePid -le 0) { throw 'invalid PID' }
+    } catch {
+        throw "Refusing to stop ${Label}: PID file '$PidFile' is not valid. The PID file was kept."
+    }
+    $proc = Get-Process -Id $filePid -ErrorAction SilentlyContinue
+    if (-not $proc) {
+        Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+        if ($hasIdentityFile) { Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $filePid }
+        Write-Host "$Label PID $filePid is no longer running. Removed stale PID file."
+        return $true
+    }
+    if (-not $hasIdentityFile) {
+        throw "Refusing to stop $Label PID $filePid because its process identity record '$IdentityFile' is missing. The PID file was kept."
+    }
+    $record = Get-GravelProcessIdentityFileData -Path $IdentityFile
+    if ($null -eq $record) {
+        throw "Refusing to stop $Label PID $filePid because its process identity record '$IdentityFile' is unreadable. The PID and identity files were kept."
+    }
+    if ($record.ProcessId -ne $filePid) {
+        throw "Refusing to stop $Label PID $filePid because the identity record '$IdentityFile' belongs to PID $($record.ProcessId). The PID and identity files were kept."
+    }
+    $recordedPath = $record.ExecutablePath
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedPath)) {
+        $expectedFull = [System.IO.Path]::GetFullPath($ExpectedPath)
+        if ($recordedPath -ine $expectedFull) {
+            throw "Refusing to stop $Label PID $filePid because the recorded executable path does not match the expected path. The PID and identity files were kept."
+        }
+    }
+    $identity = Get-GravelProcessIdentity -ProcessId $filePid -ExpectedName $ExpectedName -ExpectedPath $recordedPath -ExpectedStartedAtUtc $record.StartedAtUtc -ExpectedOwnerSid $record.OwnerSid
+    if (-not $identity.Valid) {
+        throw "Refusing to stop $Label PID $filePid because process identity validation failed ($($identity.Reason)). The PID and identity files were kept."
+    }
+    try {
+        Stop-Process -Id $filePid -Force -ErrorAction Stop
+    } catch {
+        throw "Could not stop $Label PID $filePid : $($_.Exception.Message). The PID and identity files were kept."
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $confirmed = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $remaining = Get-GravelProcessIdentity -ProcessId $filePid -ExpectedName $ExpectedName -ExpectedPath $recordedPath -ExpectedStartedAtUtc $record.StartedAtUtc -ExpectedOwnerSid $record.OwnerSid
+        if ($remaining.ConfirmedGone) { $confirmed = $true; break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $confirmed) {
+        throw "Could not confirm termination of $Label PID $filePid. The PID and identity files were kept."
+    }
+    try {
+        $stillPid = (Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim()
+        if ($stillPid -eq [string]$filePid) { Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue }
+    } catch { }
+    Remove-GravelProcessIdentityFile -Path $IdentityFile -ExpectedPid $filePid
+    Write-Host "Stopped $Label (PID $filePid)."
+    return $true
+}
+
+function Stop-GravelVerifiedPhpCgiProcess {
+    param(
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [datetime]$ExpectedStartedAtUtc = [datetime]::MinValue,
+        [string]$ExpectedOwnerSid = '',
+        [string]$ExpectedCommandLinePattern = ''
+    )
+    $identity = Get-GravelPhpCgiProcessIdentity -ProcessId $ProcessId -ExpectedPath $ExpectedPath -ExpectedStartedAtUtc $ExpectedStartedAtUtc -ExpectedOwnerSid $ExpectedOwnerSid -ExpectedCommandLinePattern $ExpectedCommandLinePattern
+    if (-not $identity.Valid) { return $false }
+    try {
+        Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+        return $true
+    } catch { return $false }
+}
+
+function ConvertFrom-GravelCommandLineTokens {
+    param([AllowEmptyString()][string]$CommandLine)
+    $tokens = New-Object System.Collections.Generic.List[string]
+    if ([string]::IsNullOrWhiteSpace($CommandLine)) { return @() }
+    $current = New-Object System.Text.StringBuilder
+    $inQuotes = $false
+    $hasToken = $false
+    foreach ($character in $CommandLine.ToCharArray()) {
+        if ($character -eq '"') {
+            $inQuotes = -not $inQuotes
+            $hasToken = $true
+            continue
+        }
+        if (-not $inQuotes -and [char]::IsWhiteSpace($character)) {
+            if ($hasToken) {
+                $tokens.Add($current.ToString())
+                [void]$current.Clear()
+                $hasToken = $false
+            }
+            continue
+        }
+        [void]$current.Append($character)
+        $hasToken = $true
+    }
+    if ($hasToken) { $tokens.Add($current.ToString()) }
+    return @($tokens.ToArray())
+}
+
+function Test-GravelSupervisorCommandLine {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$CommandLine,
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$ScriptName = 'Watch-GravelPhpCgi.ps1',
+        [string]$ScriptPath = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $false }
+    if ([string]::IsNullOrWhiteSpace($ScriptPath)) {
+        $scriptDirectory = if (-not [string]::IsNullOrWhiteSpace($script:GravelNetworkCommonDirectory)) { $script:GravelNetworkCommonDirectory } else { $PSScriptRoot }
+        $ScriptPath = Join-Path $scriptDirectory $ScriptName
+    }
+    try {
+        $expectedScript = [System.IO.Path]::GetFullPath($ScriptPath)
+        $expectedRoot = [System.IO.Path]::GetFullPath($DataRoot).TrimEnd('\', '/')
+    } catch { return $false }
+    $tokens = @(ConvertFrom-GravelCommandLineTokens -CommandLine $CommandLine)
+    if ($tokens.Count -lt 3) { return $false }
+    $fileIndex = -1
+    for ($index = 0; $index -lt $tokens.Count; $index++) {
+        $token = [string]$tokens[$index]
+        if ($token -ieq '-File') { $fileIndex = $index; break }
+        # -Command and -EncodedCommand swallow following arguments. Any -File
+        # text after one of them is command text, not a PowerShell script launch.
+        if ($token -in @('-Command', '-c', '-EncodedCommand', '-ec', '-e', '-enc')) { return $false }
+    }
+    if ($fileIndex -lt 0 -or $fileIndex + 1 -ge $tokens.Count) { return $false }
+    $fileValue = [string]$tokens[$fileIndex + 1]
+    if ([string]::IsNullOrWhiteSpace($fileValue) -or -not [System.IO.Path]::IsPathRooted($fileValue)) { return $false }
+    try { $actualScript = [System.IO.Path]::GetFullPath($fileValue) } catch { return $false }
+    if ($actualScript -ine $expectedScript) { return $false }
+    $rootValue = $null
+    for ($index = $fileIndex + 2; $index -lt $tokens.Count - 1; $index++) {
+        if (([string]$tokens[$index]) -ieq '-DataRoot') {
+            $rootValue = [string]$tokens[$index + 1]
+            break
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($rootValue) -or -not [System.IO.Path]::IsPathRooted($rootValue)) { return $false }
+    try { $actualRoot = [System.IO.Path]::GetFullPath($rootValue).TrimEnd('\', '/') } catch { return $false }
+    return ($actualRoot -ieq $expectedRoot)
+}
+
+function Get-GravelCimProcessInventory {
+    try {
+        $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop)
+        return [pscustomobject]@{ Available = $true; Processes = $processes; Error = '' }
+    } catch {
+        return [pscustomobject]@{ Available = $false; Processes = @(); Error = $_.Exception.Message }
+    }
+}
+
+function Get-GravelPhpCgiSupervisorDiscovery {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$ScriptPath = ''
+    )
+    $ids = New-Object System.Collections.Generic.List[int]
+    $inventory = Get-GravelCimProcessInventory
+    if (-not $inventory.Available) {
+        return [pscustomobject]@{ Available = $false; ProcessIds = @(); Error = $inventory.Error }
+    }
+    foreach ($process in @($inventory.Processes)) {
+        $name = [string]$process.Name
+        if ($name -ine 'powershell.exe' -and $name -ine 'pwsh.exe') { continue }
+        $candidateId = [int]$process.ProcessId
+        if ($candidateId -le 0 -or $candidateId -eq $PID) { continue }
+        $commandLine = [string]$process.CommandLine
+        if (-not (Test-GravelSupervisorCommandLine -CommandLine $commandLine -DataRoot $DataRoot -ScriptPath $ScriptPath)) { continue }
+        if (-not $ids.Contains($candidateId)) { $ids.Add($candidateId) }
+    }
+    return [pscustomobject]@{ Available = $true; ProcessIds = @($ids.ToArray()); Error = '' }
+}
+
+function Get-GravelPhpCgiSupervisorProcessIds {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$ScriptPath = ''
+    )
+    $discovery = Get-GravelPhpCgiSupervisorDiscovery -DataRoot $DataRoot -ScriptPath $ScriptPath
+    if (-not $discovery.Available) { return @() }
+    return @($discovery.ProcessIds)
+}
+
+function Test-GravelWebStackProcessOwnership {
+    param(
+        [Parameter(Mandatory = $true)][string]$Kind,
+        [AllowEmptyString()][string]$ExecutablePath = '',
+        [AllowEmptyString()][string]$CommandLine = '',
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$AppRoot = '',
+        [string]$CaddyPath = ''
+    )
+    $result = [pscustomobject]@{ Certain = $false; PossiblyOwned = $false; Reason = '' }
+    $caddyFile = [System.IO.Path]::GetFullPath((Join-Path $DataRoot 'Caddyfile'))
+    $fullExe = ''
+    if (-not [string]::IsNullOrWhiteSpace($ExecutablePath)) {
+        try { $fullExe = [System.IO.Path]::GetFullPath($ExecutablePath) } catch { $fullExe = '' }
+    }
+    $tokens = @(ConvertFrom-GravelCommandLineTokens -CommandLine $CommandLine)
+    if ($Kind -eq 'caddy') {
+        if ($fullExe) {
+            foreach ($expected in @($CaddyPath, $(if ($AppRoot) { Join-Path $AppRoot 'runtime\caddy\caddy.exe' } else { '' }))) {
+                if ([string]::IsNullOrWhiteSpace($expected)) { continue }
+                try { if ($fullExe -ieq [System.IO.Path]::GetFullPath($expected)) { $result.Certain = $true; $result.PossiblyOwned = $true; $result.Reason = 'expected Caddy executable path'; return $result } } catch { }
+            }
+        }
+        for ($index = 0; $index -lt $tokens.Count - 1; $index++) {
+            if (([string]$tokens[$index]) -ieq '--config') {
+                $configValue = [string]$tokens[$index + 1]
+                if (-not [string]::IsNullOrWhiteSpace($configValue) -and [System.IO.Path]::IsPathRooted($configValue)) {
+                    try {
+                        if ([System.IO.Path]::GetFullPath($configValue) -ieq $caddyFile) { $result.Certain = $true; $result.PossiblyOwned = $true; $result.Reason = 'GRAVEL Caddyfile command line'; return $result }
+                    } catch { }
+                }
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($fullExe) -or [string]::IsNullOrWhiteSpace($CommandLine)) {
+            $result.PossiblyOwned = $true
+            $result.Reason = 'Caddy process details are incomplete'
+        }
+        return $result
+    }
+    if ($Kind -eq 'php-cgi') {
+        $expectedPhp = if ($AppRoot) { [System.IO.Path]::GetFullPath((Join-Path $AppRoot 'runtime\php\php-cgi.exe')) } else { '' }
+        if ($fullExe -and $expectedPhp -and $fullExe -ieq $expectedPhp) {
+            $result.Certain = $true; $result.PossiblyOwned = $true; $result.Reason = 'expected php-cgi executable path'; return $result
+        }
+        if (-not $fullExe -and $tokens.Count -gt 0 -and $expectedPhp) {
+            $tokenPath = [string]$tokens[0]
+            if ([System.IO.Path]::IsPathRooted($tokenPath)) {
+                try { if ([System.IO.Path]::GetFullPath($tokenPath) -ieq $expectedPhp) { $result.Certain = $true; $result.PossiblyOwned = $true; $result.Reason = 'expected php-cgi executable path'; return $result } } catch { }
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($fullExe) -and [string]::IsNullOrWhiteSpace($CommandLine)) {
+            $result.PossiblyOwned = $true
+            $result.Reason = 'php-cgi process details are incomplete'
+        }
+        return $result
+    }
+    return $result
+}
+
+function Get-GravelOwnedWebStackProcesses {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$AppRoot = '',
+        [string]$CaddyPath = ''
+    )
+    $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+    if ($AppRoot) { $AppRoot = [System.IO.Path]::GetFullPath($AppRoot) }
+    $inventory = Get-GravelCimProcessInventory
+    if (-not $inventory.Available) {
+        return [pscustomobject]@{ Available = $false; Processes = @(); Uncertain = @(); Error = $inventory.Error }
+    }
+    $owned = New-Object System.Collections.Generic.List[object]
+    $uncertain = New-Object System.Collections.Generic.List[object]
+    foreach ($process in @($inventory.Processes)) {
+        $baseName = [System.IO.Path]::GetFileNameWithoutExtension([string]$process.Name)
+        $kind = if ($baseName -ieq 'caddy') { 'caddy' } elseif ($baseName -ieq 'php-cgi') { 'php-cgi' } else { '' }
+        if (-not $kind) { continue }
+        $assessment = Test-GravelWebStackProcessOwnership -Kind $kind -ExecutablePath ([string]$process.ExecutablePath) -CommandLine ([string]$process.CommandLine) -DataRoot $DataRoot -AppRoot $AppRoot -CaddyPath $CaddyPath
+        if (-not $assessment.Certain -and -not $assessment.PossiblyOwned) { continue }
+        $entry = [pscustomobject]@{
+            ProcessId = [int]$process.ProcessId
+            Kind = $kind
+            Name = [string]$process.Name
+            ExecutablePath = [string]$process.ExecutablePath
+            CommandLine = [string]$process.CommandLine
+            Certain = [bool]$assessment.Certain
+            Reason = $assessment.Reason
+        }
+        if ($assessment.Certain) { $owned.Add($entry) } else { $uncertain.Add($entry) }
+    }
+    return [pscustomobject]@{ Available = $true; Processes = @($owned.ToArray()); Uncertain = @($uncertain.ToArray()); Error = '' }
+}
+
+function Get-GravelTrackedWebStackProcessIds {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    $ids = New-Object System.Collections.Generic.List[int]
+    foreach ($pair in @(
+        @{ Pid = 'caddy.pid'; Identity = 'caddy.identity.json' },
+        @{ Pid = 'php-cgi.pid'; Identity = 'php-cgi.identity.json' }
+    )) {
+        $pidPath = Join-Path $DataRoot $pair.Pid
+        if (Test-Path -LiteralPath $pidPath -PathType Leaf) {
+            try {
+                [int]$filePid = 0
+                if ([int]::TryParse((Get-Content -LiteralPath $pidPath -Raw -ErrorAction Stop).Trim(), [ref]$filePid) -and $filePid -gt 0 -and -not $ids.Contains($filePid)) { $ids.Add($filePid) }
+            } catch { }
+        }
+        $identityPath = Join-Path $DataRoot $pair.Identity
+        $record = Get-GravelProcessIdentityFileData -Path $identityPath
+        if ($null -ne $record -and $record.ProcessId -gt 0 -and -not $ids.Contains($record.ProcessId)) { $ids.Add($record.ProcessId) }
+    }
+    return @($ids.ToArray())
+}
+
+function Stop-GravelOwnedWebStackProcess {
+    param(
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][ValidateSet('caddy', 'php-cgi')][string]$Kind,
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$AppRoot = '',
+        [string]$CaddyPath = ''
+    )
+    if ($ProcessId -le 0) { return $false }
+    $inventory = Get-GravelCimProcessInventory
+    if (-not $inventory.Available) { return $false }
+    $target = $null
+    foreach ($process in @($inventory.Processes)) {
+        if ([int]$process.ProcessId -eq $ProcessId) { $target = $process; break }
+    }
+    if ($null -eq $target) { return $true }
+    $baseName = [System.IO.Path]::GetFileNameWithoutExtension([string]$target.Name)
+    if ($baseName -ine $Kind) { return $false }
+    $assessment = Test-GravelWebStackProcessOwnership -Kind $Kind -ExecutablePath ([string]$target.ExecutablePath) -CommandLine ([string]$target.CommandLine) -DataRoot $DataRoot -AppRoot $AppRoot -CaddyPath $CaddyPath
+    if (-not $assessment.Certain) { return $false }
+    try {
+        Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+    } catch {
+        # The process can exit between process enumeration and Stop-Process.
+        if ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return $true }
+        return $false
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return $true }
+        Start-Sleep -Milliseconds 100
+    }
+    return ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue))
+}
+
+function Get-GravelTrackedPhpCgiState {
+    param(
+        [Parameter(Mandatory = $true)][string]$PidFile,
+        [Parameter(Mandatory = $true)][string]$IdentityFile,
+        [Parameter(Mandatory = $true)][string]$ExpectedPath,
+        [string]$ExpectedOwnerSid = ''
+    )
+    $result = [pscustomobject]@{ State = 'Absent'; Reason = ''; Process = $null; ProcessId = 0; StartedAtUtc = [datetime]::MinValue; Record = $null }
+    $hasPid = Test-Path -LiteralPath $PidFile -PathType Leaf
+    $hasIdentity = Test-Path -LiteralPath $IdentityFile -PathType Leaf
+    if (-not $hasPid -and -not $hasIdentity) { return $result }
+    $record = if ($hasIdentity) { Get-GravelProcessIdentityFileData -Path $IdentityFile } else { $null }
+    if ($hasIdentity -and $null -eq $record) {
+        $result.State = 'Unresolved'; $result.Reason = 'identity record is unreadable'; return $result
+    }
+    $pidFromFile = 0
+    if ($hasPid) {
+        try {
+            if (-not [int]::TryParse((Get-Content -LiteralPath $PidFile -Raw -ErrorAction Stop).Trim(), [ref]$pidFromFile) -or $pidFromFile -le 0) {
+                $result.State = 'Unresolved'; $result.Reason = 'PID file is invalid'; return $result
+            }
+        } catch { $result.State = 'Unresolved'; $result.Reason = 'PID file is unreadable'; return $result }
+        if (-not $hasIdentity) {
+            $result.State = 'Unresolved'; $result.Reason = 'identity record is missing while the PID file exists'; return $result
+        }
+        if ($record.ProcessId -ne $pidFromFile) {
+            $result.State = 'Unresolved'; $result.Reason = "PID file PID $pidFromFile does not match identity record PID $($record.ProcessId)"; return $result
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedOwnerSid) -and $record.OwnerSid -and $record.OwnerSid -ne $ExpectedOwnerSid) {
+            $result.State = 'Unresolved'; $result.Reason = 'identity record owner does not match the service account'; return $result
+        }
+    } else {
+        $pidFromFile = $record.ProcessId
+    }
+    try {
+        $expectedFullPath = [System.IO.Path]::GetFullPath($ExpectedPath)
+        if ($record.ExecutablePath -ine $expectedFullPath) {
+            $result.State = 'Unresolved'; $result.Reason = 'identity record executable path does not match the expected php-cgi path'; return $result
+        }
+    } catch {
+        $result.State = 'Unresolved'; $result.Reason = 'identity record executable path is invalid'; return $result
+    }
+    $identity = Get-GravelPhpCgiProcessIdentity -ProcessId $pidFromFile -ExpectedPath $record.ExecutablePath -ExpectedStartedAtUtc $record.StartedAtUtc -ExpectedOwnerSid $(if ($record.OwnerSid) { $record.OwnerSid } else { $ExpectedOwnerSid })
+    $result.ProcessId = $pidFromFile
+    $result.StartedAtUtc = $record.StartedAtUtc
+    $result.Record = $record
+    if ($identity.Valid) {
+        $result.State = 'Live'; $result.Process = $identity.Process; $result.Reason = 'verified live php-cgi'; return $result
+    }
+    if ($identity.ConfirmedGone) {
+        $result.State = 'Gone'; $result.Reason = $identity.Reason; return $result
+    }
+    $result.State = 'Unresolved'; $result.Reason = $identity.Reason; return $result
+}
+
+function Test-GravelPhpCgiSupervisorLockFree {
+    param([Parameter(Mandatory = $true)][string]$DataRoot)
+    $lockFile = Join-Path ([System.IO.Path]::GetFullPath($DataRoot)) 'php-cgi-supervisor.lock'
+    if (-not (Test-Path -LiteralPath $lockFile -PathType Leaf)) { return $true }
+    $stream = $null
+    try {
+        $stream = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        return $true
+    } catch [System.IO.IOException] {
+        return $false
+    } catch {
+        return $false
+    } finally {
+        if ($null -ne $stream) { try { $stream.Dispose() } catch { } }
+    }
+}
+
+function Test-GravelNetworkWebStackRunning {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [string]$AppRoot = '',
+        [string]$CaddyPath = ''
+    )
+    $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+    foreach ($name in @('caddy.pid', 'caddy.identity.json', 'php-cgi.pid', 'php-cgi.identity.json', 'php-cgi-supervisor.pid', 'php-cgi-supervisor.stop', 'php-cgi-supervisor.lock')) {
+        if (Test-Path -LiteralPath (Join-Path $DataRoot $name) -PathType Leaf) {
+            if ($name -ne 'php-cgi-supervisor.lock') { return $true }
+            try {
+                if (-not (Test-GravelPhpCgiSupervisorLockFree -DataRoot $DataRoot)) { return $true }
+            } catch { }
+        }
+    }
+    try {
+        if (@(Get-GravelPhpCgiSupervisorProcessIds -DataRoot $DataRoot).Count -gt 0) { return $true }
+    } catch {
+        return $true
+    }
+    # Fail safe: if process enumeration is unavailable, the caller cannot prove
+    # that no web-stack process is running, so report running.
+    $owned = Get-GravelOwnedWebStackProcesses -DataRoot $DataRoot -AppRoot $AppRoot -CaddyPath $CaddyPath
+    if (-not $owned.Available) { return $true }
+    if (@($owned.Processes).Count -gt 0 -or @($owned.Uncertain).Count -gt 0) { return $true }
+    return $false
+}
+
+function Stop-GravelPhpCgiSupervisor {
+    param(
+        [Parameter(Mandatory = $true)][string]$DataRoot,
+        [ValidateRange(1, 120)][int]$TimeoutSeconds = 10,
+        [switch]$KeepStopMarker
+    )
+    $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+    $stopMarkerFile = Join-Path $DataRoot 'php-cgi-supervisor.stop'
+    $supervisorPidFile = Join-Path $DataRoot 'php-cgi-supervisor.pid'
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    try {
+        [System.IO.File]::WriteAllText($stopMarkerFile, 'stop', $utf8)
+    } catch {
+        throw "Could not write PHP FastCGI supervisor stop marker '$stopMarkerFile': $($_.Exception.Message)"
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $confirmedStopped = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $liveVerified = New-Object System.Collections.Generic.List[int]
+        $liveUnverified = New-Object System.Collections.Generic.List[int]
+        $candidates = New-Object System.Collections.Generic.List[int]
+        $discovery = Get-GravelPhpCgiSupervisorDiscovery -DataRoot $DataRoot
+        if (-not $discovery.Available) { Start-Sleep -Milliseconds 250; continue }
+        foreach ($id in @($discovery.ProcessIds)) {
+            if (-not $candidates.Contains([int]$id)) { $candidates.Add([int]$id) }
+        }
+        $pidFromFile = 0
+        if (Test-Path -LiteralPath $supervisorPidFile -PathType Leaf) {
+            try {
+                [void][int]::TryParse((Get-Content -LiteralPath $supervisorPidFile -Raw -ErrorAction Stop).Trim(), [ref]$pidFromFile)
+            } catch { $pidFromFile = 0 }
+            if ($pidFromFile -gt 0 -and -not $candidates.Contains($pidFromFile)) { $candidates.Add($pidFromFile) }
+        }
+        foreach ($candidateId in @($candidates.ToArray())) {
+            $proc = Get-Process -Id $candidateId -ErrorAction SilentlyContinue
+            if (-not $proc) { continue }
+            $commandLine = Get-GravelProcessCommandLine -ProcessId $candidateId
+            if ($null -ne $commandLine -and -not [string]::IsNullOrWhiteSpace($commandLine)) {
+                if (Test-GravelSupervisorCommandLine -CommandLine $commandLine -DataRoot $DataRoot) { $liveVerified.Add($candidateId) }
+            } elseif ($candidateId -eq $pidFromFile) {
+                $liveUnverified.Add($candidateId)
+            }
+        }
+        if ($liveVerified.Count -eq 0 -and $liveUnverified.Count -eq 0 -and (Test-GravelPhpCgiSupervisorLockFree -DataRoot $DataRoot)) {
+            $confirmedStopped = $true
+            break
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $confirmedStopped) {
+        $discovery = Get-GravelPhpCgiSupervisorDiscovery -DataRoot $DataRoot
+        if (-not $discovery.Available) {
+            throw "Could not confirm PHP FastCGI supervisor termination for '$DataRoot' because process enumeration failed. The stop marker was not removed."
+        }
+        $remainingVerified = New-Object System.Collections.Generic.List[int]
+        $remainingUnverified = New-Object System.Collections.Generic.List[int]
+        $pidFromFile = 0
+        if (Test-Path -LiteralPath $supervisorPidFile -PathType Leaf) {
+            try { [void][int]::TryParse((Get-Content -LiteralPath $supervisorPidFile -Raw -ErrorAction Stop).Trim(), [ref]$pidFromFile) } catch { $pidFromFile = 0 }
+        }
+        $candidates = New-Object System.Collections.Generic.List[int]
+        foreach ($id in @($discovery.ProcessIds)) {
+            if (-not $candidates.Contains([int]$id)) { $candidates.Add([int]$id) }
+        }
+        if ($pidFromFile -gt 0 -and -not $candidates.Contains($pidFromFile)) { $candidates.Add($pidFromFile) }
+        foreach ($candidateId in @($candidates.ToArray())) {
+            $proc = Get-Process -Id $candidateId -ErrorAction SilentlyContinue
+            if (-not $proc) { continue }
+            $commandLine = Get-GravelProcessCommandLine -ProcessId $candidateId
+            if ($null -ne $commandLine -and -not [string]::IsNullOrWhiteSpace($commandLine)) {
+                if (Test-GravelSupervisorCommandLine -CommandLine $commandLine -DataRoot $DataRoot) {
+                    $remainingVerified.Add($candidateId)
+                    try { Stop-Process -Id $candidateId -Force -ErrorAction Stop } catch { }
+                }
+            } elseif ($candidateId -eq $pidFromFile) {
+                $remainingUnverified.Add($candidateId)
+            }
+        }
+        if ($remainingVerified.Count -eq 0 -and $remainingUnverified.Count -eq 0) {
+            if (Test-GravelPhpCgiSupervisorLockFree -DataRoot $DataRoot) {
+                $confirmedStopped = $true
+            } else {
+                throw "Could not confirm PHP FastCGI supervisor termination for '$DataRoot'. The stop marker was not removed."
+            }
+        }
+        if (-not $confirmedStopped) {
+            $forceDeadline = [DateTime]::UtcNow.AddSeconds(5)
+            $forceConfirmed = $false
+            while ([DateTime]::UtcNow -lt $forceDeadline) {
+                $stillLive = $false
+                foreach ($candidateId in @($remainingVerified.ToArray())) {
+                    if ($null -ne (Get-Process -Id $candidateId -ErrorAction SilentlyContinue)) { $stillLive = $true }
+                }
+                foreach ($candidateId in @($remainingUnverified.ToArray())) {
+                    if ($null -ne (Get-Process -Id $candidateId -ErrorAction SilentlyContinue)) { $stillLive = $true }
+                }
+                if (-not $stillLive -and (Test-GravelPhpCgiSupervisorLockFree -DataRoot $DataRoot)) {
+                    $forceConfirmed = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $forceConfirmed) {
+                throw "Could not confirm PHP FastCGI supervisor termination for '$DataRoot'. The stop marker was not removed."
+            }
+            $confirmedStopped = $true
+        }
+    }
+    if ($confirmedStopped) {
+        Remove-Item -LiteralPath $supervisorPidFile -Force -ErrorAction SilentlyContinue
+        if (-not $KeepStopMarker) {
+            Remove-Item -LiteralPath $stopMarkerFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+    return $confirmedStopped
 }
 
 function Get-GravelListenerAddresses {

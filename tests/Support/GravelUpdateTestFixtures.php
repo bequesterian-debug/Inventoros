@@ -49,6 +49,10 @@ final class GravelUpdateTestFixtures
             'config/app.php' => "<?php return ['name' => 'GRAVEL'];\n",
             'bootstrap/app.php' => "<?php // bootstrap\n",
             'routes/web.php' => "<?php // routes\n",
+            'deployment/windows/GravelNetworkCommon.ps1' => "# fake GravelNetworkCommon.ps1\n",
+            'deployment/windows/Watch-GravelPhpCgi.ps1' => "# fake Watch-GravelPhpCgi.ps1\n",
+            'deployment/windows/Start-GravelNetwork.ps1' => "# fake Start-GravelNetwork.ps1\n",
+            'deployment/windows/Stop-GravelNetwork.ps1' => "# fake Stop-GravelNetwork.ps1\n",
         ];
         if ($edition === 'network') {
             $files['runtime/php/php-cgi.exe'] = 'fake-php-cgi-'.$version;

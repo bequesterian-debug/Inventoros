@@ -161,7 +161,7 @@ final class GravelNetworkHttpsConfigTest extends TestCase
         $this->assertStringContainsString('startup-failure.log', $start);
         $this->assertStringContainsString('Stop-GravelLaunchedProcess -ProcessId $launched.ProcessId', $start);
         $this->assertStringNotContainsString('for ($attempt = 0; $attempt -lt 20', $start);
-        $this->assertSame(1, substr_count($start, "Stop-GravelNetwork.ps1"), 'Only the initial stale-process cleanup may call the generic Stop script.');
+        $this->assertSame(1, substr_count($start, "Stop-GravelNetwork.ps1"), 'Start-GravelNetwork.ps1 may call Stop-GravelNetwork.ps1 only once, immediately before launching the new supervisor stack.');
 
         foreach ([
             'function Get-GravelTcpListenerEntries',

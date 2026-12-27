@@ -31,6 +31,8 @@ Production updates are **disabled by default** until the official release key is
      - Strictly newer semver version (blocks downgrades and replays)
      - Matching SHA-256 checksum and filename
      - Safe ZIP entries (blocks zip-slip and expansion > 2 GB)
+     - Required deployment files and their `runtime/manifest.json` checksums: `deployment/windows/GravelNetworkCommon.ps1`, `deployment/windows/Watch-GravelPhpCgi.ps1`, `deployment/windows/Start-GravelNetwork.ps1`, and `deployment/windows/Stop-GravelNetwork.ps1`
+   - A missing, unlisted, or modified required deployment file fails verification before the updater stops services or changes files.
    - Never use the upstream Inventoros updater.
 
 2. **Optional Windows Executable / Installer Signing (Authenticode):**

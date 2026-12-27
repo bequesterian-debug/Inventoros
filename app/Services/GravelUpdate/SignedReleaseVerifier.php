@@ -17,6 +17,10 @@ final class SignedReleaseVerifier
         'public/build/manifest.json',
         'runtime/manifest.json',
         'runtime/php/php.exe',
+        'deployment/windows/GravelNetworkCommon.ps1',
+        'deployment/windows/Watch-GravelPhpCgi.ps1',
+        'deployment/windows/Start-GravelNetwork.ps1',
+        'deployment/windows/Stop-GravelNetwork.ps1',
     ];
 
     private const REQUIRED_ENTRIES_BY_EDITION = [

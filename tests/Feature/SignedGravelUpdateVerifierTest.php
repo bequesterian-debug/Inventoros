@@ -151,6 +151,37 @@ final class SignedGravelUpdateVerifierTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertStringContainsString('incomplete', $exception->getMessage());
         }
+
+        $requiredDeploymentFiles = [
+            'deployment/windows/GravelNetworkCommon.ps1',
+            'deployment/windows/Watch-GravelPhpCgi.ps1',
+            'deployment/windows/Start-GravelNetwork.ps1',
+            'deployment/windows/Stop-GravelNetwork.ps1',
+        ];
+        foreach (['offline', 'network'] as $edition) {
+            foreach ($requiredDeploymentFiles as $requiredDeploymentFile) {
+                $missingDeployment = $this->signedPackage('3.1.0', $edition, [], [$requiredDeploymentFile]);
+                try {
+                    app(SignedReleaseVerifier::class)->verify($missingDeployment['manifest'], $missingDeployment['signature'], $missingDeployment['package'], $edition, '3.0.0', $missingDeployment['public']);
+                    $this->fail('A package missing a required deployment file must be rejected: '.$edition.' '.$requiredDeploymentFile);
+                } catch (RuntimeException $exception) {
+                    $this->assertStringContainsString('incomplete', $exception->getMessage());
+                    $this->assertStringContainsString($requiredDeploymentFile, $exception->getMessage());
+                }
+            }
+
+            foreach ($requiredDeploymentFiles as $requiredDeploymentFile) {
+                $modifiedDeployment = $this->signedPackage('3.1.0', $edition, [], [], [], false, [
+                    $requiredDeploymentFile => "# tampered after runtime manifest hash\n",
+                ]);
+                try {
+                    app(SignedReleaseVerifier::class)->verify($modifiedDeployment['manifest'], $modifiedDeployment['signature'], $modifiedDeployment['package'], $edition, '3.0.0', $modifiedDeployment['public']);
+                    $this->fail('A package with a modified required deployment file must be rejected: '.$edition.' '.$requiredDeploymentFile);
+                } catch (RuntimeException $exception) {
+                    $this->assertStringContainsString('runtime/manifest.json', strtolower($exception->getMessage()));
+                }
+            }
+        }
     }
 
     public function test_rejects_forbidden_paths_and_version_marker_mismatch(): void

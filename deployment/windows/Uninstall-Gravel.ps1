@@ -50,7 +50,7 @@ if (-not $Force) {
 $stopScriptName = if ($Edition -eq 'network') { 'Stop-GravelNetwork.ps1' } else { 'Stop-Gravel.ps1' }
 $stopScript = Join-Path $InstallRoot "deployment\windows\$stopScriptName"
 if (Test-Path -LiteralPath $stopScript) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $DataRoot
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopScript -DataRoot $DataRoot -AppRoot $InstallRoot
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "Stop script returned exit code $LASTEXITCODE; continuing check."
     }

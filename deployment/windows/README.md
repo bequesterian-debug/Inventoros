@@ -2,6 +2,14 @@
 
 This folder contains the first Windows runtime scripts for the GRAVEL offline profile.
 
+## Network Edition scripts and safe shutdown
+
+The Network Edition package includes `Start-GravelNetwork.ps1`, `Stop-GravelNetwork.ps1`, `Watch-GravelPhpCgi.ps1`, and `GravelNetworkCommon.ps1` in `deployment\windows`. `Start-GravelNetwork.ps1` starts `Watch-GravelPhpCgi.ps1 -Guardian` to keep one supervisor process alive. The supervisor starts and monitors `php-cgi.exe`, writes `php-cgi.pid` and `php-cgi.identity.json`, and restarts the child with bounded delay when it exits or loses its loopback FastCGI listener.
+
+Signed update verification and the update applier both require these four deployment files: `deployment/windows/GravelNetworkCommon.ps1`, `deployment/windows/Watch-GravelPhpCgi.ps1`, `deployment/windows/Start-GravelNetwork.ps1`, and `deployment/windows/Stop-GravelNetwork.ps1`. A missing or modified required deployment file stops verification before any service stops or application file changes.
+
+`Stop-GravelNetwork.ps1` writes the stop marker and stops only verified processes. Caddy and php-cgi must match their PID file, identity record, executable path, process start time, and owner SID when available. Verified untracked GRAVEL Caddy or php-cgi processes are also stopped. Supervisor and guardian discovery parses PowerShell arguments and matches only a real `-File` launch of the exact `Watch-GravelPhpCgi.ps1` script path with the exact `DataRoot` value; `-Command` text is rejected. An unverified or unrelated process is never terminated. Process enumeration failure fails safely. If termination is not confirmed, the PID, identity, and stop-marker files are kept for a safe retry.
+
 ## Expected packaged layout
 
 ```text

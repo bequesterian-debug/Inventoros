@@ -555,9 +555,11 @@ final class GravelUpdateTest extends TestCase
         $this->assertStringContainsString("deployment\\windows\\UPDATES.md", $validator);
 
         $vue = file_get_contents(base_path('resources/js/Pages/Admin/GravelUpdate/Index.vue'));
-        foreach (['admin.gravel-update.check', 'admin.gravel-update.download', 'admin.gravel-update.import', 'never installs', 'dataLossNotice'] as $needle) {
+        foreach (['admin.gravel-update.check', 'admin.gravel-update.download', 'admin.gravel-update.import', 'gravelUpdate.neverSilent', 'dataLossNotice'] as $needle) {
             $this->assertStringContainsString($needle, $vue);
         }
+        $sourceLocale = json_decode(file_get_contents(base_path('resources/js/i18n/locales/en.json')), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringContainsString('never installs', $sourceLocale['gravelUpdate']['neverSilent']);
 
         foreach (['tests/windows/Test-GravelPhase5SafeUpdates.ps1', 'tests/windows/make-gravel-release-fixture.php'] as $file) {
             $this->assertFileExists(base_path($file));

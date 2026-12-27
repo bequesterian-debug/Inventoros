@@ -303,7 +303,7 @@ try {
     $commandNodes = @($startAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
     $setCalls = @($commandNodes | Where-Object { $_.GetCommandName() -eq 'Set-GravelDbPasswordEnvironment' })
     $clearCalls = @($commandNodes | Where-Object { $_.GetCommandName() -eq 'Clear-GravelDbPasswordEnvironment' })
-    Assert-True ($setCalls.Count -eq 2) 'Start script sets DB_PASSWORD only for the database preflight check and php-cgi startup'
+    Assert-True ($setCalls.Count -eq 1) 'Start script sets DB_PASSWORD only for the database preflight check; the supervisor owns php-cgi credentials'
     $tryNodes = @($startAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.TryStatementAst] }, $true))
     $innermostScopes = @()
     $allProtected = $true
@@ -324,7 +324,17 @@ try {
     Assert-True $allProtected 'each DB_PASSWORD set call has an immediate finally block that clears it'
     $scopeText = $innermostScopes -join "`n"
     Assert-True ($scopeText -match 'Set-GravelDbPasswordEnvironment' -and $scopeText -match '& \$phpCliPath \$tempCheckScript \$AppRoot') 'database preflight check receives DB_PASSWORD inside its scoped try block'
-    Assert-True ($scopeText -match 'Start-Process -FilePath \$phpCgiPath') 'php-cgi startup receives DB_PASSWORD inside its scoped try block'
+    $watchScriptPath = Join-Path $winDir 'Watch-GravelPhpCgi.ps1'
+    $watchTokens = $null
+    $watchParseErrors = $null
+    $watchAst = [System.Management.Automation.Language.Parser]::ParseFile($watchScriptPath, [ref]$watchTokens, [ref]$watchParseErrors)
+    Assert-True ($null -ne $watchAst -and @($watchParseErrors).Count -eq 0) 'Watch-GravelPhpCgi.ps1 parses without errors'
+    $watchText = Get-Content -LiteralPath $watchScriptPath -Raw
+    Assert-True ($watchText.Contains('$env:PHP_FCGI_MAX_REQUESTS = ''50000''')) 'supervisor uses a large supported PHP_FCGI_MAX_REQUESTS limit'
+    $watchSetCalls = @($watchAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Set-GravelDbPasswordEnvironment' }, $true))
+    Assert-True ($watchSetCalls.Count -eq 1) 'supervisor sets DB_PASSWORD only around the php-cgi start call'
+    Assert-True ($watchText -match 'Start-Process -FilePath \$phpCgiPath') 'supervisor starts php-cgi with the scoped DPAPI credential'
+    Assert-True ($watchText -match 'Set-GravelDbPasswordEnvironment' -and $watchText -match 'Clear-GravelDbPasswordEnvironment') 'supervisor clears DB_PASSWORD after launching php-cgi'
     $topLevelTry = @($startAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $null -ne $_.Finally })
     $topLevelFinallyClears = $false
     foreach ($tryNode in $topLevelTry) {
